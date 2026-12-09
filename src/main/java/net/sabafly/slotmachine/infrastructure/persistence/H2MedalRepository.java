@@ -62,13 +62,28 @@ public class H2MedalRepository implements MedalRepository {
         return list;
     }
 
-    @Override
-    public void upsert(MedalAccount account) {
-        String sql = """
+    static String buildUpsertSql(boolean isMySql) {
+        if (isMySql) {
+            return """
+                    INSERT INTO slot_medals (player_uuid, player_name, balance, daily_used, last_used_date)
+                    VALUES (?, ?, ?, ?, ?)
+                    ON DUPLICATE KEY UPDATE
+                        player_name = VALUES(player_name),
+                        balance = VALUES(balance),
+                        daily_used = VALUES(daily_used),
+                        last_used_date = VALUES(last_used_date)
+                    """;
+        }
+        return """
                 MERGE INTO slot_medals (player_uuid, player_name, balance, daily_used, last_used_date)
                 KEY (player_uuid)
                 VALUES (?, ?, ?, ?, ?)
                 """;
+    }
+
+    @Override
+    public void upsert(MedalAccount account) {
+        String sql = buildUpsertSql(db.isMySql());
         try (Connection conn = db.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, account.playerUuid().toString());
             ps.setString(2, account.playerName());

@@ -24,11 +24,13 @@ public class VirtualScreenManager extends PacketListenerAbstract {
         void onClick(Player player, VirtualScreen screen, int px, int py, boolean isAttack);
     }
 
+    private record ClickKey(UUID playerId, boolean isAttack) {}
+
     private final Plugin plugin;
     private final ScreenClickHandler clickHandler;
     private final Map<UUID, VirtualScreen> byMachineId = new ConcurrentHashMap<>();
     private final Map<Integer, VirtualScreen> byEntityId = new ConcurrentHashMap<>();
-    private final Map<UUID, Long> lastClickTimeMs = new ConcurrentHashMap<>();
+    private final Map<ClickKey, Long> lastClickTimeMs = new ConcurrentHashMap<>();
 
     public VirtualScreenManager(Plugin plugin, ScreenClickHandler clickHandler) {
         super(PacketListenerPriority.NORMAL);
@@ -67,10 +69,12 @@ public class VirtualScreenManager extends PacketListenerAbstract {
     }
 
     public void updateViewersForScreen(VirtualScreen screen) {
+        if (screen.isDestroyed()) return;
         Location screenLoc = screen.getBukkitLocation();
         if (screenLoc == null || screenLoc.getWorld() == null) return;
 
         for (Player player : Bukkit.getOnlinePlayers()) {
+            if (screen.isDestroyed()) return;
             if (!player.getWorld().equals(screenLoc.getWorld())) {
                 screen.destroyFor(player);
                 continue;
@@ -98,7 +102,7 @@ public class VirtualScreenManager extends PacketListenerAbstract {
         }
         WrapperPlayClientInteractEntity packet = new WrapperPlayClientInteractEntity(event);
         VirtualScreen screen = byEntityId.get(packet.getEntityId());
-        if (screen == null) {
+        if (screen == null || screen.isDestroyed()) {
             return;
         }
 
@@ -116,15 +120,20 @@ public class VirtualScreenManager extends PacketListenerAbstract {
         }
 
         long now = System.currentTimeMillis();
-        Long prev = lastClickTimeMs.get(player.getUniqueId());
+        ClickKey clickKey = new ClickKey(player.getUniqueId(), isAttack);
+        Long prev = lastClickTimeMs.get(clickKey);
         if (prev != null && (now - prev) < 150L) {
             return;
         }
-        lastClickTimeMs.put(player.getUniqueId(), now);
+        lastClickTimeMs.put(clickKey, now);
 
         // Execute raycast and click handling on the player's Folia entity scheduler
         player.getScheduler().run(plugin, task -> {
+            if (screen.isDestroyed()) return;
             Location eye = player.getEyeLocation();
+            if (eye.getWorld() == null || !eye.getWorld().getName().equals(screen.getWorldName())) {
+                return;
+            }
             int[] pixel = screen.raycastPixel(eye, eye.getDirection());
             if (pixel != null) {
                 clickHandler.onClick(player, screen, pixel[0], pixel[1], isAttack);

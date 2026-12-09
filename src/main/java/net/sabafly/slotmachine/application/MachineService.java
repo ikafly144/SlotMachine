@@ -36,10 +36,12 @@ public class MachineService {
         private final UUID id;
         private final SlotEngine engine;
         private final VirtualScreen screen;
+        private final Object dbLock = new Object();
         private final AtomicLong lastActiveMs = new AtomicLong(System.currentTimeMillis());
         private volatile int lastClickX = -1;
         private volatile int lastClickY = -1;
         private volatile boolean bgmActive = false;
+        private volatile boolean destroyed = false;
 
         public ManagedMachine(UUID id, SlotEngine engine, VirtualScreen screen) {
             this.id = id;
@@ -87,6 +89,7 @@ public class MachineService {
     private final SlotScreenRenderer renderer = new SlotScreenRenderer();
 
     private final Map<UUID, ManagedMachine> machines = new ConcurrentHashMap<>();
+    private final Set<UUID> claimingFrames = ConcurrentHashMap.newKeySet();
     private final AtomicLong tickCounter = new AtomicLong(0);
     private ScheduledTask tickTask;
     private ScheduledTask saveTask;
@@ -167,18 +170,29 @@ public class MachineService {
 
     public void saveAll() {
         for (ManagedMachine machine : machines.values()) {
-            repository.save(machine.toRecord());
+            synchronized (machine.dbLock) {
+                if (!machine.destroyed && machines.containsKey(machine.id())) {
+                    repository.save(machine.toRecord());
+                }
+            }
         }
     }
 
-    public ManagedMachine createFromItemFrame(ItemFrame itemFrame, WheelSet wheelSet, SettingSet settingSet) {
+    public @Nullable ManagedMachine createFromItemFrame(ItemFrame itemFrame, WheelSet wheelSet, SettingSet settingSet) {
+        UUID frameId = itemFrame.getUniqueId();
+        if (!claimingFrames.add(frameId)) {
+            return null;
+        }
         UUID id = UUID.randomUUID();
         Location loc = itemFrame.getLocation();
         boolean visible = itemFrame.isVisible();
         boolean glowing = itemFrame.getType() == org.bukkit.entity.EntityType.GLOW_ITEM_FRAME;
         BlockFace facing = itemFrame.getFacing();
 
-        itemFrame.getScheduler().run(plugin, task -> itemFrame.remove(), null);
+        itemFrame.getScheduler().run(plugin, task -> {
+            itemFrame.remove();
+            claimingFrames.remove(frameId);
+        }, () -> claimingFrames.remove(frameId));
 
         SlotEngine engine = new SlotEngine(wheelSet, settingSet, 2);
         VirtualScreen screen = new VirtualScreen(
@@ -194,16 +208,27 @@ public class MachineService {
         ManagedMachine managed = new ManagedMachine(id, engine, screen);
         machines.put(id, managed);
         screenManager.addScreen(screen);
-        Bukkit.getAsyncScheduler().runNow(plugin, task -> repository.save(managed.toRecord()));
+        Bukkit.getAsyncScheduler().runNow(plugin, task -> {
+            synchronized (managed.dbLock) {
+                if (!managed.destroyed && machines.containsKey(id)) {
+                    repository.save(managed.toRecord());
+                }
+            }
+        });
         return managed;
     }
 
     public boolean destroyMachine(UUID id) {
         ManagedMachine removed = machines.remove(id);
         if (removed == null) return false;
+        removed.destroyed = true;
         removed.bgmActive = false;
         screenManager.removeScreen(id);
-        Bukkit.getAsyncScheduler().runNow(plugin, task -> repository.delete(id));
+        Bukkit.getAsyncScheduler().runNow(plugin, task -> {
+            synchronized (removed.dbLock) {
+                repository.delete(id);
+            }
+        });
         return true;
     }
 
@@ -243,7 +268,7 @@ public class MachineService {
 
     public void handleClick(Player player, VirtualScreen screen, int px, int py, boolean isAttack) {
         ManagedMachine machine = machines.get(screen.getMachineId());
-        if (machine == null) return;
+        if (machine == null || machine.destroyed) return;
 
         if (!isAttack && player.hasPermission("slotmachine.admin") && player.getInventory().getItemInMainHand().getType() == org.bukkit.Material.BLAZE_ROD) {
             if (adminInspectHandler != null) {
@@ -282,7 +307,7 @@ public class MachineService {
             }
             case LEND_COINS -> handleLend(player, engine);
             case CASHOUT -> handleCashout(player, engine);
-            case WITHDRAW_MEDAL -> handleWithdraw(player, engine);
+            case WITHDRAW_MEDAL -> handleWithdraw(player, machine);
         }
     }
 
@@ -321,7 +346,7 @@ public class MachineService {
 
     private void scheduleNextBgmBar(ManagedMachine machine) {
         Location loc = machine.screen().getBukkitLocation();
-        if (loc == null || !machines.containsKey(machine.id())) {
+        if (loc == null || machine.destroyed || !machines.containsKey(machine.id())) {
             machine.bgmActive = false;
             return;
         }
@@ -335,12 +360,13 @@ public class MachineService {
 
     private void handleLend(Player player, SlotEngine engine) {
         if (engine.getStatus() != SlotStatus.IDLE || engine.getRamSnapshot().payOut > 0) return;
-        EconomyResponse response = economy.withdraw(player, config.lend.price);
+        PluginConfig.Lend lend = config.lend;
+        EconomyResponse response = economy.withdraw(player, lend.price);
         if (response.transactionSuccess()) {
-            engine.addPayout(config.lend.count);
-            engine.addPayInStat(config.lend.count);
+            engine.addPayout(lend.count);
+            engine.addPayInStat(lend.count);
             player.sendMessage(messages.get("slot.lend-success",
-                    Placeholder.unparsed("count", String.valueOf(config.lend.count)),
+                    Placeholder.unparsed("count", String.valueOf(lend.count)),
                     Placeholder.unparsed("balance", economy.format(response.balance))));
         } else {
             player.sendMessage(messages.get("slot.lend-failed",
@@ -349,35 +375,48 @@ public class MachineService {
     }
 
     private void handleCashout(Player player, SlotEngine engine) {
-        if (engine.getStatus() != SlotStatus.IDLE || engine.getRamSnapshot().payOut > 0) return;
-        long games = engine.getRamSnapshot().gameCount;
-        long coins = engine.cashOutCoins();
+        SlotEngine.CashoutResult cashout = engine.tryCashOut();
+        if (cashout == null) return;
+
+        long coins = cashout.coins();
+        long games = cashout.games();
         if (coins > 0) {
             ItemStack ticket = ticketService.createTicket(coins);
             player.getScheduler().run(plugin, task -> {
                 var leftovers = player.getInventory().addItem(ticket);
                 leftovers.values().forEach(item -> player.getWorld().dropItemNaturally(player.getLocation(), item));
-            }, null);
+            }, () -> engine.restoreCashedOutCoins(coins));
         }
         player.sendMessage(messages.get("slot.cashout",
                 Placeholder.unparsed("games", String.valueOf(games)),
                 Placeholder.unparsed("coins", String.valueOf(coins))));
     }
 
-    private void handleWithdraw(Player player, SlotEngine engine) {
-        if (engine.getStatus() != SlotStatus.IDLE || engine.getRamSnapshot().payOut > 0) return;
+    private void handleWithdraw(Player player, ManagedMachine machine) {
+        SlotEngine engine = machine.engine();
+        if (machine.destroyed || engine.getStatus() != SlotStatus.IDLE || engine.getRamSnapshot().payOut > 0) return;
         long amount = config.lend.count;
+        UUID playerUuid = player.getUniqueId();
+        String playerName = player.getName();
         Bukkit.getAsyncScheduler().runNow(plugin, task -> {
-            boolean ok = medalService.tryWithdrawDaily(player.getUniqueId(), player.getName(), amount);
-            long balance = medalService.getBalance(player.getUniqueId());
-            if (ok) {
-                engine.addPayout(amount);
+            if (machine.destroyed || !machines.containsKey(machine.id())) {
+                return;
+            }
+            MedalService.WithdrawResult result = medalService.tryWithdrawDailyWithBalance(playerUuid, playerName, amount);
+            if (result.success()) {
+                synchronized (machine.dbLock) {
+                    if (machine.destroyed || !machines.containsKey(machine.id())) {
+                        medalService.refundDailyWithdraw(playerUuid, playerName, amount);
+                        return;
+                    }
+                    engine.addPayout(amount);
+                }
                 player.sendMessage(messages.get("slot.withdraw-success",
                         Placeholder.unparsed("count", String.valueOf(amount)),
-                        Placeholder.unparsed("balance", String.valueOf(balance))));
+                        Placeholder.unparsed("balance", String.valueOf(result.remainingBalance()))));
             } else {
                 player.sendMessage(messages.get("slot.withdraw-failed",
-                        Placeholder.unparsed("balance", String.valueOf(balance))));
+                        Placeholder.unparsed("balance", String.valueOf(result.remainingBalance()))));
             }
         });
     }

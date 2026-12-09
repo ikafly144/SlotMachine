@@ -165,14 +165,30 @@ public class SlotEngine {
         endPlay();
     }
 
-    public synchronized long cashOutCoins() {
+    public synchronized @Nullable CashoutResult tryCashOut() {
+        if (status != SlotStatus.IDLE || ram.payOut > 0) {
+            return null;
+        }
+        long games = ram.gameCount;
         long payout = ram.coin;
         if (payout > 0) {
             stats.totalPayOut += payout;
             ram.coin = 0;
         }
         endPlay();
-        return payout;
+        return new CashoutResult(payout, games);
+    }
+
+    public synchronized long cashOutCoins() {
+        CashoutResult result = tryCashOut();
+        return result != null ? result.coins() : -1L;
+    }
+
+    public synchronized void restoreCashedOutCoins(long amount) {
+        if (amount > 0) {
+            ram.coin += amount;
+            stats.totalPayOut = Math.max(0L, stats.totalPayOut - amount);
+        }
     }
 
     private void endPlay() {
@@ -428,6 +444,8 @@ public class SlotEngine {
         BUSY,
         INSUFFICIENT_COINS
     }
+
+    public record CashoutResult(long coins, long games) {}
 
     public record StopResult(
             boolean accepted,

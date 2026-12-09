@@ -26,6 +26,7 @@ import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
+import java.util.logging.Level;
 
 public final class SlotMachine extends JavaPlugin {
     private PluginConfig config;
@@ -46,7 +47,9 @@ public final class SlotMachine extends JavaPlugin {
         }
 
         this.messageService = new MessageService(getDataFolder().toPath(), getLogger());
-        this.messageService.load();
+        if (!this.messageService.load()) {
+            getLogger().warning("Failed to load messages.yml; falling back to default message keys.");
+        }
 
         this.economyService = EconomyService.fromServer(getServer());
         if (this.economyService == null) {
@@ -124,23 +127,33 @@ public final class SlotMachine extends JavaPlugin {
     @Override
     public void onDisable() {
         if (machineService != null) {
-            machineService.stop();
+            try {
+                machineService.stop();
+            } catch (Exception e) {
+                getLogger().log(Level.SEVERE, "Error stopping machineService", e);
+            }
         }
         if (screenManager != null) {
-            screenManager.unregister();
+            try {
+                screenManager.unregister();
+            } catch (Exception e) {
+                getLogger().log(Level.SEVERE, "Error unregistering screenManager", e);
+            }
         }
         if (databaseManager != null) {
-            databaseManager.close();
+            try {
+                databaseManager.close();
+            } catch (Exception e) {
+                getLogger().log(Level.SEVERE, "Error closing databaseManager", e);
+            }
         }
         getLogger().info("SlotMachine disabled");
     }
 
     public boolean reloadAllConfigs() {
-        boolean ok = loadConfigFile();
-        if (messageService != null) {
-            messageService.load();
-        }
-        return ok;
+        boolean configOk = loadConfigFile();
+        boolean messagesOk = messageService == null || messageService.load();
+        return configOk && messagesOk;
     }
 
     private boolean loadConfigFile() {

@@ -11,6 +11,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 public class MedalService {
+    public record WithdrawResult(boolean success, long remainingBalance) {}
+
     private final MedalRepository repository;
     private final PluginConfig config;
 
@@ -27,7 +29,9 @@ public class MedalService {
         if (amount <= 0) return getBalance(uuid);
         MedalAccount current = repository.findByUuid(uuid)
                 .orElse(new MedalAccount(uuid, playerName, 0L, 0L, null));
-        long nextBalance = current.balance() + amount;
+        long nextBalance = amount > Long.MAX_VALUE - current.balance()
+                ? Long.MAX_VALUE
+                : current.balance() + amount;
         String resolvedName = playerName != null ? playerName : current.playerName();
         repository.upsert(new MedalAccount(uuid, resolvedName, nextBalance, current.dailyUsed(), current.lastUsedDate()));
         return nextBalance;
@@ -62,26 +66,52 @@ public class MedalService {
         return true;
     }
 
-    public synchronized boolean tryWithdrawDaily(UUID uuid, @Nullable String playerName, long amount) {
-        if (amount <= 0) return false;
+    public synchronized WithdrawResult tryWithdrawDailyWithBalance(UUID uuid, @Nullable String playerName, long amount) {
+        if (amount <= 0) {
+            return new WithdrawResult(false, getBalance(uuid));
+        }
         LocalDate today = LocalDate.now();
         MedalAccount current = repository.findByUuid(uuid).orElse(null);
-        if (current == null || current.balance() < amount) {
-            return false;
+        if (current == null) {
+            return new WithdrawResult(false, 0L);
+        }
+        if (current.balance() < amount) {
+            return new WithdrawResult(false, current.balance());
         }
         long usedToday = today.equals(current.lastUsedDate()) ? current.dailyUsed() : 0L;
-        if (usedToday + amount > config.lend.savedMedalMaxUsePerDay) {
-            return false;
+        long maxUse = config.lend.savedMedalMaxUsePerDay;
+        if (usedToday >= maxUse || amount > maxUse - usedToday) {
+            return new WithdrawResult(false, current.balance());
         }
+        long nextBalance = current.balance() - amount;
         String resolvedName = playerName != null ? playerName : current.playerName();
         repository.upsert(new MedalAccount(
                 uuid,
                 resolvedName,
-                current.balance() - amount,
+                nextBalance,
                 usedToday + amount,
                 today
         ));
-        return true;
+        return new WithdrawResult(true, nextBalance);
+    }
+
+    public synchronized boolean tryWithdrawDaily(UUID uuid, @Nullable String playerName, long amount) {
+        return tryWithdrawDailyWithBalance(uuid, playerName, amount).success();
+    }
+
+    public synchronized void refundDailyWithdraw(UUID uuid, @Nullable String playerName, long amount) {
+        if (amount <= 0) return;
+        LocalDate today = LocalDate.now();
+        MedalAccount current = repository.findByUuid(uuid)
+                .orElse(new MedalAccount(uuid, playerName, 0L, 0L, null));
+        long nextBalance = amount > Long.MAX_VALUE - current.balance()
+                ? Long.MAX_VALUE
+                : current.balance() + amount;
+        long nextDailyUsed = today.equals(current.lastUsedDate())
+                ? Math.max(0L, current.dailyUsed() - amount)
+                : current.dailyUsed();
+        String resolvedName = playerName != null ? playerName : current.playerName();
+        repository.upsert(new MedalAccount(uuid, resolvedName, nextBalance, nextDailyUsed, current.lastUsedDate()));
     }
 
     public synchronized Optional<MedalAccount> findByName(String name) {

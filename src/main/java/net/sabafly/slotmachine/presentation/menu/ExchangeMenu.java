@@ -1,6 +1,7 @@
 package net.sabafly.slotmachine.presentation.menu;
 
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import net.milkbowl.vault.economy.EconomyResponse;
 import net.sabafly.slotmachine.application.PrizeService;
 import net.sabafly.slotmachine.infrastructure.config.MessageService;
 import net.sabafly.slotmachine.infrastructure.economy.EconomyService;
@@ -35,6 +36,7 @@ public class ExchangeMenu extends BaseMenu {
     public void processClose() {
         Inventory inv = getInventory();
         int totalDeposit = 0;
+        List<Integer> exchangedSlots = new ArrayList<>();
         List<ItemStack> leftovers = new ArrayList<>();
 
         for (int i = 0; i < inv.getSize(); i++) {
@@ -43,7 +45,7 @@ public class ExchangeMenu extends BaseMenu {
             int value = prizeService.calculateExchangeValue(item);
             if (value > 0) {
                 totalDeposit += value;
-                inv.setItem(i, null);
+                exchangedSlots.add(i);
             } else {
                 leftovers.add(item.clone());
                 inv.setItem(i, null);
@@ -51,11 +53,26 @@ public class ExchangeMenu extends BaseMenu {
         }
 
         if (totalDeposit > 0) {
-            economy.deposit(player, totalDeposit);
-            player.sendMessage(messages.get("menu.exchange-paid",
-                    Placeholder.unparsed("amount", String.valueOf(totalDeposit)),
-                    Placeholder.unparsed("currency", economy.currencyNamePlural())));
-            plugin.getLogger().info(player.getName() + " exchanged prizes for " + totalDeposit + " " + economy.currencyNamePlural());
+            EconomyResponse response = economy.deposit(player, totalDeposit);
+            if (response.transactionSuccess()) {
+                for (int slot : exchangedSlots) {
+                    inv.setItem(slot, null);
+                }
+                player.sendMessage(messages.get("menu.exchange-paid",
+                        Placeholder.unparsed("amount", String.valueOf(totalDeposit)),
+                        Placeholder.unparsed("currency", economy.currencyNamePlural())));
+                plugin.getLogger().info(player.getName() + " exchanged prizes for " + totalDeposit + " " + economy.currencyNamePlural());
+            } else {
+                for (int slot : exchangedSlots) {
+                    ItemStack item = inv.getItem(slot);
+                    if (item != null && !item.getType().isAir()) {
+                        leftovers.add(item.clone());
+                        inv.setItem(slot, null);
+                    }
+                }
+                player.sendMessage(messages.get("menu.exchange-failed"));
+                plugin.getLogger().warning("Failed to deposit " + totalDeposit + " for " + player.getName() + ": " + response.errorMessage);
+            }
         }
 
         if (!leftovers.isEmpty()) {

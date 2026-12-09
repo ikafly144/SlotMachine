@@ -24,6 +24,31 @@ class SlotEngineTest {
     }
 
     @Test
+    void startInBonusModeRequiresOneCoin() {
+        SlotRamData ram = new SlotRamData();
+        ram.bonusFlag = Flag.F_BB;
+        ram.coin = 1;
+        SlotEngine engine = new SlotEngine(WheelSet.JUGGLER, SettingSet.JUGGLER, 1, ram, new SlotStats());
+
+        assertEquals(SlotEngine.StartResult.STARTED, engine.start(new Random(42)));
+        assertEquals(0, engine.getRamSnapshot().coin);
+        assertEquals(SlotStatus.PLAYING, engine.getStatus());
+    }
+
+    @Test
+    void startInReplayModeDeductsZeroCoinsAndClearsReplayFlag() {
+        SlotRamData ram = new SlotRamData();
+        ram.replay = true;
+        ram.coin = 2;
+        SlotEngine engine = new SlotEngine(WheelSet.JUGGLER, SettingSet.JUGGLER, 1, ram, new SlotStats());
+
+        assertEquals(SlotEngine.StartResult.STARTED, engine.start(new Random(42)));
+        assertEquals(2, engine.getRamSnapshot().coin);
+        assertFalse(engine.getRamSnapshot().replay);
+        assertEquals(SlotStatus.PLAYING, engine.getStatus());
+    }
+
+    @Test
     void bonusPayoutEndsAt280CoinsForBigBonus() {
         SlotRamData ram = new SlotRamData();
         ram.bonusFlag = Flag.F_BB;
@@ -63,6 +88,27 @@ class SlotEngineTest {
         assertEquals(125, cashedOut);
         assertEquals(0, engine.getRamSnapshot().coin);
         assertEquals(125, engine.getStatsSnapshot().totalPayOut);
+
+        engine.restoreCashedOutCoins(125);
+        assertEquals(125, engine.getRamSnapshot().coin);
+        assertEquals(0, engine.getStatsSnapshot().totalPayOut);
+    }
+
+    @Test
+    void cashOutRejectsWhenPlayingOrPayingOut() {
+        SlotRamData ram = new SlotRamData();
+        ram.coin = 10;
+        ram.payOut = 5;
+        SlotEngine engine = new SlotEngine(WheelSet.JUGGLER, SettingSet.JUGGLER, 1, ram, new SlotStats());
+
+        assertNull(engine.tryCashOut());
+        assertEquals(-1L, engine.cashOutCoins());
+        assertEquals(10, engine.getRamSnapshot().coin);
+
+        ram.payOut = 0;
+        assertEquals(SlotEngine.StartResult.STARTED, engine.start(new Random(42)));
+        assertNull(engine.tryCashOut());
+        assertEquals(7, engine.getRamSnapshot().coin);
     }
 
     @Test

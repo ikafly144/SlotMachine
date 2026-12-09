@@ -62,4 +62,24 @@ class H2RepositoryTest {
             assertTrue(repo.findAll().isEmpty());
         }
     }
+
+    @Test
+    void upsertSqlSwitchesBetweenH2AndMySqlDialects() {
+        String h2MachineSql = H2MachineRepository.buildSaveSql(false);
+        assertTrue(h2MachineSql.contains("MERGE INTO slot_machines"));
+        assertTrue(h2MachineSql.contains("KEY (id)"));
+
+        String mysqlMachineSql = H2MachineRepository.buildSaveSql(true);
+        assertTrue(mysqlMachineSql.contains("INSERT INTO slot_machines"));
+        assertTrue(mysqlMachineSql.contains("ON DUPLICATE KEY UPDATE"));
+        assertFalse(mysqlMachineSql.contains("MERGE INTO"));
+
+        String h2MedalSql = H2MedalRepository.buildUpsertSql(false);
+        assertTrue(h2MedalSql.contains("MERGE INTO slot_medals"));
+
+        String mysqlMedalSql = H2MedalRepository.buildUpsertSql(true);
+        assertTrue(mysqlMedalSql.contains("INSERT INTO slot_medals"));
+        assertTrue(mysqlMedalSql.contains("ON DUPLICATE KEY UPDATE"));
+        assertFalse(mysqlMedalSql.contains("MERGE INTO"));
+    }
 }

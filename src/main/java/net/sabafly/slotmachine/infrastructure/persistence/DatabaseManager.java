@@ -11,10 +11,12 @@ import java.sql.Statement;
 
 public class DatabaseManager implements AutoCloseable {
     private final HikariDataSource dataSource;
+    private final boolean mysql;
 
     public DatabaseManager(Path dataFolder, PluginConfig.Database config) throws SQLException {
         HikariConfig hikari = new HikariConfig();
-        if ("mysql".equalsIgnoreCase(config.type)) {
+        this.mysql = "mysql".equalsIgnoreCase(config.type);
+        if (this.mysql) {
             hikari.setJdbcUrl("jdbc:mysql://" + config.host + ":" + config.port + "/" + config.name + "?useSSL=false&allowPublicKeyRetrieval=true");
             hikari.setUsername(config.username);
             hikari.setPassword(config.password);
@@ -27,17 +29,34 @@ public class DatabaseManager implements AutoCloseable {
         }
         hikari.setPoolName("SlotMachine-Pool");
         this.dataSource = new HikariDataSource(hikari);
-        initializeSchema();
+        try {
+            initializeSchema();
+        } catch (SQLException | RuntimeException e) {
+            this.dataSource.close();
+            throw e;
+        }
     }
 
     public DatabaseManager(String jdbcUrl) throws SQLException {
+        this.mysql = jdbcUrl.startsWith("jdbc:mysql:");
         HikariConfig hikari = new HikariConfig();
-        hikari.setDriverClassName("org.h2.Driver");
+        if (!this.mysql) {
+            hikari.setDriverClassName("org.h2.Driver");
+        }
         hikari.setJdbcUrl(jdbcUrl);
         hikari.setMaximumPoolSize(5);
         hikari.setPoolName("SlotMachine-TestPool");
         this.dataSource = new HikariDataSource(hikari);
-        initializeSchema();
+        try {
+            initializeSchema();
+        } catch (SQLException | RuntimeException e) {
+            this.dataSource.close();
+            throw e;
+        }
+    }
+
+    public boolean isMySql() {
+        return mysql;
     }
 
     private void initializeSchema() throws SQLException {

@@ -12,9 +12,9 @@ public class PluginConfig {
     @Setting("_version")
     public int version = 4;
 
-    public Database database = new Database();
-    public Lend lend = new Lend();
-    public Prize prize = new Prize();
+    public volatile Database database = new Database();
+    public volatile Lend lend = new Lend();
+    public volatile Prize prize = new Prize();
 
     @ConfigSerializable
     public static class Database {

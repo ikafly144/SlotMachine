@@ -20,6 +20,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
@@ -63,6 +64,20 @@ public class MenuListener implements Listener {
         }
     }
 
+    @EventHandler(ignoreCancelled = true)
+    public void onInventoryDrag(InventoryDragEvent event) {
+        Inventory top = event.getInventory();
+        if (top.getHolder(false) instanceof ConfigMenu || top.getHolder(false) instanceof PrizeMenu) {
+            int topSize = top.getSize();
+            for (int rawSlot : event.getRawSlots()) {
+                if (rawSlot < topSize) {
+                    event.setCancelled(true);
+                    return;
+                }
+            }
+        }
+    }
+
     private void handleConfigClick(InventoryClickEvent event, Player player, ConfigMenu configMenu) {
         event.setCancelled(true);
         if (!player.hasPermission("slotmachine.admin")) return;
@@ -78,8 +93,9 @@ public class MenuListener implements Listener {
         if ("CREATE".equals(action)) {
             ItemFrame frame = configMenu.getTargetFrame();
             if (frame != null && frame.isValid()) {
-                machineService.createFromItemFrame(frame, WheelSet.JUGGLER, SettingSet.JUGGLER);
-                player.sendMessage(messages.get("slot.machine-created"));
+                if (machineService.createFromItemFrame(frame, WheelSet.JUGGLER, SettingSet.JUGGLER) != null) {
+                    player.sendMessage(messages.get("slot.machine-created"));
+                }
             }
             player.closeInventory();
             return;
@@ -128,11 +144,11 @@ public class MenuListener implements Listener {
 
         switch (action) {
             case "PREV_PAGE" -> {
-                prizeMenu.setPage(prizeMenu.getPage() - 1);
+                prizeMenu.switchPage(prizeMenu.getPage() - 1);
                 player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 1f, 1f));
             }
             case "NEXT_PAGE" -> {
-                prizeMenu.setPage(prizeMenu.getPage() + 1);
+                prizeMenu.switchPage(prizeMenu.getPage() + 1);
                 player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 1f, 1f));
             }
             case "PURCHASE" -> {
@@ -177,7 +193,7 @@ public class MenuListener implements Listener {
         Inventory inv = event.getInventory();
         if (inv.getHolder(false) instanceof ExchangeMenu exchangeMenu) {
             exchangeMenu.processClose();
-        } else if (inv.getHolder(false) instanceof PrizeMenu) {
+        } else if (inv.getHolder(false) instanceof PrizeMenu prizeMenu && !prizeMenu.isSwitchingPage()) {
             long balance = medalService.getBalance(player.getUniqueId());
             player.sendMessage(messages.get("menu.prize-balance-closed",
                     Placeholder.unparsed("balance", String.valueOf(balance))));

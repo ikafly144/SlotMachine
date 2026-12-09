@@ -26,6 +26,7 @@ public class PrizeMenu extends BaseMenu {
     private final PrizeService prizeService;
     private final MessageService messages;
     private int page;
+    private boolean switchingPage = false;
 
     public PrizeMenu(
             Plugin plugin,
@@ -36,7 +37,7 @@ public class PrizeMenu extends BaseMenu {
             MessageService messages
     ) {
         super(plugin, 54, messages.get("menu.prize-title",
-                Placeholder.unparsed("page", String.valueOf(Math.max(1, page))),
+                Placeholder.unparsed("page", String.valueOf(Math.max(1, Math.min(calculateMaxPage(prizeService), page)))),
                 Placeholder.unparsed("max_page", String.valueOf(calculateMaxPage(prizeService)))));
         this.player = player;
         this.medalService = medalService;
@@ -54,10 +55,21 @@ public class PrizeMenu extends BaseMenu {
         return page;
     }
 
-    public void setPage(int page) {
+    public boolean isSwitchingPage() {
+        return switchingPage;
+    }
+
+    public void switchPage(int newPage) {
         int maxPage = calculateMaxPage(prizeService);
-        this.page = Math.max(1, Math.min(maxPage, page));
-        refresh();
+        int targetPage = Math.max(1, Math.min(maxPage, newPage));
+        if (targetPage == this.page) return;
+        this.switchingPage = true;
+        PrizeMenu next = new PrizeMenu(plugin, player, targetPage, medalService, prizeService, messages);
+        player.openInventory(next.getInventory());
+    }
+
+    public void setPage(int page) {
+        switchPage(page);
     }
 
     public void refresh() {

@@ -26,7 +26,7 @@ public class MessageService {
         this.logger = logger;
     }
 
-    public void load() {
+    public boolean load() {
         try {
             Files.createDirectories(filePath.getParent());
             if (Files.notExists(filePath)) {
@@ -39,8 +39,10 @@ public class MessageService {
             YamlConfigurationLoader loader = YamlConfigurationLoader.builder().path(filePath).build();
             this.rootNode = loader.load();
             this.prefix = rootNode.node("prefix").getString(this.prefix);
+            return true;
         } catch (IOException e) {
             logger.warning("Failed to load messages.yml: " + e.getMessage());
+            return false;
         }
     }
 

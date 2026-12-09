@@ -31,9 +31,47 @@ public class H2MachineRepository implements MachineRepository {
         return records;
     }
 
-    @Override
-    public void save(MachineRecord r) {
-        String sql = """
+    static String buildSaveSql(boolean isMySql) {
+        if (isMySql) {
+            return """
+                    INSERT INTO slot_machines (
+                        id, world_name, x, y, z, facing, frame_visible, frame_glowing,
+                        wheel_set, setting_set, setting_id,
+                        coin, pay_out, est_flag, est_cherry, est_early, game_count,
+                        bonus_coin_count, bonus_flag, bonus_announced, replay,
+                        total_pay_in, total_pay_out, total_game_count,
+                        total_bonus_count, total_bonus_pay_out, total_big_bonus_count
+                    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    ON DUPLICATE KEY UPDATE
+                        world_name = VALUES(world_name),
+                        x = VALUES(x),
+                        y = VALUES(y),
+                        z = VALUES(z),
+                        facing = VALUES(facing),
+                        frame_visible = VALUES(frame_visible),
+                        frame_glowing = VALUES(frame_glowing),
+                        wheel_set = VALUES(wheel_set),
+                        setting_set = VALUES(setting_set),
+                        setting_id = VALUES(setting_id),
+                        coin = VALUES(coin),
+                        pay_out = VALUES(pay_out),
+                        est_flag = VALUES(est_flag),
+                        est_cherry = VALUES(est_cherry),
+                        est_early = VALUES(est_early),
+                        game_count = VALUES(game_count),
+                        bonus_coin_count = VALUES(bonus_coin_count),
+                        bonus_flag = VALUES(bonus_flag),
+                        bonus_announced = VALUES(bonus_announced),
+                        replay = VALUES(replay),
+                        total_pay_in = VALUES(total_pay_in),
+                        total_pay_out = VALUES(total_pay_out),
+                        total_game_count = VALUES(total_game_count),
+                        total_bonus_count = VALUES(total_bonus_count),
+                        total_bonus_pay_out = VALUES(total_bonus_pay_out),
+                        total_big_bonus_count = VALUES(total_big_bonus_count)
+                    """;
+        }
+        return """
                 MERGE INTO slot_machines (
                     id, world_name, x, y, z, facing, frame_visible, frame_glowing,
                     wheel_set, setting_set, setting_id,
@@ -43,6 +81,11 @@ public class H2MachineRepository implements MachineRepository {
                     total_bonus_count, total_bonus_pay_out, total_big_bonus_count
                 ) KEY (id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """;
+    }
+
+    @Override
+    public void save(MachineRecord r) {
+        String sql = buildSaveSql(db.isMySql());
         SlotRamData ram = r.ramData();
         SlotStats stats = r.stats();
         try (Connection conn = db.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {

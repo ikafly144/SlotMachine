@@ -36,6 +36,7 @@ menu:
   prize-balance-closed: "<prefix><gray>現在の貯メダル残高: <gold><balance></gold>枚</gray>"
   exchange-title: "<dark_gray>特殊景品 換金所</dark_gray>"
   exchange-paid: "<prefix><green>払い出し金額: <gold><amount> <currency></gold></green>"
+  exchange-failed: "<prefix><red>換金処理（入金）に失敗したためアイテムを返却しました。</red>"
   exchange-remaining-items: "<prefix><yellow>換金対象外のアイテムを取り出してください。</yellow>"
   config-create-title: "<dark_gray>スロット台の新規作成</dark_gray>"
   config-manage-title: "<dark_gray>スロット台設定</dark_gray>"

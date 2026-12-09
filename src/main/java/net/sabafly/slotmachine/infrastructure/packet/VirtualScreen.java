@@ -41,7 +41,9 @@ public class VirtualScreen {
     private final boolean visible;
     private final boolean glowing;
 
+    private final Object viewerLock = new Object();
     private final Set<UUID> viewers = ConcurrentHashMap.newKeySet();
+    private volatile boolean destroyed = false;
     private volatile byte[] currentData = new byte[128 * 128];
 
     public VirtualScreen(
@@ -107,6 +109,10 @@ public class VirtualScreen {
         return glowing;
     }
 
+    public boolean isDestroyed() {
+        return destroyed;
+    }
+
     public @Nullable Location getBukkitLocation() {
         World world = Bukkit.getWorld(worldName);
         if (world == null) return null;
@@ -118,7 +124,7 @@ public class VirtualScreen {
     }
 
     public void updateBytes(byte[] newBytes) {
-        if (Arrays.equals(this.currentData, newBytes)) {
+        if (destroyed || Arrays.equals(this.currentData, newBytes)) {
             return;
         }
         this.currentData = Arrays.copyOf(newBytes, newBytes.length);
@@ -132,62 +138,69 @@ public class VirtualScreen {
     }
 
     public void spawnFor(Player player) {
-        if (!viewers.add(player.getUniqueId())) {
-            return;
+        synchronized (viewerLock) {
+            if (destroyed || !viewers.add(player.getUniqueId())) {
+                return;
+            }
+            EntityType type = glowing ? EntityTypes.GLOW_ITEM_FRAME : EntityTypes.ITEM_FRAME;
+            int orientationData = toItemFrameOrientationData(facing);
+            float yaw = toYaw(facing);
+            float pitch = toPitch(facing);
+
+            Vector3d spawnPos = new Vector3d(x + 0.5, y + 0.5, z + 0.5);
+            WrapperPlayServerSpawnEntity spawnPacket = new WrapperPlayServerSpawnEntity(
+                    entityId,
+                    Optional.of(entityUuid),
+                    type,
+                    spawnPos,
+                    pitch,
+                    yaw,
+                    yaw,
+                    orientationData,
+                    Optional.empty()
+            );
+
+            ItemStack mapItem = ItemStack.builder()
+                    .type(ItemTypes.FILLED_MAP)
+                    .component(ComponentTypes.MAP_ID, mapId)
+                    .build();
+
+            List<EntityData<?>> metadata = new ArrayList<>();
+            if (!visible) {
+                metadata.add(new EntityData<>(0, EntityDataTypes.BYTE, (byte) 0x20));
+            }
+            metadata.add(new EntityData<>(8, EntityDataTypes.ITEMSTACK, mapItem));
+
+            WrapperPlayServerEntityMetadata metaPacket = new WrapperPlayServerEntityMetadata(entityId, metadata);
+            WrapperPlayServerMapData mapPacket = createMapPacket(this.currentData);
+
+            var pm = PacketEvents.getAPI().getPlayerManager();
+            pm.sendPacket(player, spawnPacket);
+            pm.sendPacket(player, metaPacket);
+            pm.sendPacket(player, mapPacket);
         }
-        EntityType type = glowing ? EntityTypes.GLOW_ITEM_FRAME : EntityTypes.ITEM_FRAME;
-        int orientationData = toItemFrameOrientationData(facing);
-        float yaw = toYaw(facing);
-        float pitch = toPitch(facing);
-
-        Vector3d spawnPos = new Vector3d(x + 0.5, y + 0.5, z + 0.5);
-        WrapperPlayServerSpawnEntity spawnPacket = new WrapperPlayServerSpawnEntity(
-                entityId,
-                Optional.of(entityUuid),
-                type,
-                spawnPos,
-                pitch,
-                yaw,
-                yaw,
-                orientationData,
-                Optional.empty()
-        );
-
-        ItemStack mapItem = ItemStack.builder()
-                .type(ItemTypes.FILLED_MAP)
-                .component(ComponentTypes.MAP_ID, mapId)
-                .build();
-
-        List<EntityData<?>> metadata = new ArrayList<>();
-        if (!visible) {
-            metadata.add(new EntityData<>(0, EntityDataTypes.BYTE, (byte) 0x20));
-        }
-        metadata.add(new EntityData<>(8, EntityDataTypes.ITEMSTACK, mapItem));
-
-        WrapperPlayServerEntityMetadata metaPacket = new WrapperPlayServerEntityMetadata(entityId, metadata);
-        WrapperPlayServerMapData mapPacket = createMapPacket(this.currentData);
-
-        var pm = PacketEvents.getAPI().getPlayerManager();
-        pm.sendPacket(player, spawnPacket);
-        pm.sendPacket(player, metaPacket);
-        pm.sendPacket(player, mapPacket);
     }
 
     public void destroyFor(Player player) {
-        if (!viewers.remove(player.getUniqueId())) {
-            return;
+        synchronized (viewerLock) {
+            if (!viewers.remove(player.getUniqueId())) {
+                return;
+            }
+            WrapperPlayServerDestroyEntities destroyPacket = new WrapperPlayServerDestroyEntities(entityId);
+            PacketEvents.getAPI().getPlayerManager().sendPacket(player, destroyPacket);
         }
-        WrapperPlayServerDestroyEntities destroyPacket = new WrapperPlayServerDestroyEntities(entityId);
-        PacketEvents.getAPI().getPlayerManager().sendPacket(player, destroyPacket);
     }
 
     public void destroyForAll() {
-        WrapperPlayServerDestroyEntities destroyPacket = new WrapperPlayServerDestroyEntities(entityId);
-        for (UUID viewerId : Set.copyOf(viewers)) {
-            viewers.remove(viewerId);
-            Player player = Bukkit.getPlayer(viewerId);
-            if (player != null && player.isOnline()) {
-                PacketEvents.getAPI().getPlayerManager().sendPacket(player, destroyPacket);
+        synchronized (viewerLock) {
+            this.destroyed = true;
+            WrapperPlayServerDestroyEntities destroyPacket = new WrapperPlayServerDestroyEntities(entityId);
+            for (UUID viewerId : Set.copyOf(viewers)) {
+                viewers.remove(viewerId);
+                Player player = Bukkit.getPlayer(viewerId);
+                if (player != null && player.isOnline()) {
+                    PacketEvents.getAPI().getPlayerManager().sendPacket(player, destroyPacket);
+                }
             }
         }
     }
