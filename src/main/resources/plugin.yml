@@ -2,28 +2,20 @@ name: SlotMachine
 version: ${version}
 author: ikafly144
 main: net.sabafly.slotmachine.SlotMachine
-api-version: '1.21'
+api-version: '26.1'
+folia-supported: true
 load: POSTWORLD
-softdepend:
-  - Floodgate
 depend:
-  - maps
+  - packetevents
   - Vault
 
 permissions:
   slotmachine.play:
-    description: "slot machine use"
+    description: "Use slot machines"
     default: true
   slotmachine.purchase:
-    description: "slot machine purchase"
+    description: "Use prize and exchange menus"
     default: true
   slotmachine.admin:
-    description: "slot machine admin"
+    description: "Manage slot machines and medals"
     default: op
-
-commands:
-  slotmachine:
-    description: "slot machine"
-    usage: "/slotmachine <arg>"
-    aliases:
-      - sm

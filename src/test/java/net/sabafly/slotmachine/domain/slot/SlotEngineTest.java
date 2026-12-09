@@ -1,0 +1,75 @@
+package net.sabafly.slotmachine.domain.slot;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.Random;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class SlotEngineTest {
+
+    @Test
+    void startRequiresThreeCoinsUnlessBonusOrReplay() {
+        SlotEngine engine = new SlotEngine(WheelSet.JUGGLER, SettingSet.JUGGLER, 1);
+        assertEquals(SlotEngine.StartResult.INSUFFICIENT_COINS, engine.start(new Random(42)));
+
+        engine.addPayout(3);
+        for (int t = 0; t <= 6; t += 3) {
+            assertTrue(engine.processPayoutTick(t));
+        }
+        assertEquals(3, engine.getRamSnapshot().coin);
+        assertEquals(SlotEngine.StartResult.STARTED, engine.start(new Random(42)));
+        assertEquals(0, engine.getRamSnapshot().coin);
+        assertEquals(SlotStatus.PLAYING, engine.getStatus());
+    }
+
+    @Test
+    void bonusPayoutEndsAt280CoinsForBigBonus() {
+        SlotRamData ram = new SlotRamData();
+        ram.bonusFlag = Flag.F_BB;
+        ram.bonusCoinCount = 278;
+        ram.payOut = 3;
+        SlotEngine engine = new SlotEngine(WheelSet.JUGGLER, SettingSet.JUGGLER, 1, ram, new SlotStats());
+
+        assertTrue(engine.processPayoutTick(0));
+        assertTrue(engine.isBonusNow());
+        assertEquals(279, engine.getRamSnapshot().bonusCoinCount);
+
+        assertTrue(engine.processPayoutTick(3));
+        assertFalse(engine.isBonusNow());
+        assertEquals(0, engine.getRamSnapshot().bonusCoinCount);
+        assertEquals(1, engine.getRamSnapshot().payOut);
+        assertEquals(2, engine.getRamSnapshot().coin);
+    }
+
+    @Test
+    void spinOutcomeDoesNotMutateSharedFlagState() {
+        SpinOutcome outcome1 = new SpinOutcome(Flag.F_BB, true, false);
+        SpinOutcome outcome2 = new SpinOutcome(Flag.F_BB, false, true);
+
+        assertTrue(outcome1.isCherry());
+        assertFalse(outcome2.isCherry());
+        assertFalse(outcome1.withoutCherry().isCherry());
+        assertTrue(outcome1.isCherry());
+    }
+
+    @Test
+    void cashOutReturnsAllCoinsAndUpdatesStats() {
+        SlotRamData ram = new SlotRamData();
+        ram.coin = 125;
+        SlotEngine engine = new SlotEngine(WheelSet.JUGGLER, SettingSet.JUGGLER, 3, ram, new SlotStats());
+
+        long cashedOut = engine.cashOutCoins();
+        assertEquals(125, cashedOut);
+        assertEquals(0, engine.getRamSnapshot().coin);
+        assertEquals(125, engine.getStatsSnapshot().totalPayOut);
+    }
+
+    @Test
+    void flagMatchLineDetectsValidCombinations() {
+        assertEquals(Flag.F_BB, Flag.matchLine(WheelPattern.SEVEN, WheelPattern.SEVEN, WheelPattern.SEVEN));
+        assertEquals(Flag.F_RB, Flag.matchLine(WheelPattern.SEVEN, WheelPattern.SEVEN, WheelPattern.BAR));
+        assertEquals(Flag.F_CHERRY, Flag.matchLine(WheelPattern.CHERRY, WheelPattern.GRAPE, WheelPattern.BELL));
+        assertNull(Flag.matchLine(WheelPattern.GRAPE, WheelPattern.BELL, WheelPattern.BAR));
+    }
+}

@@ -1,0 +1,16 @@
+package net.sabafly.slotmachine.domain.slot;
+
+public record Setting(
+        int big,
+        int reg,
+        int bigCherry,
+        int regCherry,
+        int bell,
+        int cherry,
+        int grape,
+        int replay,
+        int clown
+) {
+    public static final Setting DEBUG = new Setting(0, 0, 32768, 32768, 0, 0, 0, 0, 0);
+    public static final Setting BONUS = new Setting(0, 0, 0, 0, 0, 0, 57344, 8192, 0);
+}

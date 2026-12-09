@@ -1,18 +1,21 @@
 package net.sabafly.slotmachine;
 
-import co.aikar.taskchain.BukkitTaskChainFactory;
-import co.aikar.taskchain.TaskChain;
-import co.aikar.taskchain.TaskChainFactory;
-import me.lucko.commodore.CommodoreProvider;
-import net.milkbowl.vault.economy.Economy;
-import net.sabafly.slotmachine.commands.CommodoreHandler;
-import net.sabafly.slotmachine.commands.SlotMachineCommand;
-import net.sabafly.slotmachine.configuration.Configurations;
-import net.sabafly.slotmachine.configuration.Transformations;
-import net.sabafly.slotmachine.game.MedalBank;
-import net.sabafly.slotmachine.game.ScreenManager;
-import org.bukkit.Bukkit;
-import org.bukkit.plugin.RegisteredServiceProvider;
+import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
+import net.sabafly.slotmachine.application.MachineService;
+import net.sabafly.slotmachine.application.MedalService;
+import net.sabafly.slotmachine.application.PrizeService;
+import net.sabafly.slotmachine.application.TicketService;
+import net.sabafly.slotmachine.infrastructure.config.MessageService;
+import net.sabafly.slotmachine.infrastructure.config.PluginConfig;
+import net.sabafly.slotmachine.infrastructure.economy.EconomyService;
+import net.sabafly.slotmachine.infrastructure.packet.VirtualScreenManager;
+import net.sabafly.slotmachine.infrastructure.persistence.DatabaseManager;
+import net.sabafly.slotmachine.infrastructure.persistence.H2MachineRepository;
+import net.sabafly.slotmachine.infrastructure.persistence.H2MedalRepository;
+import net.sabafly.slotmachine.presentation.command.SlotMachineCommand;
+import net.sabafly.slotmachine.presentation.listener.FrameInteractListener;
+import net.sabafly.slotmachine.presentation.listener.MenuListener;
+import net.sabafly.slotmachine.presentation.menu.ConfigMenu;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurateException;
@@ -20,137 +23,159 @@ import org.spongepowered.configurate.loader.HeaderMode;
 import org.spongepowered.configurate.yaml.NodeStyle;
 import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
 
-import java.io.File;
-import java.util.logging.Logger;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.SQLException;
 
 public final class SlotMachine extends JavaPlugin {
-
-    private final Logger logger = getLogger();
-    private CommodoreHandler commodoreHandler;
-    private static Economy econ = null;
-    private static Configurations config = null;
-    private static boolean isFloodgate = false;
-
-    private static boolean isPaper() {
-        try {
-            Class.forName("io.papermc.paper.configuration.Configuration");
-            return true;
-        } catch (ClassNotFoundException e) {
-            return false;
-        }
-    }
+    private PluginConfig config;
+    private MessageService messageService;
+    private DatabaseManager databaseManager;
+    private VirtualScreenManager screenManager;
+    private MachineService machineService;
+    private MedalService medalService;
+    private PrizeService prizeService;
+    private TicketService ticketService;
+    private EconomyService economyService;
 
     @Override
     public void onEnable() {
-        if (!isPaper()) {
-            logger.severe("This plugin is only supported on PaperMC");
-            this.getServer().getPluginManager().disablePlugin(this);
-            return;
-        }
-        try {
-            reloadPluginConfig();
-            MedalBank.load(getDataFolder());
-        } catch (ConfigurateException e) {
-            logger.severe("failed to load config");
-            e.printStackTrace();
-            this.getServer().getPluginManager().disablePlugin(this);
-            return;
-        }
-        logger.info("enabled (version %s)".formatted(getPluginMeta().getVersion()));
-        if (!setupEconomy() ) {
-            logger.severe("disabled due to no Vault dependency found!");
+        if (!loadConfigFile()) {
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
-        if (CommodoreProvider.isSupported()) {
-            this.commodoreHandler = new CommodoreHandler(this);
-            taskChainFactory = BukkitTaskChainFactory.create(this);
-            new SlotMachineCommand(this);
 
-            getServer().getPluginManager().registerEvents(new EventListener(this),this);
-            getServer().getPluginManager().registerEvents(new ScreenManager(),this);
+        this.messageService = new MessageService(getDataFolder().toPath(), getLogger());
+        this.messageService.load();
 
-            if (this.getServer().getPluginManager().getPlugin("maps")==null) {
-                this.getServer().getPluginManager().disablePlugin(this);
-                return;
-            }
-
-            if (this.getServer().getPluginManager().getPlugin("Floodgate") != null) {
-                isFloodgate = true;
-            }
-
-            newChain().delay(1).async(() -> {
-                try {
-                    ScreenManager.load(new File(getDataFolder(),"data"), Bukkit.getScheduler());
-                } catch (ConfigurateException e) {
-                    throw new RuntimeException(e);
-                }
-            }).execute();
+        this.economyService = EconomyService.fromServer(getServer());
+        if (this.economyService == null) {
+            getLogger().severe("Vault economy provider not found. Disabling SlotMachine.");
+            getServer().getPluginManager().disablePlugin(this);
+            return;
         }
+
+        if (getServer().getPluginManager().getPlugin("packetevents") == null) {
+            getLogger().severe("PacketEvents plugin not found. Disabling SlotMachine.");
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+
+        try {
+            this.databaseManager = new DatabaseManager(getDataFolder().toPath(), config.database);
+        } catch (SQLException e) {
+            getLogger().severe("Failed to initialize database: " + e.getMessage());
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+
+        var medalRepo = new H2MedalRepository(databaseManager);
+        var machineRepo = new H2MachineRepository(databaseManager);
+
+        this.medalService = new MedalService(medalRepo, config);
+        this.ticketService = new TicketService(this);
+        this.prizeService = new PrizeService(this, config);
+
+        this.screenManager = new VirtualScreenManager(this, (player, screen, px, py, isAttack) -> {
+            if (machineService != null) {
+                machineService.handleClick(player, screen, px, py, isAttack);
+            }
+        });
+
+        this.machineService = new MachineService(
+                this,
+                config,
+                messageService,
+                machineRepo,
+                screenManager,
+                medalService,
+                ticketService,
+                economyService
+        );
+        this.machineService.setAdminInspectHandler((player, machine) ->
+                player.openInventory(new ConfigMenu(this, machine, messageService).getInventory()));
+
+        this.screenManager.register();
+        this.machineService.start();
+
+        getServer().getPluginManager().registerEvents(
+                new MenuListener(this, machineService, medalService, prizeService, ticketService, messageService),
+                this
+        );
+        getServer().getPluginManager().registerEvents(
+                new FrameInteractListener(this, messageService),
+                this
+        );
+
+        SlotMachineCommand command = new SlotMachineCommand(
+                this,
+                medalService,
+                machineService,
+                prizeService,
+                economyService,
+                messageService
+        );
+        getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event ->
+                event.registrar().register(command.buildNode(), "SlotMachine main command", command.aliases()));
+
+        getLogger().info("SlotMachine enabled (version " + getPluginMeta().getVersion() + ")");
     }
 
     @Override
     public void onDisable() {
+        if (machineService != null) {
+            machineService.stop();
+        }
+        if (screenManager != null) {
+            screenManager.unregister();
+        }
+        if (databaseManager != null) {
+            databaseManager.close();
+        }
+        getLogger().info("SlotMachine disabled");
+    }
 
+    public boolean reloadAllConfigs() {
+        boolean ok = loadConfigFile();
+        if (messageService != null) {
+            messageService.load();
+        }
+        return ok;
+    }
+
+    private boolean loadConfigFile() {
         try {
-            ScreenManager.save(new File(getDataFolder(),"data"));
-            MedalBank.save(getDataFolder());
+            Path dataDir = getDataFolder().toPath();
+            Files.createDirectories(dataDir);
+            Path configPath = dataDir.resolve("config.yml");
+            if (Files.notExists(configPath)) {
+                saveDefaultConfig();
+            }
+            YamlConfigurationLoader loader = YamlConfigurationLoader.builder()
+                    .path(configPath)
+                    .indent(2)
+                    .headerMode(HeaderMode.PRESET)
+                    .nodeStyle(NodeStyle.BLOCK)
+                    .build();
+            CommentedConfigurationNode node = loader.load();
+            PluginConfig loaded = node.get(PluginConfig.class, new PluginConfig());
+            if (this.config == null) {
+                this.config = loaded;
+            } else {
+                // Mutate existing config instance fields so injected services see updated values
+                this.config.database = loaded.database;
+                this.config.lend = loaded.lend;
+                this.config.prize = loaded.prize;
+            }
+            node.set(PluginConfig.class, this.config);
+            loader.save(node);
+            return true;
+        } catch (ConfigurateException e) {
+            getLogger().severe("Failed to load config.yml: " + e.getMessage());
+            return false;
         } catch (Exception e) {
-            logger.warning("failed to save map");
-            throw new RuntimeException(e);
-        }
-
-        logger.info("disabled (version %s)".formatted(getPluginMeta().getVersion()));
-    }
-
-    public CommodoreHandler commodoreHandler() { return commodoreHandler; }
-
-    private boolean setupEconomy() {
-        if (getServer().getPluginManager().getPlugin("Vault") == null) {
+            getLogger().severe("Unexpected error loading config.yml: " + e.getMessage());
             return false;
         }
-        RegisteredServiceProvider<Economy> rsp = getServer().getServicesManager().getRegistration(Economy.class);
-        if (rsp == null) {
-            return false;
-        }
-        econ = rsp.getProvider();
-        return true;
     }
-
-    private static TaskChainFactory taskChainFactory;
-    public static <T> TaskChain<T> newChain() {
-        return taskChainFactory.newChain();
-    }
-    public static <T> TaskChain<T> newSharedChain(String name) {
-        return taskChainFactory.newSharedChain(name);
-    }
-
-    public static Economy getEconomy() {
-        return econ;
-    }
-
-    public static Configurations getPluginConfig() {
-        return config;
-    }
-
-    public void reloadPluginConfig() throws ConfigurateException {
-        final YamlConfigurationLoader loader = YamlConfigurationLoader.builder()
-                .path(new File(getPlugin().getDataFolder(), "config.yml").toPath())
-                .indent(2)
-                .headerMode(HeaderMode.PRESET)
-                .nodeStyle(NodeStyle.BLOCK)
-                .build();
-        CommentedConfigurationNode node = Transformations.updateNode(loader.load());
-        loader.save(node);
-        config = node.get(Configurations.class, new Configurations());
-    }
-
-    public static SlotMachine getPlugin() {
-        return JavaPlugin.getPlugin(SlotMachine.class);
-    }
-
-    public static boolean isFloodgate() {
-        return isFloodgate;
-    }
-
 }
