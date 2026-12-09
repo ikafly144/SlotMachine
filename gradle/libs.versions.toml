@@ -1,0 +1,29 @@
+[versions]
+java = "25"
+paper = "26.3.build.273-stable"
+packetevents = "2.15.0"
+vault = "1.7.1"
+h2 = "2.3.232"
+hikaricp = "6.2.1"
+configurate = "4.2.0"
+junit = "5.11.4"
+
+shadow = "9.6.1"
+run-paper = "3.1.0"
+resource-factory = "1.5.0"
+
+[libraries]
+paper-api = { module = "io.papermc.paper:paper-api", version.ref = "paper" }
+packetevents-spigot = { module = "com.github.retrooper:packetevents-spigot", version.ref = "packetevents" }
+vault-api = { module = "com.github.MilkBowl:VaultAPI", version.ref = "vault" }
+h2 = { module = "com.h2database:h2", version.ref = "h2" }
+hikaricp = { module = "com.zaxxer:HikariCP", version.ref = "hikaricp" }
+configurate-yaml = { module = "org.spongepowered:configurate-yaml", version.ref = "configurate" }
+junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
+junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+
+[plugins]
+shadow = { id = "com.gradleup.shadow", version.ref = "shadow" }
+run-paper = { id = "xyz.jpenilla.run-paper", version.ref = "run-paper" }
+resource-factory-paper = { id = "xyz.jpenilla.resource-factory-paper-convention", version.ref = "resource-factory" }
