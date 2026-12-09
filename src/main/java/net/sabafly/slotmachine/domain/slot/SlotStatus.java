@@ -2,6 +2,7 @@ package net.sabafly.slotmachine.domain.slot;
 
 public enum SlotStatus {
     IDLE(false),
+    WAITING(false),
     PLAYING(true),
     MAINTENANCE(false);
 

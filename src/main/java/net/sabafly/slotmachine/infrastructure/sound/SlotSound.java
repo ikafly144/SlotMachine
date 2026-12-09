@@ -18,7 +18,13 @@ public class SlotSound {
     ));
 
     public static final SlotSound BONUS_ANNOUNCE = new SlotSound(List.of(
-            new Note(Sound.BLOCK_PISTON_CONTRACT, 1f, 0, 1f)
+            new Note(Sound.BLOCK_PISTON_CONTRACT, 1f, 0, 1f),
+            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 1.781797f, 1, 1.2f)
+    ));
+
+    public static final SlotSound TENPAI = new SlotSound(List.of(
+            new Note(Sound.BLOCK_NOTE_BLOCK_BELL, 1.587401f, 0, 1f),
+            new Note(Sound.BLOCK_NOTE_BLOCK_BELL, 1.887749f, 2, 1f)
     ));
 
     public static final SlotSound CLICK_CHORD = new SlotSound(List.of(

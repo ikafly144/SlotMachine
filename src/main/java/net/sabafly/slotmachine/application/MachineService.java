@@ -246,6 +246,16 @@ public class MachineService {
 
         for (ManagedMachine machine : machines.values()) {
             SlotEngine engine = machine.engine();
+            if (engine.getStatus() == SlotStatus.WAITING) {
+                SlotEngine.StartResult waitResult = engine.processWaitTick(ThreadLocalRandom.current(), now);
+                if (waitResult == SlotEngine.StartResult.STARTED) {
+                    Location loc = machine.screen().getBukkitLocation();
+                    if (loc != null) {
+                        playStartSound(engine, loc);
+                    }
+                }
+            }
+
             engine.stepReels(tick);
 
             if (engine.processPayoutTick(tick)) {
@@ -298,9 +308,9 @@ public class MachineService {
             case STOP_CENTER -> handleStop(engine, ReelPosition.CENTER, machine, loc);
             case STOP_RIGHT -> handleStop(engine, ReelPosition.RIGHT, machine, loc);
             case START_LEVER -> {
-                SlotEngine.StartResult result = engine.start(ThreadLocalRandom.current());
+                SlotEngine.StartResult result = engine.start(ThreadLocalRandom.current(), System.currentTimeMillis());
                 if (result == SlotEngine.StartResult.STARTED) {
-                    SlotSound.START.playAt(plugin, loc);
+                    playStartSound(engine, loc);
                 } else if (result == SlotEngine.StartResult.INSUFFICIENT_COINS) {
                     player.playSound(Sound.sound(Key.key("block.note_block.didgeridoo"), Sound.Source.MASTER, 1f, 1f));
                 }
@@ -311,11 +321,26 @@ public class MachineService {
         }
     }
 
+    private void playStartSound(SlotEngine engine, Location loc) {
+        switch (engine.getLastStartEffect()) {
+            case SILENT -> {
+                // Silent start cue
+            }
+            case DELAYED -> SlotSound.START.playAt(plugin, loc, 4, null);
+            case NORMAL -> SlotSound.START.playAt(plugin, loc);
+        }
+    }
+
     private void handleStop(SlotEngine engine, ReelPosition pos, ManagedMachine machine, Location loc) {
         if (!engine.getStatus().isPlaying() || !engine.getReel(pos).isRunning()) return;
         SlotSound.CLICK_CHORD.playAt(plugin, loc);
         SlotEngine.StopResult result = engine.stopReel(pos);
-        if (!result.allStopped()) return;
+        if (!result.allStopped()) {
+            if (result.bonusTenpai()) {
+                SlotSound.TENPAI.playAt(plugin, loc);
+            }
+            return;
+        }
 
         if (result.bonusAnnouncedNow()) {
             SlotSound.BONUS_ANNOUNCE.playAt(plugin, loc);
@@ -385,7 +410,7 @@ public class MachineService {
             player.getScheduler().run(plugin, task -> {
                 var leftovers = player.getInventory().addItem(ticket);
                 leftovers.values().forEach(item -> player.getWorld().dropItemNaturally(player.getLocation(), item));
-            }, () -> engine.restoreCashedOutCoins(coins));
+            }, () -> engine.restoreCashedOutCoins(cashout.creditCoins(), cashout.trayCoins()));
         }
         player.sendMessage(messages.get("slot.cashout",
                 Placeholder.unparsed("games", String.valueOf(games)),

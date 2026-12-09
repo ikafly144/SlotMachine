@@ -37,11 +37,11 @@ public class H2MachineRepository implements MachineRepository {
                     INSERT INTO slot_machines (
                         id, world_name, x, y, z, facing, frame_visible, frame_glowing,
                         wheel_set, setting_set, setting_id,
-                        coin, pay_out, est_flag, est_cherry, est_early, game_count,
+                        coin, tray, pay_out, est_flag, est_cherry, est_early, game_count,
                         bonus_coin_count, bonus_flag, bonus_announced, replay,
                         total_pay_in, total_pay_out, total_game_count,
                         total_bonus_count, total_bonus_pay_out, total_big_bonus_count
-                    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                     ON DUPLICATE KEY UPDATE
                         world_name = VALUES(world_name),
                         x = VALUES(x),
@@ -54,6 +54,7 @@ public class H2MachineRepository implements MachineRepository {
                         setting_set = VALUES(setting_set),
                         setting_id = VALUES(setting_id),
                         coin = VALUES(coin),
+                        tray = VALUES(tray),
                         pay_out = VALUES(pay_out),
                         est_flag = VALUES(est_flag),
                         est_cherry = VALUES(est_cherry),
@@ -75,11 +76,11 @@ public class H2MachineRepository implements MachineRepository {
                 MERGE INTO slot_machines (
                     id, world_name, x, y, z, facing, frame_visible, frame_glowing,
                     wheel_set, setting_set, setting_id,
-                    coin, pay_out, est_flag, est_cherry, est_early, game_count,
+                    coin, tray, pay_out, est_flag, est_cherry, est_early, game_count,
                     bonus_coin_count, bonus_flag, bonus_announced, replay,
                     total_pay_in, total_pay_out, total_game_count,
                     total_bonus_count, total_bonus_pay_out, total_big_bonus_count
-                ) KEY (id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                ) KEY (id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """;
     }
 
@@ -102,32 +103,33 @@ public class H2MachineRepository implements MachineRepository {
             ps.setInt(11, r.settingId());
 
             ps.setLong(12, ram.coin);
-            ps.setLong(13, ram.payOut);
+            ps.setLong(13, ram.tray);
+            ps.setLong(14, ram.payOut);
             if (ram.estOutcome != null) {
-                ps.setString(14, ram.estOutcome.flag().name());
-                ps.setBoolean(15, ram.estOutcome.withCherry());
-                ps.setBoolean(16, ram.estOutcome.earlyAnnounce());
+                ps.setString(15, ram.estOutcome.flag().name());
+                ps.setBoolean(16, ram.estOutcome.withCherry());
+                ps.setBoolean(17, ram.estOutcome.earlyAnnounce());
             } else {
-                ps.setNull(14, Types.VARCHAR);
-                ps.setBoolean(15, false);
+                ps.setNull(15, Types.VARCHAR);
                 ps.setBoolean(16, false);
+                ps.setBoolean(17, false);
             }
-            ps.setLong(17, ram.gameCount);
-            ps.setInt(18, ram.bonusCoinCount);
+            ps.setLong(18, ram.gameCount);
+            ps.setInt(19, ram.bonusCoinCount);
             if (ram.bonusFlag != null) {
-                ps.setString(19, ram.bonusFlag.name());
+                ps.setString(20, ram.bonusFlag.name());
             } else {
-                ps.setNull(19, Types.VARCHAR);
+                ps.setNull(20, Types.VARCHAR);
             }
-            ps.setBoolean(20, ram.bonusAnnounced);
-            ps.setBoolean(21, ram.replay);
+            ps.setBoolean(21, ram.bonusAnnounced);
+            ps.setBoolean(22, ram.replay);
 
-            ps.setLong(22, stats.totalPayIn);
-            ps.setLong(23, stats.totalPayOut);
-            ps.setLong(24, stats.totalGameCount);
-            ps.setInt(25, stats.totalBonusCount);
-            ps.setInt(26, stats.totalBonusPayOut);
-            ps.setInt(27, stats.totalBigBonusCount);
+            ps.setLong(23, stats.totalPayIn);
+            ps.setLong(24, stats.totalPayOut);
+            ps.setLong(25, stats.totalGameCount);
+            ps.setInt(26, stats.totalBonusCount);
+            ps.setInt(27, stats.totalBonusPayOut);
+            ps.setInt(28, stats.totalBigBonusCount);
 
             ps.executeUpdate();
         } catch (SQLException e) {
@@ -149,6 +151,7 @@ public class H2MachineRepository implements MachineRepository {
     private MachineRecord mapRow(ResultSet rs) throws SQLException {
         SlotRamData ram = new SlotRamData();
         ram.coin = rs.getLong("coin");
+        ram.tray = rs.getLong("tray");
         ram.payOut = rs.getLong("pay_out");
         String estFlagStr = rs.getString("est_flag");
         if (estFlagStr != null) {

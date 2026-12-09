@@ -84,6 +84,7 @@ public class DatabaseManager implements AutoCloseable {
                         setting_set VARCHAR(32) NOT NULL,
                         setting_id INT NOT NULL,
                         coin BIGINT NOT NULL DEFAULT 0,
+                        tray BIGINT NOT NULL DEFAULT 0,
                         pay_out BIGINT NOT NULL DEFAULT 0,
                         est_flag VARCHAR(32),
                         est_cherry BOOLEAN NOT NULL DEFAULT FALSE,
@@ -101,6 +102,7 @@ public class DatabaseManager implements AutoCloseable {
                         total_big_bonus_count INT NOT NULL DEFAULT 0
                     )
                     """);
+            stmt.execute("ALTER TABLE slot_machines ADD COLUMN IF NOT EXISTS tray BIGINT NOT NULL DEFAULT 0");
         }
     }
 

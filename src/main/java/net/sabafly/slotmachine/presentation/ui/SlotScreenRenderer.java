@@ -103,6 +103,7 @@ public class SlotScreenRenderer {
                     + "\nf:" + (ram.estOutcome != null ? ram.estOutcome.flag().name() : "")
                     + "\ng:" + ram.gameCount
                     + "\ncredit:" + ram.coin
+                    + "\ntray:" + ram.tray
                     + "\npayOut:" + ram.payOut
                     + "\nbonus:" + ram.bonusCoinCount
                     + "\nbonusFlag:" + ram.bonusFlag

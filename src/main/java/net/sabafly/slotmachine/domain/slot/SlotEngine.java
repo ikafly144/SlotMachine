@@ -10,8 +10,10 @@ import java.util.random.RandomGenerator;
 
 public class SlotEngine {
 
-    public static final int BIG_BONUS_MAX_COINS = 280;
-    public static final int REGULAR_BONUS_MAX_COINS = 98;
+    public static final int BIG_BONUS_MAX_COINS = 252;
+    public static final int REGULAR_BONUS_MAX_COINS = 96;
+    public static final long MAX_CREDIT = 50L;
+    public static final long WAIT_MILLIS = 4100L;
 
     private final WheelSet wheelSet;
     private final SettingSet settingSet;
@@ -23,6 +25,8 @@ public class SlotEngine {
     private SlotStatus status = SlotStatus.IDLE;
     private boolean debug = false;
     private @Nullable SpinOutcome spinOutcome = null;
+    private long lastSpinStartMs = 0L;
+    private StartEffect lastStartEffect = StartEffect.NORMAL;
     private @Nullable PayLine highlightLine = null;
     private @Nullable Flag highlightFlag = null;
 
@@ -59,7 +63,11 @@ public class SlotEngine {
             return false;
         }
         ram.payOut--;
-        ram.coin++;
+        if (ram.coin < MAX_CREDIT) {
+            ram.coin++;
+        } else {
+            ram.tray++;
+        }
         if (isBonusNow()) {
             ram.bonusCoinCount++;
             int limit = ram.bonusFlag.isBigBonus() ? BIG_BONUS_MAX_COINS : REGULAR_BONUS_MAX_COINS;
@@ -73,41 +81,88 @@ public class SlotEngine {
     }
 
     public synchronized StartResult start(RandomGenerator rng) {
-        if (status != SlotStatus.IDLE || ram.payOut > 0) {
+        return start(rng, System.currentTimeMillis());
+    }
+
+    public synchronized StartResult start(RandomGenerator rng, long nowMs) {
+        if (status == SlotStatus.PLAYING || status == SlotStatus.WAITING || status == SlotStatus.MAINTENANCE || ram.payOut > 0) {
             return StartResult.BUSY;
         }
         int requiredCoin = isBonusNow() ? 1 : 3;
-        if (!ram.replay && ram.coin < requiredCoin) {
+        if (!ram.replay && (ram.coin + ram.tray) < requiredCoin) {
             return StartResult.INSUFFICIENT_COINS;
         }
+        if (lastSpinStartMs > 0 && (nowMs - lastSpinStartMs) < WAIT_MILLIS) {
+            status = SlotStatus.WAITING;
+            return StartResult.WAITING;
+        }
+        return beginSpin(rng, nowMs, requiredCoin);
+    }
+
+    public synchronized StartResult processWaitTick(RandomGenerator rng, long nowMs) {
+        if (status != SlotStatus.WAITING) {
+            return StartResult.BUSY;
+        }
+        if (lastSpinStartMs > 0 && (nowMs - lastSpinStartMs) < WAIT_MILLIS) {
+            return StartResult.WAITING;
+        }
+        int requiredCoin = isBonusNow() ? 1 : 3;
+        if (!ram.replay && (ram.coin + ram.tray) < requiredCoin) {
+            status = SlotStatus.IDLE;
+            return StartResult.INSUFFICIENT_COINS;
+        }
+        return beginSpin(rng, nowMs, requiredCoin);
+    }
+
+    private StartResult beginSpin(RandomGenerator rng, long nowMs, int requiredCoin) {
         if (!ram.replay) {
+            if (ram.coin < requiredCoin && ram.tray > 0) {
+                long transfer = Math.min(ram.tray, MAX_CREDIT - ram.coin);
+                ram.tray -= transfer;
+                ram.coin += transfer;
+            }
             ram.coin -= requiredCoin;
         }
         this.highlightLine = null;
         this.highlightFlag = null;
         ram.gameCount++;
         ram.replay = false;
+        this.lastSpinStartMs = nowMs;
 
         boolean bonusHeld = ram.estOutcome != null && ram.estOutcome.flag().isBonus();
+        StartEffect effect = StartEffect.NORMAL;
         if (!bonusHeld) {
             Setting activeSetting = isBonusNow() ? Setting.BONUS : settingSet.get(settingId);
             ram.estOutcome = Flag.generate(rng, activeSetting);
-            if (!ram.bonusAnnounced && ram.estOutcome != null && ram.estOutcome.flag().isBonus() && ram.estOutcome.earlyAnnounce()) {
-                ram.bonusAnnounced = true;
-                ram.estOutcome = ram.estOutcome.withoutCherry();
+            if (ram.estOutcome != null && ram.estOutcome.flag().isBonus()) {
+                int effectRoll = rng.nextInt(10);
+                if (effectRoll == 0) {
+                    effect = StartEffect.SILENT;
+                } else if (effectRoll <= 2) {
+                    effect = StartEffect.DELAYED;
+                }
+                if (!ram.bonusAnnounced && ram.estOutcome.earlyAnnounce()) {
+                    ram.bonusAnnounced = true;
+                    ram.estOutcome = ram.estOutcome.withoutCherry();
+                }
             }
             this.spinOutcome = ram.estOutcome;
         } else {
-            // A bonus flag is already held (e.g. GOGO CHANCE); still draw small roles on this spin
+            // A bonus flag is already held (GOGO CHANCE); still draw small roles on this spin
             SpinOutcome drawn = Flag.generate(rng, settingSet.get(settingId));
             this.spinOutcome = (drawn != null && !drawn.flag().isBonus()) ? drawn : ram.estOutcome;
         }
+        this.lastStartEffect = effect;
 
         status = SlotStatus.PLAYING;
         for (Reel reel : reels) {
             reel.start();
         }
         return StartResult.STARTED;
+    }
+
+    public synchronized StartEffect getLastStartEffect() {
+        return lastStartEffect;
     }
 
     public synchronized StopResult stopReel(@NotNull ReelPosition pos) {
@@ -120,7 +175,8 @@ public class SlotEngine {
         target.stop(stepCount);
 
         if (!areAllReelsStopped()) {
-            return new StopResult(true, false, null, false, false, false);
+            boolean tenpai = stoppedReelCount() == 2 && isBonusTenpai();
+            return new StopResult(true, false, null, false, false, false, tenpai);
         }
 
         this.highlightLine = null;
@@ -139,7 +195,7 @@ public class SlotEngine {
         }
 
         if (matchedFlag == null) {
-            return new StopResult(true, true, null, bonusAnnouncedNow, false, true);
+            return new StopResult(true, true, null, bonusAnnouncedNow, false, true, false);
         }
 
         if (matchedFlag == Flag.F_REPLAY) {
@@ -166,7 +222,30 @@ public class SlotEngine {
             stats.totalBonusPayOut += matchedFlag.getCoin();
             bonusStarted = true;
         }
-        return new StopResult(true, true, matchedFlag, bonusAnnouncedNow, bonusStarted, false);
+        return new StopResult(true, true, matchedFlag, bonusAnnouncedNow, bonusStarted, false, false);
+    }
+
+    private boolean isBonusTenpai() {
+        if (!ram.bonusAnnounced && (ram.estOutcome == null || !ram.estOutcome.flag().isBonus())) {
+            return false;
+        }
+        for (PayLine line : PayLine.values()) {
+            int sevenCount = 0;
+            int stoppedMatching = 0;
+            for (ReelPosition p : ReelPosition.values()) {
+                Reel r = getReel(p);
+                if (r.isStopped()) {
+                    stoppedMatching++;
+                    if (r.getPattern(line.get(p)) == WheelPattern.SEVEN) {
+                        sevenCount++;
+                    }
+                }
+            }
+            if (stoppedMatching == 2 && sevenCount == 2) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public synchronized void cancelPlay() {
@@ -175,17 +254,20 @@ public class SlotEngine {
     }
 
     public synchronized @Nullable CashoutResult tryCashOut() {
-        if (status != SlotStatus.IDLE || ram.payOut > 0) {
+        if ((status != SlotStatus.IDLE && status != SlotStatus.WAITING) || ram.payOut > 0) {
             return null;
         }
         long games = ram.gameCount;
-        long payout = ram.coin;
-        if (payout > 0) {
-            stats.totalPayOut += payout;
+        long credit = ram.coin;
+        long tray = ram.tray;
+        long total = credit + tray;
+        if (total > 0) {
+            stats.totalPayOut += total;
             ram.coin = 0;
+            ram.tray = 0;
         }
         endPlay();
-        return new CashoutResult(payout, games);
+        return new CashoutResult(total, credit, tray, games);
     }
 
     public synchronized long cashOutCoins() {
@@ -194,9 +276,19 @@ public class SlotEngine {
     }
 
     public synchronized void restoreCashedOutCoins(long amount) {
-        if (amount > 0) {
-            ram.coin += amount;
-            stats.totalPayOut = Math.max(0L, stats.totalPayOut - amount);
+        restoreCashedOutCoins(amount, 0L);
+    }
+
+    public synchronized void restoreCashedOutCoins(long creditAmount, long trayAmount) {
+        long total = Math.max(0L, creditAmount) + Math.max(0L, trayAmount);
+        if (creditAmount > 0) {
+            ram.coin += creditAmount;
+        }
+        if (trayAmount > 0) {
+            ram.tray += trayAmount;
+        }
+        if (total > 0) {
+            stats.totalPayOut = Math.max(0L, stats.totalPayOut - total);
         }
     }
 
@@ -235,6 +327,7 @@ public class SlotEngine {
 
     public synchronized void resetRam() {
         ram.coin = 0;
+        ram.tray = 0;
         ram.payOut = 0;
         ram.estOutcome = null;
         ram.gameCount = 0;
@@ -242,6 +335,7 @@ public class SlotEngine {
         ram.bonusFlag = null;
         ram.bonusAnnounced = false;
         ram.replay = false;
+        this.lastSpinStartMs = 0L;
         this.highlightFlag = null;
         this.highlightLine = null;
         endPlay();
@@ -383,7 +477,7 @@ public class SlotEngine {
                         return i;
                     }
                 } else if (flag.getWheelPatterns().size() == 3) {
-                    if (!Arrays.stream(window).allMatch(p -> pos != ReelPosition.LEFT || p != WheelPattern.CHERRY)) {
+                    if (pos == ReelPosition.LEFT && Arrays.stream(window).skip(i).limit(3).anyMatch(p -> p == WheelPattern.CHERRY)) {
                         continue;
                     }
                     WheelPattern targetPattern = flag.getWheelPatterns().get(pos.getIndex());
@@ -422,9 +516,6 @@ public class SlotEngine {
                             }
                         }
                         case 2 -> {
-                            if (pos == ReelPosition.LEFT && Arrays.stream(window).skip(i).limit(3).anyMatch(p -> p == WheelPattern.CHERRY)) {
-                                continue;
-                            }
                             Flag f = findFlagShifted(pos, i);
                             if (f == flag) return i;
                         }
@@ -433,15 +524,19 @@ public class SlotEngine {
             }
         }
 
-        // Miss fallback
+        // Miss fallback (limit to max 4-frame slip: i in 0..4)
+        int maxSlip = Math.min(4, window.length - 3);
         if (stoppedReelCount() == 2) {
-            for (int i = 0; i < wheel.getLength() - 2; i++) {
+            for (int i = 0; i <= maxSlip; i++) {
                 if (findFlagShifted(pos, i) == null) return i;
             }
         } else {
-            for (int i = 0; i < wheel.getLength() - 2; i++) {
-                if (pos != ReelPosition.LEFT) return i;
-                if (Arrays.stream(window).skip(i).limit(3).noneMatch(p -> p == WheelPattern.CHERRY)) {
+            for (int i = 0; i <= maxSlip; i++) {
+                if (pos != ReelPosition.LEFT) {
+                    if (Arrays.stream(window).skip(i).limit(3).noneMatch(p -> p == WheelPattern.SEVEN)) {
+                        return i;
+                    }
+                } else if (Arrays.stream(window).skip(i).limit(3).noneMatch(p -> p == WheelPattern.CHERRY)) {
                     return i;
                 }
             }
@@ -451,11 +546,18 @@ public class SlotEngine {
 
     public enum StartResult {
         STARTED,
+        WAITING,
         BUSY,
         INSUFFICIENT_COINS
     }
 
-    public record CashoutResult(long coins, long games) {}
+    public enum StartEffect {
+        NORMAL,
+        DELAYED,
+        SILENT
+    }
+
+    public record CashoutResult(long coins, long creditCoins, long trayCoins, long games) {}
 
     public record StopResult(
             boolean accepted,
@@ -463,8 +565,9 @@ public class SlotEngine {
             @Nullable Flag matchedFlag,
             boolean bonusAnnouncedNow,
             boolean bonusStarted,
-            boolean lost
+            boolean lost,
+            boolean bonusTenpai
     ) {
-        public static final StopResult IGNORED = new StopResult(false, false, null, false, false, false);
+        public static final StopResult IGNORED = new StopResult(false, false, null, false, false, false, false);
     }
 }

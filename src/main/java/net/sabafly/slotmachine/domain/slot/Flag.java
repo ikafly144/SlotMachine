@@ -2,7 +2,6 @@ package net.sabafly.slotmachine.domain.slot;
 
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Arrays;
 import java.util.List;
 import java.util.random.RandomGenerator;
 
@@ -11,7 +10,7 @@ import static net.sabafly.slotmachine.domain.slot.WheelPattern.*;
 public enum Flag {
     F_BB(0, SEVEN, SEVEN, SEVEN),
     F_RB(0, SEVEN, SEVEN, BAR),
-    F_CHERRY(1, CHERRY),
+    F_CHERRY(2, CHERRY),
     F_BELL(14, BELL, BELL, BELL),
     F_GRAPE(8, GRAPE, GRAPE, GRAPE),
     F_REPLAY(0, REPLAY, REPLAY, REPLAY),

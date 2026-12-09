@@ -40,6 +40,7 @@ class H2RepositoryTest {
             UUID id = UUID.randomUUID();
             SlotRamData ram = new SlotRamData();
             ram.coin = 42;
+            ram.tray = 150;
             ram.estOutcome = new SpinOutcome(Flag.F_BB, true, false);
             SlotStats stats = new SlotStats();
             stats.totalGameCount = 123;
@@ -53,6 +54,7 @@ class H2RepositoryTest {
             List<MachineRecord> all = repo.findAll();
             assertEquals(1, all.size());
             assertEquals(42, all.getFirst().ramData().coin);
+            assertEquals(150, all.getFirst().ramData().tray);
             assertNotNull(all.getFirst().ramData().estOutcome);
             assertEquals(Flag.F_BB, all.getFirst().ramData().estOutcome.flag());
             assertTrue(all.getFirst().ramData().estOutcome.withCherry());

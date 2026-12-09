@@ -4,6 +4,7 @@ import org.jetbrains.annotations.Nullable;
 
 public class SlotRamData {
     public long coin = 0L;
+    public long tray = 0L;
     public long payOut = 0L;
     public @Nullable SpinOutcome estOutcome = null;
     public long gameCount = 0L;
@@ -15,6 +16,7 @@ public class SlotRamData {
     public SlotRamData copy() {
         SlotRamData copy = new SlotRamData();
         copy.coin = this.coin;
+        copy.tray = this.tray;
         copy.payOut = this.payOut;
         copy.estOutcome = this.estOutcome;
         copy.gameCount = this.gameCount;

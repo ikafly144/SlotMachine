@@ -12,5 +12,6 @@ public record Setting(
         int clown
 ) {
     public static final Setting DEBUG = new Setting(0, 0, 32768, 32768, 0, 0, 0, 0, 0);
-    public static final Setting BONUS = new Setting(0, 0, 0, 0, 0, 0, 57344, 8192, 0);
+    // 6号機ボーナス中: 1枚掛けで毎ゲーム14枚役（F_BELL）が成立
+    public static final Setting BONUS = new Setting(0, 0, 0, 0, 65536, 0, 0, 0, 0);
 }
