@@ -3,6 +3,7 @@ package net.sabafly.slotmachine.domain.slot;
 import org.junit.jupiter.api.Test;
 
 import java.util.Random;
+import java.util.random.RandomGenerator;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -46,6 +47,39 @@ class SlotEngineTest {
         assertEquals(2, engine.getRamSnapshot().coin);
         assertFalse(engine.getRamSnapshot().replay);
         assertEquals(SlotStatus.PLAYING, engine.getStatus());
+    }
+
+    @Test
+    void smallRoleIsDrawnWhileBonusFlagIsHeldWithoutClearingBonus() {
+        Setting setting1 = SettingSet.JUGGLER.get(1);
+        // Compute a roll value that lands squarely inside grape range
+        int grapeRoll = setting1.big() + setting1.reg() + setting1.bigCherry() + setting1.regCherry()
+                + setting1.cherry() + setting1.bell() + 10;
+        RandomGenerator fixedGrapeRng = new RandomGenerator() {
+            @Override
+            public long nextLong() { return 0L; }
+            @Override
+            public int nextInt(int bound) { return grapeRoll; }
+        };
+
+        SlotRamData ram = new SlotRamData();
+        ram.coin = 10;
+        ram.estOutcome = new SpinOutcome(Flag.F_BB, false, false);
+        ram.bonusAnnounced = true;
+        SlotEngine engine = new SlotEngine(WheelSet.JUGGLER, SettingSet.JUGGLER, 1, ram, new SlotStats());
+
+        assertEquals(SlotEngine.StartResult.STARTED, engine.start(fixedGrapeRng));
+        engine.stopReel(ReelPosition.LEFT);
+        engine.stopReel(ReelPosition.CENTER);
+        SlotEngine.StopResult result = engine.stopReel(ReelPosition.RIGHT);
+
+        assertTrue(result.allStopped());
+        assertEquals(Flag.F_GRAPE, result.matchedFlag());
+        assertFalse(result.bonusStarted());
+        assertEquals(Flag.F_GRAPE.getCoin(), engine.getRamSnapshot().payOut);
+        assertNotNull(engine.getRamSnapshot().estOutcome);
+        assertEquals(Flag.F_BB, engine.getRamSnapshot().estOutcome.flag());
+        assertTrue(engine.isBonusAnnounced());
     }
 
     @Test

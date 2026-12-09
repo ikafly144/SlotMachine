@@ -22,6 +22,7 @@ public class SlotEngine {
     private int settingId;
     private SlotStatus status = SlotStatus.IDLE;
     private boolean debug = false;
+    private @Nullable SpinOutcome spinOutcome = null;
     private @Nullable PayLine highlightLine = null;
     private @Nullable Flag highlightFlag = null;
 
@@ -86,14 +87,22 @@ public class SlotEngine {
         this.highlightFlag = null;
         ram.gameCount++;
         ram.replay = false;
-        if (ram.estOutcome == null || !ram.estOutcome.flag().isBonus()) {
+
+        boolean bonusHeld = ram.estOutcome != null && ram.estOutcome.flag().isBonus();
+        if (!bonusHeld) {
             Setting activeSetting = isBonusNow() ? Setting.BONUS : settingSet.get(settingId);
             ram.estOutcome = Flag.generate(rng, activeSetting);
+            if (!ram.bonusAnnounced && ram.estOutcome != null && ram.estOutcome.flag().isBonus() && ram.estOutcome.earlyAnnounce()) {
+                ram.bonusAnnounced = true;
+                ram.estOutcome = ram.estOutcome.withoutCherry();
+            }
+            this.spinOutcome = ram.estOutcome;
+        } else {
+            // A bonus flag is already held (e.g. GOGO CHANCE); still draw small roles on this spin
+            SpinOutcome drawn = Flag.generate(rng, settingSet.get(settingId));
+            this.spinOutcome = (drawn != null && !drawn.flag().isBonus()) ? drawn : ram.estOutcome;
         }
-        if (!ram.bonusAnnounced && ram.estOutcome != null && ram.estOutcome.flag().isBonus() && ram.estOutcome.earlyAnnounce()) {
-            ram.bonusAnnounced = true;
-            ram.estOutcome = ram.estOutcome.withoutCherry();
-        }
+
         status = SlotStatus.PLAYING;
         for (Reel reel : reels) {
             reel.start();
@@ -106,7 +115,8 @@ public class SlotEngine {
         if (!status.isPlaying() || !target.isRunning()) {
             return StopResult.IGNORED;
         }
-        int stepCount = calculateStepCount(ram.estOutcome, pos);
+        SpinOutcome activeOutcome = this.spinOutcome != null ? this.spinOutcome : ram.estOutcome;
+        int stepCount = calculateStepCount(activeOutcome, pos);
         target.stop(stepCount);
 
         if (!areAllReelsStopped()) {
@@ -116,14 +126,15 @@ public class SlotEngine {
         this.highlightLine = null;
         this.highlightFlag = null;
         this.status = SlotStatus.IDLE;
+        this.spinOutcome = null;
 
         Flag matchedFlag = findMatchedFlag();
-        SpinOutcome outcome = ram.estOutcome;
+        SpinOutcome heldOutcome = ram.estOutcome;
         boolean bonusAnnouncedNow = false;
 
-        if (!ram.bonusAnnounced && outcome != null && outcome.flag().isBonus()) {
+        if (!ram.bonusAnnounced && heldOutcome != null && heldOutcome.flag().isBonus()) {
             ram.bonusAnnounced = true;
-            ram.estOutcome = outcome.withoutCherry();
+            ram.estOutcome = heldOutcome.withoutCherry();
             bonusAnnouncedNow = true;
         }
 
@@ -131,33 +142,31 @@ public class SlotEngine {
             return new StopResult(true, true, null, bonusAnnouncedNow, false, true);
         }
 
-        if (outcome != null) {
-            if (matchedFlag == Flag.F_REPLAY) {
-                ram.replay = true;
-            }
-            ram.estOutcome = null;
-            ram.payOut += outcome.flag().getCoin();
-            stats.totalPayIn += outcome.flag().getCoin();
-            stats.totalGameCount++;
-            this.highlightFlag = matchedFlag;
-            this.highlightLine = findFlagLine(matchedFlag);
-
-            boolean bonusStarted = false;
-            if (matchedFlag.isBonus()) {
-                if (matchedFlag.isBigBonus()) {
-                    stats.totalBigBonusCount++;
-                }
-                stats.totalBonusCount++;
-                ram.bonusAnnounced = false;
-                ram.bonusFlag = outcome.flag();
-                ram.bonusCoinCount = 0;
-                stats.totalBonusPayOut += outcome.flag().getCoin();
-                bonusStarted = true;
-            }
-            return new StopResult(true, true, matchedFlag, bonusAnnouncedNow, bonusStarted, false);
+        if (matchedFlag == Flag.F_REPLAY) {
+            ram.replay = true;
         }
+        if (matchedFlag.isBonus() || ram.estOutcome == null || !ram.estOutcome.flag().isBonus()) {
+            ram.estOutcome = null;
+        }
+        ram.payOut += matchedFlag.getCoin();
+        stats.totalPayIn += matchedFlag.getCoin();
+        stats.totalGameCount++;
+        this.highlightFlag = matchedFlag;
+        this.highlightLine = findFlagLine(matchedFlag);
 
-        return new StopResult(true, true, matchedFlag, bonusAnnouncedNow, false, false);
+        boolean bonusStarted = false;
+        if (matchedFlag.isBonus()) {
+            if (matchedFlag.isBigBonus()) {
+                stats.totalBigBonusCount++;
+            }
+            stats.totalBonusCount++;
+            ram.bonusAnnounced = false;
+            ram.bonusFlag = matchedFlag;
+            ram.bonusCoinCount = 0;
+            stats.totalBonusPayOut += matchedFlag.getCoin();
+            bonusStarted = true;
+        }
+        return new StopResult(true, true, matchedFlag, bonusAnnouncedNow, bonusStarted, false);
     }
 
     public synchronized void cancelPlay() {
@@ -195,6 +204,7 @@ public class SlotEngine {
         for (Reel reel : reels) {
             reel.stop(0);
         }
+        this.spinOutcome = null;
         this.status = SlotStatus.IDLE;
     }
 
