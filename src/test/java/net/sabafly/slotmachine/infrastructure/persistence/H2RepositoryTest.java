@@ -4,6 +4,9 @@ import net.sabafly.slotmachine.domain.machine.MachineRecord;
 import net.sabafly.slotmachine.domain.slot.*;
 import org.junit.jupiter.api.Test;
 
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.Statement;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -83,5 +86,58 @@ class H2RepositoryTest {
         assertTrue(mysqlMedalSql.contains("INSERT INTO slot_medals"));
         assertTrue(mysqlMedalSql.contains("ON DUPLICATE KEY UPDATE"));
         assertFalse(mysqlMedalSql.contains("MERGE INTO"));
+    }
+
+    @Test
+    void databaseManagerAddsMissingTrayColumnToExistingTable() throws Exception {
+        String url = "jdbc:h2:mem:legacy_tray_test;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
+        try (Connection conn = DriverManager.getConnection(url); Statement stmt = conn.createStatement()) {
+            stmt.execute("""
+                    CREATE TABLE slot_machines (
+                        id VARCHAR(36) PRIMARY KEY,
+                        world_name VARCHAR(128) NOT NULL,
+                        x INT NOT NULL,
+                        y INT NOT NULL,
+                        z INT NOT NULL,
+                        facing VARCHAR(16) NOT NULL,
+                        frame_visible BOOLEAN NOT NULL DEFAULT TRUE,
+                        frame_glowing BOOLEAN NOT NULL DEFAULT FALSE,
+                        wheel_set VARCHAR(32) NOT NULL,
+                        setting_set VARCHAR(32) NOT NULL,
+                        setting_id INT NOT NULL,
+                        coin BIGINT NOT NULL DEFAULT 0,
+                        pay_out BIGINT NOT NULL DEFAULT 0,
+                        est_flag VARCHAR(32),
+                        est_cherry BOOLEAN NOT NULL DEFAULT FALSE,
+                        est_early BOOLEAN NOT NULL DEFAULT FALSE,
+                        game_count BIGINT NOT NULL DEFAULT 0,
+                        bonus_coin_count INT NOT NULL DEFAULT 0,
+                        bonus_flag VARCHAR(32),
+                        bonus_announced BOOLEAN NOT NULL DEFAULT FALSE,
+                        replay BOOLEAN NOT NULL DEFAULT FALSE,
+                        total_pay_in BIGINT NOT NULL DEFAULT 0,
+                        total_pay_out BIGINT NOT NULL DEFAULT 0,
+                        total_game_count BIGINT NOT NULL DEFAULT 0,
+                        total_bonus_count INT NOT NULL DEFAULT 0,
+                        total_bonus_pay_out INT NOT NULL DEFAULT 0,
+                        total_big_bonus_count INT NOT NULL DEFAULT 0
+                    )
+                    """);
+        }
+
+        try (DatabaseManager db = new DatabaseManager(url)) {
+            H2MachineRepository repo = new H2MachineRepository(db);
+            UUID id = UUID.randomUUID();
+            SlotRamData ram = new SlotRamData();
+            ram.coin = 10;
+            ram.tray = 33;
+            repo.save(new MachineRecord(
+                    id, "world", 1, 2, 3, "NORTH", true, false,
+                    WheelSet.JUGGLER, SettingSet.JUGGLER, 1, ram, new SlotStats()
+            ));
+            List<MachineRecord> all = repo.findAll();
+            assertEquals(1, all.size());
+            assertEquals(33, all.getFirst().ramData().tray);
+        }
     }
 }

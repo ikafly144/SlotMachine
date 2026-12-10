@@ -49,6 +49,7 @@ public class VirtualScreenManager extends PacketListenerAbstract {
         }
         byMachineId.clear();
         byEntityId.clear();
+        lastClickTimeMs.clear();
     }
 
     public void addScreen(VirtualScreen screen) {
@@ -68,6 +69,14 @@ public class VirtualScreenManager extends PacketListenerAbstract {
         return byMachineId.get(machineId);
     }
 
+    public void handlePlayerQuit(UUID playerUuid) {
+        lastClickTimeMs.remove(new ClickKey(playerUuid, true));
+        lastClickTimeMs.remove(new ClickKey(playerUuid, false));
+        for (VirtualScreen screen : byMachineId.values()) {
+            screen.removeViewerSilently(playerUuid);
+        }
+    }
+
     public void updateViewersForScreen(VirtualScreen screen) {
         if (screen.isDestroyed()) return;
         Location screenLoc = screen.getBukkitLocation();
@@ -75,16 +84,19 @@ public class VirtualScreenManager extends PacketListenerAbstract {
 
         for (Player player : Bukkit.getOnlinePlayers()) {
             if (screen.isDestroyed()) return;
-            if (!player.getWorld().equals(screenLoc.getWorld())) {
-                screen.destroyFor(player);
-                continue;
-            }
-            double distSq = player.getLocation().distanceSquared(screenLoc);
-            if (distSq <= MAX_VIEW_DIST_SQUARED) {
-                screen.spawnFor(player);
-            } else {
-                screen.destroyFor(player);
-            }
+            player.getScheduler().run(plugin, task -> {
+                if (screen.isDestroyed() || !player.isOnline()) return;
+                if (!player.getWorld().equals(screenLoc.getWorld())) {
+                    screen.destroyFor(player);
+                    return;
+                }
+                double distSq = player.getLocation().distanceSquared(screenLoc);
+                if (distSq <= MAX_VIEW_DIST_SQUARED) {
+                    screen.spawnFor(player);
+                } else {
+                    screen.destroyFor(player);
+                }
+            }, () -> screen.removeViewerSilently(player.getUniqueId()));
         }
 
         for (UUID viewerId : screen.getViewers()) {

@@ -272,9 +272,8 @@ public class SlotMachineCommand {
             return new ResolvedPlayer(uuid, off.getName() != null ? off.getName() : nameOrUuid);
         } catch (IllegalArgumentException ignored) {
         }
-        @SuppressWarnings("deprecation")
-        OfflinePlayer offline = Bukkit.getOfflinePlayer(nameOrUuid);
-        if (offline.hasPlayedBefore() || offline.getName() != null) {
+        OfflinePlayer offline = Bukkit.getOfflinePlayerIfCached(nameOrUuid);
+        if (offline != null) {
             return new ResolvedPlayer(offline.getUniqueId(), offline.getName() != null ? offline.getName() : nameOrUuid);
         }
         return null;

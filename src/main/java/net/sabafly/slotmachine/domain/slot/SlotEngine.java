@@ -126,6 +126,7 @@ public class SlotEngine {
         this.highlightLine = null;
         this.highlightFlag = null;
         ram.gameCount++;
+        stats.totalGameCount++;
         ram.replay = false;
         this.lastSpinStartMs = nowMs;
 
@@ -206,8 +207,6 @@ public class SlotEngine {
         }
         int payoutCoins = (isBonusNow() && matchedFlag == Flag.F_GRAPE) ? 14 : matchedFlag.getCoin();
         ram.payOut += payoutCoins;
-        stats.totalPayIn += payoutCoins;
-        stats.totalGameCount++;
         this.highlightFlag = matchedFlag;
         this.highlightLine = findFlagLine(matchedFlag);
 

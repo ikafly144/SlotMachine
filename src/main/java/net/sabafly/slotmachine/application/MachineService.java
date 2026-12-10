@@ -435,6 +435,7 @@ public class MachineService {
                         return;
                     }
                     engine.addPayout(amount);
+                    engine.addPayInStat(amount);
                 }
                 player.sendMessage(messages.get("slot.withdraw-success",
                         Placeholder.unparsed("count", String.valueOf(amount)),

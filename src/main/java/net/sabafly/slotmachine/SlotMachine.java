@@ -16,6 +16,9 @@ import net.sabafly.slotmachine.presentation.command.SlotMachineCommand;
 import net.sabafly.slotmachine.presentation.listener.FrameInteractListener;
 import net.sabafly.slotmachine.presentation.listener.MenuListener;
 import net.sabafly.slotmachine.presentation.menu.ConfigMenu;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurateException;
@@ -107,6 +110,15 @@ public final class SlotMachine extends JavaPlugin {
         );
         getServer().getPluginManager().registerEvents(
                 new FrameInteractListener(this, messageService),
+                this
+        );
+        getServer().getPluginManager().registerEvents(
+                new Listener() {
+                    @EventHandler
+                    public void onPlayerQuit(PlayerQuitEvent event) {
+                        screenManager.handlePlayerQuit(event.getPlayer().getUniqueId());
+                    }
+                },
                 this
         );
 

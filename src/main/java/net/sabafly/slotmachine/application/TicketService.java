@@ -14,6 +14,7 @@ import org.jetbrains.annotations.Nullable;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.UUID;
 
 public class TicketService {
     private static final long TICKET_VALIDITY_MS = 3L * 60 * 60 * 1000;
@@ -22,12 +23,14 @@ public class TicketService {
     private final NamespacedKey coinKey;
     private final NamespacedKey dateKey;
     private final NamespacedKey unixTimeKey;
+    private final NamespacedKey ticketIdKey;
 
     public TicketService(Plugin plugin) {
         this.typeKey = new NamespacedKey(plugin, "type");
         this.coinKey = new NamespacedKey(plugin, "coin");
         this.dateKey = new NamespacedKey(plugin, "date");
         this.unixTimeKey = new NamespacedKey(plugin, "unixtime");
+        this.ticketIdKey = new NamespacedKey(plugin, "ticket_id");
     }
 
     public ItemStack createTicket(long coins) {
@@ -47,6 +50,7 @@ public class TicketService {
         pdc.set(coinKey, PersistentDataType.LONG, coins);
         pdc.set(dateKey, PersistentDataType.STRING, today);
         pdc.set(unixTimeKey, PersistentDataType.LONG, System.currentTimeMillis());
+        pdc.set(ticketIdKey, PersistentDataType.STRING, UUID.randomUUID().toString());
         item.setItemMeta(meta);
         return item;
     }

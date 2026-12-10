@@ -54,7 +54,7 @@ public class PrizeService {
             item.setItemMeta(meta);
             if (item.getType() == Material.PLAYER_HEAD && cp.playerName != null && !cp.playerName.isBlank()) {
                 SkullMeta skullMeta = (SkullMeta) item.getItemMeta();
-                skullMeta.setOwningPlayer(Bukkit.getOfflinePlayer(cp.playerName));
+                skullMeta.setPlayerProfile(Bukkit.createProfile(cp.playerName));
                 item.setItemMeta(skullMeta);
             }
             list.add(new PrizeEntry(item, cp.price));

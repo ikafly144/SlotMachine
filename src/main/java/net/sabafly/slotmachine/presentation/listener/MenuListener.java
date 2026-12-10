@@ -174,11 +174,15 @@ public class MenuListener implements Listener {
                     player.sendMessage(messages.get("menu.prize-ticket-expired"));
                     return;
                 }
-                long nextBalance = medalService.addMedal(player.getUniqueId(), player.getName(), parsed.coins());
+                int stackAmount = Math.max(1, cursor.getAmount());
+                long totalCoins = parsed.coins() > Long.MAX_VALUE / stackAmount
+                        ? Long.MAX_VALUE
+                        : parsed.coins() * stackAmount;
+                long nextBalance = medalService.addMedal(player.getUniqueId(), player.getName(), totalCoins);
                 player.setItemOnCursor(null);
                 prizeMenu.refresh();
                 player.sendMessage(messages.get("menu.prize-ticket-added",
-                        Placeholder.unparsed("amount", String.valueOf(parsed.coins())),
+                        Placeholder.unparsed("amount", String.valueOf(totalCoins)),
                         Placeholder.unparsed("balance", String.valueOf(nextBalance))));
                 player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 1f, 1f));
             }

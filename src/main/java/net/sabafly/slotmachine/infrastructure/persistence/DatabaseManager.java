@@ -6,6 +6,8 @@ import net.sabafly.slotmachine.infrastructure.config.PluginConfig;
 
 import java.nio.file.Path;
 import java.sql.Connection;
+import java.sql.DatabaseMetaData;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 
@@ -102,8 +104,27 @@ public class DatabaseManager implements AutoCloseable {
                         total_big_bonus_count INT NOT NULL DEFAULT 0
                     )
                     """);
-            stmt.execute("ALTER TABLE slot_machines ADD COLUMN IF NOT EXISTS tray BIGINT NOT NULL DEFAULT 0");
+            if (!hasColumn(conn, "slot_machines", "tray")) {
+                stmt.execute("ALTER TABLE slot_machines ADD COLUMN tray BIGINT NOT NULL DEFAULT 0");
+            }
         }
+    }
+
+    private static boolean hasColumn(Connection conn, String tableName, String columnName) throws SQLException {
+        DatabaseMetaData meta = conn.getMetaData();
+        String catalog = conn.getCatalog();
+        String schema = conn.getSchema();
+        for (String tableCandidate : new String[]{tableName, tableName.toUpperCase()}) {
+            try (ResultSet rs = meta.getColumns(catalog, schema, tableCandidate, null)) {
+                while (rs.next()) {
+                    String found = rs.getString("COLUMN_NAME");
+                    if (columnName.equalsIgnoreCase(found)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     public Connection getConnection() throws SQLException {

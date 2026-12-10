@@ -3,6 +3,7 @@ package net.sabafly.slotmachine.presentation.menu;
 import net.kyori.adventure.text.Component;
 import net.sabafly.slotmachine.application.MachineService.ManagedMachine;
 import net.sabafly.slotmachine.domain.slot.SlotRamData;
+import net.sabafly.slotmachine.domain.slot.SlotStatus;
 import net.sabafly.slotmachine.domain.slot.SlotStats;
 import net.sabafly.slotmachine.infrastructure.config.MessageService;
 import org.bukkit.Material;
@@ -69,7 +70,7 @@ public class ConfigMenu extends BaseMenu {
         SlotStats stats = engine.getStatsSnapshot();
 
         inv.setItem(0, button(Material.REDSTONE_BLOCK, "ゲーム強制終了",
-                engine.getStatus().isPlaying() ? "CANCEL_GAME" : "NONE",
+                (engine.getStatus().isPlaying() || engine.getStatus() == SlotStatus.WAITING) ? "CANCEL_GAME" : "NONE",
                 List.of(Component.text("status: " + engine.getStatus()))));
 
         inv.setItem(1, button(Material.WHITE_BANNER, "成立フラグ切替 (デバッグ用)", "TOGGLE_FLAG",
@@ -89,6 +90,8 @@ public class ConfigMenu extends BaseMenu {
                 Component.text("setting: " + engine.getSettingId()),
                 Component.text("debug: " + engine.isDebug()),
                 Component.text("status: " + engine.getStatus()),
+                Component.text("credit: " + ram.coin),
+                Component.text("tray: " + ram.tray),
                 Component.text("totalPayIn: " + stats.totalPayIn),
                 Component.text("totalPayOut: " + stats.totalPayOut),
                 Component.text("totalBonus: " + stats.totalBonusCount),

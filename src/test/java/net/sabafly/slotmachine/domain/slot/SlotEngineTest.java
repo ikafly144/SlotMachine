@@ -244,6 +244,48 @@ class SlotEngineTest {
     }
 
     @Test
+    void totalGameCountIncrementsOnEverySpinAndPayoutDoesNotPolluteTotalPayIn() {
+        // Force a miss (roll near 65535)
+        RandomGenerator missRng = new RandomGenerator() {
+            @Override
+            public long nextLong() { return 0L; }
+            @Override
+            public int nextInt(int bound) { return bound - 1; }
+        };
+        SlotRamData ram = new SlotRamData();
+        ram.coin = 10;
+        SlotEngine engine = new SlotEngine(WheelSet.JUGGLER, SettingSet.JUGGLER, 1, ram, new SlotStats());
+
+        assertEquals(SlotEngine.StartResult.STARTED, engine.start(missRng, 10_000L));
+        engine.stopReel(ReelPosition.LEFT);
+        engine.stopReel(ReelPosition.CENTER);
+        SlotEngine.StopResult missResult = engine.stopReel(ReelPosition.RIGHT);
+
+        assertTrue(missResult.lost());
+        assertEquals(1, engine.getStatsSnapshot().totalGameCount);
+        assertEquals(0, engine.getStatsSnapshot().totalPayIn);
+
+        // Now force a grape win and ensure totalPayIn remains 0 while totalGameCount becomes 2
+        Setting setting1 = SettingSet.JUGGLER.get(1);
+        int grapeRoll = setting1.big() + setting1.reg() + setting1.bigCherry() + setting1.regCherry()
+                + setting1.cherry() + setting1.bell() + 10;
+        RandomGenerator grapeRng = new RandomGenerator() {
+            @Override
+            public long nextLong() { return 0L; }
+            @Override
+            public int nextInt(int bound) { return grapeRoll; }
+        };
+        assertEquals(SlotEngine.StartResult.STARTED, engine.start(grapeRng, 20_000L));
+        engine.stopReel(ReelPosition.LEFT);
+        engine.stopReel(ReelPosition.CENTER);
+        SlotEngine.StopResult winResult = engine.stopReel(ReelPosition.RIGHT);
+
+        assertEquals(Flag.F_GRAPE, winResult.matchedFlag());
+        assertEquals(2, engine.getStatsSnapshot().totalGameCount);
+        assertEquals(0, engine.getStatsSnapshot().totalPayIn);
+    }
+
+    @Test
     void flagMatchLineDetectsValidCombinations() {
         assertEquals(Flag.F_BB, Flag.matchLine(WheelPattern.SEVEN, WheelPattern.SEVEN, WheelPattern.SEVEN));
         assertEquals(Flag.F_RB, Flag.matchLine(WheelPattern.SEVEN, WheelPattern.SEVEN, WheelPattern.BAR));
