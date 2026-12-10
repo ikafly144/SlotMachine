@@ -102,4 +102,11 @@ tasks.shadowJar {
 
 tasks.runServer {
     minecraftVersion("26.3")
+
+    downloadPlugins {
+        github("MilkBowl", "Vault", "1.7.3", "Vault.jar")
+        modrinth("packetevents", "2.15.0+spigot")
+        modrinth("emeraldbank", "1.2.5")
+        modrinth("luckperms", "v5.5.71-bukkit")
+    }
 }
