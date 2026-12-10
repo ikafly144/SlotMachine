@@ -8,13 +8,11 @@ import net.sabafly.slotmachine.domain.slot.SlotStats;
 import net.sabafly.slotmachine.infrastructure.config.MessageService;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
-import org.bukkit.entity.ItemFrame;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
@@ -22,21 +20,11 @@ public class ConfigMenu extends BaseMenu {
     public static final String KEY_ACTION = "config_action";
 
     private final NamespacedKey actionKey;
-    private final @Nullable ItemFrame targetFrame;
-    private final @Nullable ManagedMachine machine;
-
-    public ConfigMenu(Plugin plugin, ItemFrame targetFrame, MessageService messages) {
-        super(plugin, 9, messages.get("menu.config-create-title"));
-        this.actionKey = new NamespacedKey(plugin, KEY_ACTION);
-        this.targetFrame = targetFrame;
-        this.machine = null;
-        renderCreateMenu();
-    }
+    private final ManagedMachine machine;
 
     public ConfigMenu(Plugin plugin, ManagedMachine machine, MessageService messages) {
         super(plugin, 9, messages.get("menu.config-manage-title"));
         this.actionKey = new NamespacedKey(plugin, KEY_ACTION);
-        this.targetFrame = null;
         this.machine = machine;
         refresh();
     }
@@ -45,25 +33,11 @@ public class ConfigMenu extends BaseMenu {
         return actionKey;
     }
 
-    public @Nullable ItemFrame getTargetFrame() {
-        return targetFrame;
-    }
-
-    public @Nullable ManagedMachine getMachine() {
+    public ManagedMachine getMachine() {
         return machine;
     }
 
-    private void renderCreateMenu() {
-        ItemStack createItem = new ItemStack(Material.EMERALD_BLOCK);
-        ItemMeta meta = createItem.getItemMeta();
-        meta.displayName(Component.text("スロット台を作成 (JUGGLER)"));
-        meta.getPersistentDataContainer().set(actionKey, PersistentDataType.STRING, "CREATE");
-        createItem.setItemMeta(meta);
-        getInventory().setItem(4, createItem);
-    }
-
     public void refresh() {
-        if (machine == null) return;
         Inventory inv = getInventory();
         var engine = machine.engine();
         SlotRamData ram = engine.getRamSnapshot();

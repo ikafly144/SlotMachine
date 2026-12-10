@@ -41,6 +41,7 @@ public class VirtualScreen {
     private final BlockFace facing;
     private final boolean visible;
     private final boolean glowing;
+    private final VirtualTrayDisplay trayDisplay;
 
     private final Object viewerLock = new Object();
     private final Set<UUID> viewers = ConcurrentHashMap.newKeySet();
@@ -68,6 +69,7 @@ public class VirtualScreen {
         this.facing = facing;
         this.visible = visible;
         this.glowing = glowing;
+        this.trayDisplay = new VirtualTrayDisplay(x, y, z, facing);
     }
 
     public UUID getMachineId() {
@@ -122,6 +124,15 @@ public class VirtualScreen {
 
     public Set<UUID> getViewers() {
         return Collections.unmodifiableSet(viewers);
+    }
+
+    public void updateTray(long trayCoins) {
+        synchronized (viewerLock) {
+            if (destroyed) {
+                return;
+            }
+            trayDisplay.updateTray(trayCoins, viewers);
+        }
     }
 
     public void updateBytes(byte[] newBytes) {
@@ -181,6 +192,7 @@ public class VirtualScreen {
             pm.sendPacket(player, spawnPacket);
             pm.sendPacket(player, metaPacket);
             pm.sendPacket(player, mapPacket);
+            trayDisplay.spawnFor(player);
         }
     }
 
@@ -191,20 +203,23 @@ public class VirtualScreen {
             }
             WrapperPlayServerDestroyEntities destroyPacket = new WrapperPlayServerDestroyEntities(entityId);
             PacketEvents.getAPI().getPlayerManager().sendPacket(player, destroyPacket);
+            trayDisplay.destroyFor(player);
         }
     }
 
     public void destroyForAll() {
         synchronized (viewerLock) {
             this.destroyed = true;
+            Set<UUID> snapshot = Set.copyOf(viewers);
             WrapperPlayServerDestroyEntities destroyPacket = new WrapperPlayServerDestroyEntities(entityId);
-            for (UUID viewerId : Set.copyOf(viewers)) {
+            for (UUID viewerId : snapshot) {
                 viewers.remove(viewerId);
                 Player player = Bukkit.getPlayer(viewerId);
                 if (player != null && player.isOnline()) {
                     PacketEvents.getAPI().getPlayerManager().sendPacket(player, destroyPacket);
                 }
             }
+            trayDisplay.destroyForAll(snapshot);
         }
     }
 

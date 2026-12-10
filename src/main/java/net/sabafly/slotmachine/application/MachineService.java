@@ -18,18 +18,17 @@ import net.sabafly.slotmachine.presentation.ui.SlotScreenRenderer;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.block.BlockFace;
-import org.bukkit.entity.ItemFrame;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
-import java.util.function.BiConsumer;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BiConsumer;
 
 public class MachineService {
     public static class ManagedMachine {
@@ -86,10 +85,11 @@ public class MachineService {
     private final MedalService medalService;
     private final TicketService ticketService;
     private final EconomyService economy;
+    private final AdminItemService adminItemService;
     private final SlotScreenRenderer renderer = new SlotScreenRenderer();
 
     private final Map<UUID, ManagedMachine> machines = new ConcurrentHashMap<>();
-    private final Set<UUID> claimingFrames = ConcurrentHashMap.newKeySet();
+    private final Object createLock = new Object();
     private final AtomicLong tickCounter = new AtomicLong(0);
     private ScheduledTask tickTask;
     private ScheduledTask saveTask;
@@ -103,7 +103,8 @@ public class MachineService {
             VirtualScreenManager screenManager,
             MedalService medalService,
             TicketService ticketService,
-            EconomyService economy
+            EconomyService economy,
+            AdminItemService adminItemService
     ) {
         this.plugin = plugin;
         this.config = config;
@@ -113,6 +114,7 @@ public class MachineService {
         this.medalService = medalService;
         this.ticketService = ticketService;
         this.economy = economy;
+        this.adminItemService = adminItemService;
     }
 
     public void setAdminInspectHandler(BiConsumer<Player, ManagedMachine> handler) {
@@ -158,6 +160,7 @@ public class MachineService {
                     rec.frameVisible(),
                     rec.frameGlowing()
             );
+            screen.updateTray(rec.ramData().tray);
             ManagedMachine managed = new ManagedMachine(rec.id(), engine, screen);
             machines.put(rec.id(), managed);
             screenManager.addScreen(screen);
@@ -178,44 +181,50 @@ public class MachineService {
         }
     }
 
-    public @Nullable ManagedMachine createFromItemFrame(ItemFrame itemFrame, WheelSet wheelSet, SettingSet settingSet) {
-        UUID frameId = itemFrame.getUniqueId();
-        if (!claimingFrames.add(frameId)) {
-            return null;
-        }
-        UUID id = UUID.randomUUID();
-        Location loc = itemFrame.getLocation();
-        boolean visible = itemFrame.isVisible();
-        boolean glowing = itemFrame.getType() == org.bukkit.entity.EntityType.GLOW_ITEM_FRAME;
-        BlockFace facing = itemFrame.getFacing();
-
-        itemFrame.getScheduler().run(plugin, task -> {
-            itemFrame.remove();
-            claimingFrames.remove(frameId);
-        }, () -> claimingFrames.remove(frameId));
-
-        SlotEngine engine = new SlotEngine(wheelSet, settingSet, 2);
-        VirtualScreen screen = new VirtualScreen(
-                id,
-                loc.getWorld().getName(),
-                loc.getBlockX(),
-                loc.getBlockY(),
-                loc.getBlockZ(),
-                facing,
-                visible,
-                glowing
-        );
-        ManagedMachine managed = new ManagedMachine(id, engine, screen);
-        machines.put(id, managed);
-        screenManager.addScreen(screen);
-        Bukkit.getAsyncScheduler().runNow(plugin, task -> {
-            synchronized (managed.dbLock) {
-                if (!managed.destroyed && machines.containsKey(id)) {
-                    repository.save(managed.toRecord());
+    public @Nullable ManagedMachine createAt(
+            String worldName,
+            int x,
+            int y,
+            int z,
+            BlockFace facing,
+            WheelSet wheelSet,
+            SettingSet settingSet
+    ) {
+        synchronized (createLock) {
+            for (ManagedMachine existing : machines.values()) {
+                VirtualScreen s = existing.screen();
+                if (!existing.destroyed
+                        && s.getWorldName().equals(worldName)
+                        && s.getX() == x
+                        && s.getY() == y
+                        && s.getZ() == z) {
+                    return null;
                 }
             }
-        });
-        return managed;
+            UUID id = UUID.randomUUID();
+            SlotEngine engine = new SlotEngine(wheelSet, settingSet, 2);
+            VirtualScreen screen = new VirtualScreen(
+                    id,
+                    worldName,
+                    x,
+                    y,
+                    z,
+                    facing,
+                    false,
+                    false
+            );
+            ManagedMachine managed = new ManagedMachine(id, engine, screen);
+            machines.put(id, managed);
+            screenManager.addScreen(screen);
+            Bukkit.getAsyncScheduler().runNow(plugin, task -> {
+                synchronized (managed.dbLock) {
+                    if (!managed.destroyed && machines.containsKey(id)) {
+                        repository.save(managed.toRecord());
+                    }
+                }
+            });
+            return managed;
+        }
     }
 
     public boolean destroyMachine(UUID id) {
@@ -268,6 +277,7 @@ public class MachineService {
             boolean recentlyActive = (now - machine.lastActiveMs.get()) < 30_000L;
             if (recentlyActive || tick % 20 == 0) {
                 screenManager.updateViewersForScreen(machine.screen());
+                machine.screen().updateTray(engine.getRamSnapshot().tray);
                 if (!machine.screen().getViewers().isEmpty()) {
                     byte[] bytes = renderer.render(engine, tick, machine.lastClickX, machine.lastClickY);
                     machine.screen().updateBytes(bytes);
@@ -280,9 +290,49 @@ public class MachineService {
         ManagedMachine machine = machines.get(screen.getMachineId());
         if (machine == null || machine.destroyed) return;
 
-        if (!isAttack && player.hasPermission("slotmachine.admin") && player.getInventory().getItemInMainHand().getType() == org.bukkit.Material.BLAZE_ROD) {
-            if (adminInspectHandler != null) {
-                adminInspectHandler.accept(player, machine);
+        ItemStack mainHand = player.getInventory().getItemInMainHand();
+        AdminItemService.AdminItemType adminItemType = adminItemService.getItemType(mainHand);
+        if (!isAttack && adminItemType != null) {
+            switch (adminItemType) {
+                case ADMIN_WAND -> {
+                    if (!player.hasPermission(AdminItemService.PERM_ADMIN_WAND)) {
+                        player.sendMessage(messages.get("command.no-permission"));
+                        return;
+                    }
+                    if (adminInspectHandler != null) {
+                        adminInspectHandler.accept(player, machine);
+                    }
+                }
+                case SETTING_WAND -> {
+                    if (!player.hasPermission(AdminItemService.PERM_SETTING_WAND)) {
+                        player.sendMessage(messages.get("command.no-permission"));
+                        return;
+                    }
+                    if (player.isSneaking()) {
+                        int nextMode = adminItemService.cycleSettingWand(mainHand);
+                        player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 1f, 1.2f));
+                        player.sendMessage(messages.get("slot.setting-wand-cycled",
+                                Placeholder.unparsed("setting", AdminItemService.formatSettingLabel(nextMode))));
+                        return;
+                    }
+                    int mode = adminItemService.getSettingWandValue(mainHand);
+                    SlotEngine engine = machine.engine();
+                    if (mode == AdminItemService.SETTING_RANDOM) {
+                        int rolled = ThreadLocalRandom.current().nextInt(1, engine.getSettingSet().size() + 1);
+                        int applied = engine.setSettingId(rolled);
+                        player.playSound(Sound.sound(Key.key("entity.experience_orb.pickup"), Sound.Source.MASTER, 1f, 1.2f));
+                        player.sendMessage(messages.get("slot.setting-random-applied",
+                                Placeholder.unparsed("setting", String.valueOf(applied))));
+                    } else {
+                        int applied = engine.setSettingId(mode);
+                        player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 1f, 1.2f));
+                        player.sendMessage(messages.get("slot.setting-applied",
+                                Placeholder.unparsed("setting", String.valueOf(applied))));
+                    }
+                }
+                case PLACER -> {
+                    // Prevent playing the machine while holding the machine placer
+                }
             }
             return;
         }

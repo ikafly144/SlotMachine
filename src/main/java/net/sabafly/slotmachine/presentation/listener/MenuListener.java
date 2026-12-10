@@ -3,17 +3,15 @@ package net.sabafly.slotmachine.presentation.listener;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import net.sabafly.slotmachine.application.AdminItemService;
 import net.sabafly.slotmachine.application.MachineService;
 import net.sabafly.slotmachine.application.MedalService;
 import net.sabafly.slotmachine.application.PrizeService;
 import net.sabafly.slotmachine.application.TicketService;
-import net.sabafly.slotmachine.domain.slot.SettingSet;
-import net.sabafly.slotmachine.domain.slot.WheelSet;
 import net.sabafly.slotmachine.infrastructure.config.MessageService;
 import net.sabafly.slotmachine.presentation.menu.ConfigMenu;
 import net.sabafly.slotmachine.presentation.menu.ExchangeMenu;
 import net.sabafly.slotmachine.presentation.menu.PrizeMenu;
-import org.bukkit.entity.ItemFrame;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -80,7 +78,7 @@ public class MenuListener implements Listener {
 
     private void handleConfigClick(InventoryClickEvent event, Player player, ConfigMenu configMenu) {
         event.setCancelled(true);
-        if (!player.hasPermission("slotmachine.admin")) return;
+        if (!player.hasPermission(AdminItemService.PERM_ADMIN_WAND)) return;
 
         Inventory clickedInv = event.getClickedInventory();
         if (clickedInv == null || !(clickedInv.getHolder(false) instanceof ConfigMenu)) return;
@@ -89,17 +87,6 @@ public class MenuListener implements Listener {
         if (clicked == null || !clicked.hasItemMeta()) return;
         String action = clicked.getItemMeta().getPersistentDataContainer()
                 .getOrDefault(configMenu.getActionKey(), PersistentDataType.STRING, "NONE");
-
-        if ("CREATE".equals(action)) {
-            ItemFrame frame = configMenu.getTargetFrame();
-            if (frame != null && frame.isValid()) {
-                if (machineService.createFromItemFrame(frame, WheelSet.JUGGLER, SettingSet.JUGGLER) != null) {
-                    player.sendMessage(messages.get("slot.machine-created"));
-                }
-            }
-            player.closeInventory();
-            return;
-        }
 
         MachineService.ManagedMachine machine = configMenu.getMachine();
         if (machine == null) return;

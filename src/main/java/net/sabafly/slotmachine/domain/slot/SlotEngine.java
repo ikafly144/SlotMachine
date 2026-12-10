@@ -319,6 +319,11 @@ public class SlotEngine {
         }
     }
 
+    public synchronized int setSettingId(int settingId) {
+        this.settingId = Math.max(1, Math.min(settingSet.size(), settingId));
+        return this.settingId;
+    }
+
     public synchronized void nextDebugFlag() {
         Flag[] flags = Flag.values();
         int nextIdx = ram.estOutcome == null ? 0 : (ram.estOutcome.flag().ordinal() + 1) % flags.length;
