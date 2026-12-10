@@ -204,8 +204,9 @@ public class SlotEngine {
         if (matchedFlag.isBonus() || ram.estOutcome == null || !ram.estOutcome.flag().isBonus()) {
             ram.estOutcome = null;
         }
-        ram.payOut += matchedFlag.getCoin();
-        stats.totalPayIn += matchedFlag.getCoin();
+        int payoutCoins = (isBonusNow() && matchedFlag == Flag.F_GRAPE) ? 14 : matchedFlag.getCoin();
+        ram.payOut += payoutCoins;
+        stats.totalPayIn += payoutCoins;
         stats.totalGameCount++;
         this.highlightFlag = matchedFlag;
         this.highlightLine = findFlagLine(matchedFlag);

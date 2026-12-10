@@ -220,6 +220,30 @@ class SlotEngineTest {
     }
 
     @Test
+    void bonusModeAlignsGrapeAcrossStopTimingsAndPays14Coins() {
+        for (int shift = 0; shift < 21; shift++) {
+            SlotRamData ram = new SlotRamData();
+            ram.bonusFlag = Flag.F_BB;
+            ram.coin = 10;
+            SlotEngine engine = new SlotEngine(WheelSet.JUGGLER, SettingSet.JUGGLER, 1, ram, new SlotStats());
+
+            assertEquals(SlotEngine.StartResult.STARTED, engine.start(new Random(42)));
+            for (int s = 0; s < shift; s++) {
+                engine.getReel(ReelPosition.LEFT).step();
+                engine.getReel(ReelPosition.CENTER).step();
+                engine.getReel(ReelPosition.RIGHT).step();
+            }
+            engine.stopReel(ReelPosition.LEFT);
+            engine.stopReel(ReelPosition.CENTER);
+            SlotEngine.StopResult result = engine.stopReel(ReelPosition.RIGHT);
+
+            assertTrue(result.allStopped());
+            assertEquals(Flag.F_GRAPE, result.matchedFlag(), "Failed at shift=" + shift);
+            assertEquals(14, engine.getRamSnapshot().payOut, "Failed payout at shift=" + shift);
+        }
+    }
+
+    @Test
     void flagMatchLineDetectsValidCombinations() {
         assertEquals(Flag.F_BB, Flag.matchLine(WheelPattern.SEVEN, WheelPattern.SEVEN, WheelPattern.SEVEN));
         assertEquals(Flag.F_RB, Flag.matchLine(WheelPattern.SEVEN, WheelPattern.SEVEN, WheelPattern.BAR));
