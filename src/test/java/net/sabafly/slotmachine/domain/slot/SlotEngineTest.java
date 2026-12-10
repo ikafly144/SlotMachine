@@ -1,0 +1,295 @@
+package net.sabafly.slotmachine.domain.slot;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.Random;
+import java.util.random.RandomGenerator;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class SlotEngineTest {
+
+    @Test
+    void startRequiresThreeCoinsUnlessBonusOrReplay() {
+        SlotEngine engine = new SlotEngine(WheelSet.JUGGLER, SettingSet.JUGGLER, 1);
+        assertEquals(SlotEngine.StartResult.INSUFFICIENT_COINS, engine.start(new Random(42)));
+
+        engine.addPayout(3);
+        for (int t = 0; t <= 6; t += 3) {
+            assertTrue(engine.processPayoutTick(t));
+        }
+        assertEquals(3, engine.getRamSnapshot().coin);
+        assertEquals(SlotEngine.StartResult.STARTED, engine.start(new Random(42)));
+        assertEquals(0, engine.getRamSnapshot().coin);
+        assertEquals(SlotStatus.PLAYING, engine.getStatus());
+    }
+
+    @Test
+    void startInBonusModeRequiresOneCoin() {
+        SlotRamData ram = new SlotRamData();
+        ram.bonusFlag = Flag.F_BB;
+        ram.coin = 1;
+        SlotEngine engine = new SlotEngine(WheelSet.JUGGLER, SettingSet.JUGGLER, 1, ram, new SlotStats());
+
+        assertEquals(SlotEngine.StartResult.STARTED, engine.start(new Random(42)));
+        assertEquals(0, engine.getRamSnapshot().coin);
+        assertEquals(SlotStatus.PLAYING, engine.getStatus());
+    }
+
+    @Test
+    void startInReplayModeDeductsZeroCoinsAndClearsReplayFlag() {
+        SlotRamData ram = new SlotRamData();
+        ram.replay = true;
+        ram.coin = 2;
+        SlotEngine engine = new SlotEngine(WheelSet.JUGGLER, SettingSet.JUGGLER, 1, ram, new SlotStats());
+
+        assertEquals(SlotEngine.StartResult.STARTED, engine.start(new Random(42)));
+        assertEquals(2, engine.getRamSnapshot().coin);
+        assertFalse(engine.getRamSnapshot().replay);
+        assertEquals(SlotStatus.PLAYING, engine.getStatus());
+    }
+
+    @Test
+    void waitReservationStartsAutomaticallyAfter4100Ms() {
+        SlotRamData ram = new SlotRamData();
+        ram.coin = 10;
+        SlotEngine engine = new SlotEngine(WheelSet.JUGGLER, SettingSet.JUGGLER, 1, ram, new SlotStats());
+
+        assertEquals(SlotEngine.StartResult.STARTED, engine.start(new Random(1), 10_000L));
+        engine.stopReel(ReelPosition.LEFT);
+        engine.stopReel(ReelPosition.CENTER);
+        engine.stopReel(ReelPosition.RIGHT);
+
+        // Within 4.1s -> queued in WAITING without deducting coins yet
+        assertEquals(SlotEngine.StartResult.WAITING, engine.start(new Random(1), 12_000L));
+        assertEquals(SlotStatus.WAITING, engine.getStatus());
+        assertEquals(7, engine.getRamSnapshot().coin);
+
+        // Still within 4.1s
+        assertEquals(SlotEngine.StartResult.WAITING, engine.processWaitTick(new Random(1), 14_099L));
+        assertEquals(SlotStatus.WAITING, engine.getStatus());
+
+        // At 4100ms elapsed -> starts spin and deducts 3 coins
+        assertEquals(SlotEngine.StartResult.STARTED, engine.processWaitTick(new Random(1), 14_100L));
+        assertEquals(SlotStatus.PLAYING, engine.getStatus());
+        assertEquals(4, engine.getRamSnapshot().coin);
+    }
+
+    @Test
+    void creditCapsAt50OverflowGoesToTrayAndAutoRefillsOnSpin() {
+        SlotRamData ram = new SlotRamData();
+        ram.coin = 49;
+        ram.payOut = 5;
+        SlotEngine engine = new SlotEngine(WheelSet.JUGGLER, SettingSet.JUGGLER, 1, ram, new SlotStats());
+
+        for (int t = 0; t < 15; t += 3) {
+            assertTrue(engine.processPayoutTick(t));
+        }
+        assertEquals(50, engine.getRamSnapshot().coin);
+        assertEquals(4, engine.getRamSnapshot().tray);
+
+        // Cash out combines credit + tray
+        SlotEngine.CashoutResult cashout = engine.tryCashOut();
+        assertNotNull(cashout);
+        assertEquals(54, cashout.coins());
+        assertEquals(50, cashout.creditCoins());
+        assertEquals(4, cashout.trayCoins());
+        assertEquals(0, engine.getRamSnapshot().coin);
+        assertEquals(0, engine.getRamSnapshot().tray);
+
+        // Restore preserves credit/tray split
+        engine.restoreCashedOutCoins(cashout.creditCoins(), cashout.trayCoins());
+        assertEquals(50, engine.getRamSnapshot().coin);
+        assertEquals(4, engine.getRamSnapshot().tray);
+
+        // Auto-refill from tray when credit < 3
+        SlotRamData lowCreditRam = new SlotRamData();
+        lowCreditRam.coin = 1;
+        lowCreditRam.tray = 10;
+        SlotEngine lowEngine = new SlotEngine(WheelSet.JUGGLER, SettingSet.JUGGLER, 1, lowCreditRam, new SlotStats());
+        assertEquals(SlotEngine.StartResult.STARTED, lowEngine.start(new Random(42)));
+        assertEquals(8, lowEngine.getRamSnapshot().coin);
+        assertEquals(0, lowEngine.getRamSnapshot().tray);
+    }
+
+    @Test
+    void smallRoleIsDrawnWhileBonusFlagIsHeldWithoutClearingBonus() {
+        Setting setting1 = SettingSet.JUGGLER.get(1);
+        int grapeRoll = setting1.big() + setting1.reg() + setting1.bigCherry() + setting1.regCherry()
+                + setting1.cherry() + setting1.bell() + 10;
+        RandomGenerator fixedGrapeRng = new RandomGenerator() {
+            @Override
+            public long nextLong() { return 0L; }
+            @Override
+            public int nextInt(int bound) { return grapeRoll; }
+        };
+
+        SlotRamData ram = new SlotRamData();
+        ram.coin = 10;
+        ram.estOutcome = new SpinOutcome(Flag.F_BB, false, false);
+        ram.bonusAnnounced = true;
+        SlotEngine engine = new SlotEngine(WheelSet.JUGGLER, SettingSet.JUGGLER, 1, ram, new SlotStats());
+
+        assertEquals(SlotEngine.StartResult.STARTED, engine.start(fixedGrapeRng));
+        engine.stopReel(ReelPosition.LEFT);
+        engine.stopReel(ReelPosition.CENTER);
+        SlotEngine.StopResult result = engine.stopReel(ReelPosition.RIGHT);
+
+        assertTrue(result.allStopped());
+        assertEquals(Flag.F_GRAPE, result.matchedFlag());
+        assertFalse(result.bonusStarted());
+        assertEquals(Flag.F_GRAPE.getCoin(), engine.getRamSnapshot().payOut);
+        assertNotNull(engine.getRamSnapshot().estOutcome);
+        assertEquals(Flag.F_BB, engine.getRamSnapshot().estOutcome.flag());
+        assertTrue(engine.isBonusAnnounced());
+    }
+
+    @Test
+    void bonusPayoutEndsAt252CoinsForBigBonusAnd96ForRegular() {
+        SlotRamData ram = new SlotRamData();
+        ram.bonusFlag = Flag.F_BB;
+        ram.bonusCoinCount = 250;
+        ram.payOut = 3;
+        SlotEngine engine = new SlotEngine(WheelSet.JUGGLER, SettingSet.JUGGLER, 1, ram, new SlotStats());
+
+        assertTrue(engine.processPayoutTick(0));
+        assertTrue(engine.isBonusNow());
+        assertEquals(251, engine.getRamSnapshot().bonusCoinCount);
+
+        assertTrue(engine.processPayoutTick(3));
+        assertFalse(engine.isBonusNow());
+        assertEquals(0, engine.getRamSnapshot().bonusCoinCount);
+        assertEquals(1, engine.getRamSnapshot().payOut);
+        assertEquals(2, engine.getRamSnapshot().coin);
+
+        // Regular bonus ends at 96 coins
+        SlotRamData regRam = new SlotRamData();
+        regRam.bonusFlag = Flag.F_RB;
+        regRam.bonusCoinCount = 95;
+        regRam.payOut = 1;
+        SlotEngine regEngine = new SlotEngine(WheelSet.JUGGLER, SettingSet.JUGGLER, 1, regRam, new SlotStats());
+        assertTrue(regEngine.processPayoutTick(0));
+        assertFalse(regEngine.isBonusNow());
+    }
+
+    @Test
+    void spinOutcomeDoesNotMutateSharedFlagState() {
+        SpinOutcome outcome1 = new SpinOutcome(Flag.F_BB, true, false);
+        SpinOutcome outcome2 = new SpinOutcome(Flag.F_BB, false, true);
+
+        assertTrue(outcome1.isCherry());
+        assertFalse(outcome2.isCherry());
+        assertFalse(outcome1.withoutCherry().isCherry());
+        assertTrue(outcome1.isCherry());
+    }
+
+    @Test
+    void cashOutReturnsAllCoinsAndUpdatesStats() {
+        SlotRamData ram = new SlotRamData();
+        ram.coin = 50;
+        ram.tray = 75;
+        SlotEngine engine = new SlotEngine(WheelSet.JUGGLER, SettingSet.JUGGLER, 3, ram, new SlotStats());
+
+        long cashedOut = engine.cashOutCoins();
+        assertEquals(125, cashedOut);
+        assertEquals(0, engine.getRamSnapshot().coin);
+        assertEquals(0, engine.getRamSnapshot().tray);
+        assertEquals(125, engine.getStatsSnapshot().totalPayOut);
+
+        engine.restoreCashedOutCoins(50, 75);
+        assertEquals(50, engine.getRamSnapshot().coin);
+        assertEquals(75, engine.getRamSnapshot().tray);
+        assertEquals(0, engine.getStatsSnapshot().totalPayOut);
+    }
+
+    @Test
+    void cashOutRejectsWhenPlayingOrPayingOut() {
+        SlotRamData ram = new SlotRamData();
+        ram.coin = 10;
+        ram.payOut = 5;
+        SlotEngine engine = new SlotEngine(WheelSet.JUGGLER, SettingSet.JUGGLER, 1, ram, new SlotStats());
+
+        assertNull(engine.tryCashOut());
+        assertEquals(-1L, engine.cashOutCoins());
+        assertEquals(10, engine.getRamSnapshot().coin);
+
+        ram.payOut = 0;
+        assertEquals(SlotEngine.StartResult.STARTED, engine.start(new Random(42)));
+        assertNull(engine.tryCashOut());
+        assertEquals(7, engine.getRamSnapshot().coin);
+    }
+
+    @Test
+    void bonusModeAlignsGrapeAcrossStopTimingsAndPays14Coins() {
+        for (int shift = 0; shift < 21; shift++) {
+            SlotRamData ram = new SlotRamData();
+            ram.bonusFlag = Flag.F_BB;
+            ram.coin = 10;
+            SlotEngine engine = new SlotEngine(WheelSet.JUGGLER, SettingSet.JUGGLER, 1, ram, new SlotStats());
+
+            assertEquals(SlotEngine.StartResult.STARTED, engine.start(new Random(42)));
+            for (int s = 0; s < shift; s++) {
+                engine.getReel(ReelPosition.LEFT).step();
+                engine.getReel(ReelPosition.CENTER).step();
+                engine.getReel(ReelPosition.RIGHT).step();
+            }
+            engine.stopReel(ReelPosition.LEFT);
+            engine.stopReel(ReelPosition.CENTER);
+            SlotEngine.StopResult result = engine.stopReel(ReelPosition.RIGHT);
+
+            assertTrue(result.allStopped());
+            assertEquals(Flag.F_GRAPE, result.matchedFlag(), "Failed at shift=" + shift);
+            assertEquals(14, engine.getRamSnapshot().payOut, "Failed payout at shift=" + shift);
+        }
+    }
+
+    @Test
+    void totalGameCountIncrementsOnEverySpinAndPayoutDoesNotPolluteTotalPayIn() {
+        // Force a miss (roll near 65535)
+        RandomGenerator missRng = new RandomGenerator() {
+            @Override
+            public long nextLong() { return 0L; }
+            @Override
+            public int nextInt(int bound) { return bound - 1; }
+        };
+        SlotRamData ram = new SlotRamData();
+        ram.coin = 10;
+        SlotEngine engine = new SlotEngine(WheelSet.JUGGLER, SettingSet.JUGGLER, 1, ram, new SlotStats());
+
+        assertEquals(SlotEngine.StartResult.STARTED, engine.start(missRng, 10_000L));
+        engine.stopReel(ReelPosition.LEFT);
+        engine.stopReel(ReelPosition.CENTER);
+        SlotEngine.StopResult missResult = engine.stopReel(ReelPosition.RIGHT);
+
+        assertTrue(missResult.lost());
+        assertEquals(1, engine.getStatsSnapshot().totalGameCount);
+        assertEquals(0, engine.getStatsSnapshot().totalPayIn);
+
+        // Now force a grape win and ensure totalPayIn remains 0 while totalGameCount becomes 2
+        Setting setting1 = SettingSet.JUGGLER.get(1);
+        int grapeRoll = setting1.big() + setting1.reg() + setting1.bigCherry() + setting1.regCherry()
+                + setting1.cherry() + setting1.bell() + 10;
+        RandomGenerator grapeRng = new RandomGenerator() {
+            @Override
+            public long nextLong() { return 0L; }
+            @Override
+            public int nextInt(int bound) { return grapeRoll; }
+        };
+        assertEquals(SlotEngine.StartResult.STARTED, engine.start(grapeRng, 20_000L));
+        engine.stopReel(ReelPosition.LEFT);
+        engine.stopReel(ReelPosition.CENTER);
+        SlotEngine.StopResult winResult = engine.stopReel(ReelPosition.RIGHT);
+
+        assertEquals(Flag.F_GRAPE, winResult.matchedFlag());
+        assertEquals(2, engine.getStatsSnapshot().totalGameCount);
+        assertEquals(0, engine.getStatsSnapshot().totalPayIn);
+    }
+
+    @Test
+    void flagMatchLineDetectsValidCombinations() {
+        assertEquals(Flag.F_BB, Flag.matchLine(WheelPattern.SEVEN, WheelPattern.SEVEN, WheelPattern.SEVEN));
+        assertEquals(Flag.F_RB, Flag.matchLine(WheelPattern.SEVEN, WheelPattern.SEVEN, WheelPattern.BAR));
+        assertEquals(Flag.F_CHERRY, Flag.matchLine(WheelPattern.CHERRY, WheelPattern.GRAPE, WheelPattern.BELL));
+        assertNull(Flag.matchLine(WheelPattern.GRAPE, WheelPattern.BELL, WheelPattern.BAR));
+    }
+}

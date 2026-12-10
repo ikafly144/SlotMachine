@@ -1,19 +1,35 @@
+_version: 4
+
+database:
+  type: h2
+  file: slotmachine
+  host: localhost
+  port: 3306
+  name: slotmachine
+  username: root
+  password: ""
+
 lend:
   price: 100
   count: 57
+  saved-medal-max-use-per-day: 450
 
 prize:
   large-item: GOLD_INGOT
   large-price: 1000
+  large-sell: 500
   medium-item: IRON_INGOT
   medium-price: 400
+  medium-sell: 200
   small-item: IRON_NUGGET
   small-price: 100
+  small-sell: 50
   custom-prizes:
-    - name: special diamond
-      lore: |- 
-        super special diamond!!
-        you can get this only from slot machine!!
+    - name: "<aqua><bold>Special Diamond</bold></aqua>"
+      lore: |-
+        <gray>super special diamond!!
+        <gray>you can get this only from slot machine!!
       item: DIAMOND
       count: 1
       price: 10000
+      player-name: ""

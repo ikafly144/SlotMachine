@@ -1,0 +1,94 @@
+package net.sabafly.slotmachine.application;
+
+import net.kyori.adventure.text.minimessage.MiniMessage;
+import net.sabafly.slotmachine.infrastructure.config.PluginConfig;
+import org.bukkit.Bukkit;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.enchantments.Enchantment;
+import org.bukkit.inventory.ItemFlag;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.inventory.meta.SkullMeta;
+import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.plugin.Plugin;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class PrizeService {
+    public final NamespacedKey typeKey;
+    public final NamespacedKey sizeKey;
+    public final NamespacedKey actionKey;
+    public final NamespacedKey priceKey;
+
+    private final PluginConfig config;
+
+    public PrizeService(Plugin plugin, PluginConfig config) {
+        this.config = config;
+        this.typeKey = new NamespacedKey(plugin, "type");
+        this.sizeKey = new NamespacedKey(plugin, "size");
+        this.actionKey = new NamespacedKey(plugin, "action");
+        this.priceKey = new NamespacedKey(plugin, "price");
+    }
+
+    public List<PrizeEntry> getAllPrizes() {
+        List<PrizeEntry> list = new ArrayList<>();
+        list.add(new PrizeEntry(createSpecialPrize(config.prize.largeItem, "<gold>特殊景品（大）</gold>", "LARGE"), config.prize.largePrice));
+        list.add(new PrizeEntry(createSpecialPrize(config.prize.mediumItem, "<yellow>特殊景品（中）</yellow>", "MEDIUM"), config.prize.mediumPrice));
+        list.add(new PrizeEntry(createSpecialPrize(config.prize.smallItem, "<white>特殊景品（小）</white>", "SMALL"), config.prize.smallPrice));
+
+        for (PluginConfig.Prize.CustomPrize cp : config.prize.customPrizes) {
+            ItemStack item = new ItemStack(cp.item);
+            if (cp.count > 1) {
+                item.setAmount(Math.min(cp.item.getMaxStackSize(), cp.count));
+            }
+            ItemMeta meta = item.getItemMeta();
+            if (cp.name != null && !cp.name.isEmpty()) {
+                meta.displayName(MiniMessage.miniMessage().deserialize(cp.name));
+            }
+            if (cp.lore != null && !cp.lore.isEmpty()) {
+                meta.lore(cp.lore.lines().map(MiniMessage.miniMessage()::deserialize).toList());
+            }
+            item.setItemMeta(meta);
+            if (item.getType() == Material.PLAYER_HEAD && cp.playerName != null && !cp.playerName.isBlank()) {
+                SkullMeta skullMeta = (SkullMeta) item.getItemMeta();
+                skullMeta.setPlayerProfile(Bukkit.createProfile(cp.playerName));
+                item.setItemMeta(skullMeta);
+            }
+            list.add(new PrizeEntry(item, cp.price));
+        }
+        return list;
+    }
+
+    private ItemStack createSpecialPrize(Material material, String displayName, String size) {
+        ItemStack item = new ItemStack(material);
+        ItemMeta meta = item.getItemMeta();
+        meta.displayName(MiniMessage.miniMessage().deserialize(displayName));
+        meta.getPersistentDataContainer().set(typeKey, PersistentDataType.STRING, "PAY_OUT");
+        meta.getPersistentDataContainer().set(sizeKey, PersistentDataType.STRING, size);
+        meta.addEnchant(Enchantment.INFINITY, 1, true);
+        meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    public int calculateExchangeValue(ItemStack item) {
+        if (item == null || !item.hasItemMeta()) return 0;
+        PersistentDataContainer pdc = item.getItemMeta().getPersistentDataContainer();
+        String type = pdc.get(typeKey, PersistentDataType.STRING);
+        if (!"PAY_OUT".equals(type)) return 0;
+        String size = pdc.get(sizeKey, PersistentDataType.STRING);
+        if (size == null) return 0;
+        int unitPrice = switch (size) {
+            case "LARGE" -> config.prize.largeSell;
+            case "MEDIUM" -> config.prize.mediumSell;
+            case "SMALL" -> config.prize.smallSell;
+            default -> 0;
+        };
+        return unitPrice * item.getAmount();
+    }
+
+    public record PrizeEntry(ItemStack cleanItem, int price) {}
+}
