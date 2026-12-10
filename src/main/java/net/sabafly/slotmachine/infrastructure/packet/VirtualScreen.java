@@ -1,6 +1,7 @@
 package net.sabafly.slotmachine.infrastructure.packet;
 
 import com.github.retrooper.packetevents.PacketEvents;
+import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import com.github.retrooper.packetevents.protocol.component.ComponentTypes;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityDataTypes;
@@ -169,7 +170,9 @@ public class VirtualScreen {
             if (!visible) {
                 metadata.add(new EntityData<>(0, EntityDataTypes.BYTE, (byte) 0x20));
             }
-            metadata.add(new EntityData<>(8, EntityDataTypes.ITEMSTACK, mapItem));
+            int itemDataIndex = PacketEvents.getAPI().getServerManager().getVersion()
+                    .isNewerThanOrEquals(ServerVersion.V_1_21_6) ? 9 : 8;
+            metadata.add(new EntityData<>(itemDataIndex, EntityDataTypes.ITEMSTACK, mapItem));
 
             WrapperPlayServerEntityMetadata metaPacket = new WrapperPlayServerEntityMetadata(entityId, metadata);
             WrapperPlayServerMapData mapPacket = createMapPacket(this.currentData);
