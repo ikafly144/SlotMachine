@@ -17,7 +17,7 @@ public class SlotScreenRenderer {
     public static final int REEL_ICON_HEIGHT = 14;
 
     private static final Color GOLD_TEXT = new Color(0xFF, 0xD8, 0x00);
-    private static final Color DEBUG_TEXT = new Color(0x22, 0x22, 0x22);
+    private static final Color DEBUG_TEXT = new Color(0xFF, 0x00, 0xFF);
     private static final Color DEBUG_DOT = new Color(0xFF, 0x00, 0xFF);
 
     private static final BufferedImage BASE_IMG = loadImage("/assets/base.png");
@@ -152,7 +152,8 @@ public class SlotScreenRenderer {
                     y -= REEL_ICON_HEIGHT / 2;
                 }
                 g.drawImage(imgs.get(i), drawX, y, null);
-                if (drawShadow && highlightLine.get(pos) == 2 - i && highlightFlag.getWheelPatterns().size() > pos.getIndex()) {
+                if (drawShadow && highlightLine.get(pos) == 2 - i
+                        && highlightFlag.getWheelPatterns().size() > pos.getIndex()) {
                     g.drawImage(SHADOW_IMG, drawX, y, null);
                 }
             }
