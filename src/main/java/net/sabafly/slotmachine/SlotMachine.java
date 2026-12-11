@@ -1,6 +1,7 @@
 package net.sabafly.slotmachine;
 
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
+import net.sabafly.slotmachine.application.AdminItemService;
 import net.sabafly.slotmachine.application.MachineService;
 import net.sabafly.slotmachine.application.MedalService;
 import net.sabafly.slotmachine.application.PrizeService;
@@ -13,7 +14,7 @@ import net.sabafly.slotmachine.infrastructure.persistence.DatabaseManager;
 import net.sabafly.slotmachine.infrastructure.persistence.H2MachineRepository;
 import net.sabafly.slotmachine.infrastructure.persistence.H2MedalRepository;
 import net.sabafly.slotmachine.presentation.command.SlotMachineCommand;
-import net.sabafly.slotmachine.presentation.listener.FrameInteractListener;
+import net.sabafly.slotmachine.presentation.listener.AdminToolListener;
 import net.sabafly.slotmachine.presentation.listener.MenuListener;
 import net.sabafly.slotmachine.presentation.menu.ConfigMenu;
 import org.bukkit.event.EventHandler;
@@ -41,6 +42,7 @@ public final class SlotMachine extends JavaPlugin {
     private PrizeService prizeService;
     private TicketService ticketService;
     private EconomyService economyService;
+    private AdminItemService adminItemService;
 
     @Override
     public void onEnable() {
@@ -79,8 +81,9 @@ public final class SlotMachine extends JavaPlugin {
         var machineRepo = new H2MachineRepository(databaseManager);
 
         this.medalService = new MedalService(medalRepo, config);
-        this.ticketService = new TicketService(this);
-        this.prizeService = new PrizeService(this, config);
+        this.ticketService = new TicketService(this, messageService);
+        this.prizeService = new PrizeService(this, config, messageService);
+        this.adminItemService = new AdminItemService(this, messageService);
 
         this.screenManager = new VirtualScreenManager(this, (player, screen, px, py, isAttack) -> {
             if (machineService != null) {
@@ -96,7 +99,8 @@ public final class SlotMachine extends JavaPlugin {
                 screenManager,
                 medalService,
                 ticketService,
-                economyService
+                economyService,
+                adminItemService
         );
         this.machineService.setAdminInspectHandler((player, machine) ->
                 player.openInventory(new ConfigMenu(this, machine, messageService).getInventory()));
@@ -109,7 +113,7 @@ public final class SlotMachine extends JavaPlugin {
                 this
         );
         getServer().getPluginManager().registerEvents(
-                new FrameInteractListener(this, messageService),
+                new AdminToolListener(adminItemService, machineService, messageService),
                 this
         );
         getServer().getPluginManager().registerEvents(
@@ -128,7 +132,8 @@ public final class SlotMachine extends JavaPlugin {
                 machineService,
                 prizeService,
                 economyService,
-                messageService
+                messageService,
+                adminItemService
         );
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event ->
                 event.registrar().register(command.buildNode(), "SlotMachine main command", command.aliases()));

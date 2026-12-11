@@ -1,7 +1,6 @@
 package net.sabafly.slotmachine.presentation.menu;
 
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.sabafly.slotmachine.application.MedalService;
 import net.sabafly.slotmachine.application.PrizeService;
@@ -80,8 +79,9 @@ public class PrizeMenu extends BaseMenu {
 
         ItemStack ticketSlot = new ItemStack(Material.BLACK_STAINED_GLASS_PANE);
         ItemMeta glassMeta = ticketSlot.getItemMeta();
-        glassMeta.displayName(MiniMessage.miniMessage().deserialize("<gold>レシートをここに投入（クリック）</gold>"));
-        glassMeta.lore(List.of(MiniMessage.miniMessage().deserialize("<gray>所持貯メダル: <white>" + balance + "枚</white></gray>")));
+        glassMeta.displayName(messages.get("menu.prize-ticket-slot-name"));
+        glassMeta.lore(messages.getList("menu.prize-ticket-slot-lore",
+                Placeholder.unparsed("balance", String.valueOf(balance))));
         glassMeta.getPersistentDataContainer().set(prizeService.actionKey, PersistentDataType.STRING, "ADD_MEDAL");
         ticketSlot.setItemMeta(glassMeta);
 
@@ -104,7 +104,9 @@ public class PrizeMenu extends BaseMenu {
         if (page > 1) {
             ItemStack prev = new ItemStack(Material.ARROW);
             ItemMeta meta = prev.getItemMeta();
-            meta.displayName(MiniMessage.miniMessage().deserialize("<yellow>前のページ (" + (page - 1) + "/" + maxPage + ")</yellow>"));
+            meta.displayName(messages.get("menu.prize-prev-page",
+                    Placeholder.unparsed("page", String.valueOf(page - 1)),
+                    Placeholder.unparsed("max_page", String.valueOf(maxPage))));
             meta.getPersistentDataContainer().set(prizeService.actionKey, PersistentDataType.STRING, "PREV_PAGE");
             prev.setItemMeta(meta);
             inv.setItem(45, prev);
@@ -113,7 +115,9 @@ public class PrizeMenu extends BaseMenu {
         if (page < maxPage) {
             ItemStack next = new ItemStack(Material.ARROW);
             ItemMeta meta = next.getItemMeta();
-            meta.displayName(MiniMessage.miniMessage().deserialize("<yellow>次のページ (" + (page + 1) + "/" + maxPage + ")</yellow>"));
+            meta.displayName(messages.get("menu.prize-next-page",
+                    Placeholder.unparsed("page", String.valueOf(page + 1)),
+                    Placeholder.unparsed("max_page", String.valueOf(maxPage))));
             meta.getPersistentDataContainer().set(prizeService.actionKey, PersistentDataType.STRING, "NEXT_PAGE");
             next.setItemMeta(meta);
             inv.setItem(53, next);
@@ -123,8 +127,8 @@ public class PrizeMenu extends BaseMenu {
     private ItemStack decorateForMenu(ItemStack item, int price, long balance) {
         ItemMeta meta = item.getItemMeta();
         List<Component> lore = new ArrayList<>();
-        lore.add(MiniMessage.miniMessage().deserialize("<gray>値段: <white>" + price + "枚</white></gray>"));
-        lore.add(MiniMessage.miniMessage().deserialize("<gray>所持メダル: <white>" + balance + "枚</white></gray>"));
+        lore.add(messages.get("menu.prize-item-price", Placeholder.unparsed("price", String.valueOf(price))));
+        lore.add(messages.get("menu.prize-item-balance", Placeholder.unparsed("balance", String.valueOf(balance))));
         lore.add(Component.empty());
         if (meta.hasLore() && meta.lore() != null) {
             lore.addAll(meta.lore());

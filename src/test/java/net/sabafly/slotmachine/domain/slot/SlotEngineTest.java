@@ -286,6 +286,19 @@ class SlotEngineTest {
     }
 
     @Test
+    void setSettingIdClampsToValidRange() {
+        SlotEngine engine = new SlotEngine(WheelSet.JUGGLER, SettingSet.JUGGLER, 2);
+        assertEquals(6, engine.setSettingId(6));
+        assertEquals(6, engine.getSettingId());
+
+        assertEquals(1, engine.setSettingId(0));
+        assertEquals(1, engine.getSettingId());
+
+        assertEquals(6, engine.setSettingId(99));
+        assertEquals(6, engine.getSettingId());
+    }
+
+    @Test
     void flagMatchLineDetectsValidCombinations() {
         assertEquals(Flag.F_BB, Flag.matchLine(WheelPattern.SEVEN, WheelPattern.SEVEN, WheelPattern.SEVEN));
         assertEquals(Flag.F_RB, Flag.matchLine(WheelPattern.SEVEN, WheelPattern.SEVEN, WheelPattern.BAR));

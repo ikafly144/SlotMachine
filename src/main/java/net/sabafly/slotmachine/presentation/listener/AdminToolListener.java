@@ -1,0 +1,100 @@
+package net.sabafly.slotmachine.presentation.listener;
+
+import net.kyori.adventure.key.Key;
+import net.kyori.adventure.sound.Sound;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import net.sabafly.slotmachine.application.AdminItemService;
+import net.sabafly.slotmachine.application.MachineService;
+import net.sabafly.slotmachine.domain.slot.SettingSet;
+import net.sabafly.slotmachine.domain.slot.WheelSet;
+import net.sabafly.slotmachine.infrastructure.config.MessageService;
+import org.bukkit.GameMode;
+import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
+
+public class AdminToolListener implements Listener {
+    private final AdminItemService adminItemService;
+    private final MachineService machineService;
+    private final MessageService messages;
+
+    public AdminToolListener(
+            AdminItemService adminItemService,
+            MachineService machineService,
+            MessageService messages
+    ) {
+        this.adminItemService = adminItemService;
+        this.machineService = machineService;
+        this.messages = messages;
+    }
+
+    @EventHandler
+    public void onPlayerInteract(PlayerInteractEvent event) {
+        if (event.getHand() != EquipmentSlot.HAND) return;
+        Action action = event.getAction();
+        if (action != Action.RIGHT_CLICK_AIR && action != Action.RIGHT_CLICK_BLOCK) return;
+
+        ItemStack item = event.getItem();
+        AdminItemService.AdminItemType type = adminItemService.getItemType(item);
+        if (type == null || item == null) return;
+
+        Player player = event.getPlayer();
+        switch (type) {
+            case SETTING_WAND -> {
+                if (!player.isSneaking()) return;
+                event.setCancelled(true);
+                if (!player.hasPermission(AdminItemService.PERM_SETTING_WAND)) {
+                    player.sendMessage(messages.get("command.no-permission"));
+                    return;
+                }
+                int nextMode = adminItemService.cycleSettingWand(item);
+                player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 1f, 1.2f));
+                player.sendMessage(messages.get("slot.setting-wand-cycled",
+                        Placeholder.unparsed("setting", adminItemService.formatSettingLabelForDisplay(nextMode))));
+            }
+            case PLACER -> {
+                if (action != Action.RIGHT_CLICK_BLOCK) return;
+                event.setCancelled(true);
+                if (!player.hasPermission(AdminItemService.PERM_PLACER)) {
+                    player.sendMessage(messages.get("command.no-permission"));
+                    return;
+                }
+                Block clicked = event.getClickedBlock();
+                if (clicked == null) return;
+                BlockFace face = event.getBlockFace();
+                if (face.getModY() != 0) {
+                    player.sendMessage(messages.get("slot.placer-horizontal-only"));
+                    return;
+                }
+                Block target = clicked.getRelative(face);
+                MachineService.ManagedMachine created = machineService.createAt(
+                        target.getWorld().getName(),
+                        target.getX(),
+                        target.getY(),
+                        target.getZ(),
+                        face,
+                        WheelSet.JUGGLER,
+                        SettingSet.JUGGLER
+                );
+                if (created == null) {
+                    player.sendMessage(messages.get("slot.machine-already-exists"));
+                    return;
+                }
+                if (player.getGameMode() != GameMode.CREATIVE) {
+                    item.setAmount(item.getAmount() - 1);
+                }
+                player.playSound(Sound.sound(Key.key("block.wood.place"), Sound.Source.MASTER, 1f, 1f));
+                player.sendMessage(messages.get("slot.machine-created"));
+            }
+            case ADMIN_WAND -> {
+                // Handled on virtual machine click in MachineService
+            }
+        }
+    }
+}

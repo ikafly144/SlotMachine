@@ -36,6 +36,7 @@ dependencies {
     implementation(libs.configurate.yaml)
 
     testImplementation(libs.paper.api)
+    testImplementation(libs.packetevents.spigot)
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
@@ -89,6 +90,23 @@ paperPluginYaml {
         }
         register("slotmachine.admin") {
             description = "Manage slot machines and medals"
+            default = Permission.Default.OP
+            children = mapOf(
+                "slotmachine.admin.wand" to true,
+                "slotmachine.admin.setting" to true,
+                "slotmachine.admin.place" to true
+            )
+        }
+        register("slotmachine.admin.wand") {
+            description = "Use the SlotMachine admin wand"
+            default = Permission.Default.OP
+        }
+        register("slotmachine.admin.setting") {
+            description = "Use the SlotMachine setting wand"
+            default = Permission.Default.OP
+        }
+        register("slotmachine.admin.place") {
+            description = "Use the SlotMachine placer item"
             default = Permission.Default.OP
         }
     }
