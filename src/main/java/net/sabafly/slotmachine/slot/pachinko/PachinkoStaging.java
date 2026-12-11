@@ -1,5 +1,7 @@
 package net.sabafly.slotmachine.slot.pachinko;
 
+import org.jetbrains.annotations.Nullable;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.random.RandomGenerator;
@@ -9,7 +11,8 @@ import java.util.random.RandomGenerator;
  * - 3-line payline evaluation (Center horizontal + 2 diagonals, supporting double-reach)
  * - Strict 5-line (all 3 horizontals + 2 diagonals) non-reach / non-win validation for misses
  * - Reach digit reliability tiers (7 > 3 > odd > even)
- * - Vanilla-faithful 10-tier weapons, cut-in colors, blackout (プチュン) freeze, Totem revivals, and rule-break 10R.
+ * - Vanilla-faithful 10-tier weapons, cut-in colors, blackout (プチュン) freeze, Totem revivals,
+ *   4R -> 10R promotion staging, and rule-break 10R.
  */
 public final class PachinkoStaging {
 
@@ -140,21 +143,33 @@ public final class PachinkoStaging {
     }
 
     public enum AllyType {
-        NONE("ソロ討伐"),
-        AXOLOTL("ウーパールーパー参戦!"),
-        BEES("ミツバチ群参戦!"),
-        WOLF("オオカミ参戦!"),
-        IRON_GOLEM("アイアンゴーレム参戦!!"),
-        PLAYER("味方プレイヤー参戦!!");
+        NONE("ソロ討伐", null, 0.25f),
+        AXOLOTL("ウーパールーパー参戦!", "axolotl", 0.35f),
+        BEES("ミツバチ群参戦!", "bee", 0.35f),
+        WOLF("オオカミ参戦!", "wolf", 0.32f),
+        IRON_GOLEM("アイアンゴーレム参戦!!", "iron_golem", 0.16f),
+        PLAYER("味方プレイヤー参戦!!", "mannequin", 0.22f);
 
         private final String displayName;
+        private final @Nullable String entityKey;
+        private final float displayScale;
 
-        AllyType(String displayName) {
+        AllyType(String displayName, @Nullable String entityKey, float displayScale) {
             this.displayName = displayName;
+            this.entityKey = entityKey;
+            this.displayScale = displayScale;
         }
 
         public String displayName() {
             return displayName;
+        }
+
+        public @Nullable String entityKey() {
+            return entityKey;
+        }
+
+        public float displayScale() {
+            return displayScale;
         }
 
         public boolean isGuaranteed() {
@@ -178,7 +193,8 @@ public final class PachinkoStaging {
             int reachDigit,
             PayLine payLine,
             CutInColor cutIn,
-            boolean blackout
+            boolean blackout,
+            boolean promoteTo10R
     ) {
     }
 
@@ -344,28 +360,39 @@ public final class PachinkoStaging {
     }
 
     public static ReserveEntry createForcedJackpot(RandomGenerator rng, int rounds, boolean enterSt) {
-        return createForcedJackpot(rounds, enterSt, false, false);
+        return createForcedJackpot(rounds, enterSt, false, false, false);
     }
 
     public static ReserveEntry createForcedJackpot(int rounds, boolean enterSt, boolean revival, boolean ruleBreak) {
+        return createForcedJackpot(rounds, enterSt, revival, ruleBreak, false);
+    }
+
+    public static ReserveEntry createForcedJackpot(
+            int rounds,
+            boolean enterSt,
+            boolean revival,
+            boolean ruleBreak,
+            boolean promoteTo10R
+    ) {
         if (ruleBreak) {
             return new ReserveEntry(
                     true, true, PachinkoSpec.BIG_ROUNDS, true,
                     ReserveColor.RED, 3,
                     WeaponTier.WOOD_HOE, WitherAttack.BLUE_SKULL, AllyType.PLAYER,
                     true, revival, true,
-                    7, PayLine.DIAG_DOWN, CutInColor.RAINBOW, false
+                    7, PayLine.DIAG_DOWN, CutInColor.RAINBOW, false, false
             );
         }
-        int digit = rounds >= PachinkoSpec.BIG_ROUNDS ? 7 : 3;
+        int finalRounds = promoteTo10R ? PachinkoSpec.BIG_ROUNDS : rounds;
+        int digit = (finalRounds >= PachinkoSpec.BIG_ROUNDS && !promoteTo10R) ? 7 : 3;
         return new ReserveEntry(
-                true, true, rounds, enterSt,
+                true, true, finalRounds, enterSt,
                 ReserveColor.RAINBOW, 3,
                 revival ? WeaponTier.IRON_SWORD : WeaponTier.ENCHANTED_NETHERITE_SWORD,
                 revival ? WitherAttack.BLUE_SKULL : WitherAttack.BLACK_SKULL,
                 revival ? AllyType.IRON_GOLEM : AllyType.PLAYER,
                 true, revival, false,
-                digit, PayLine.CENTER, revival ? CutInColor.RED : CutInColor.GOLD, false
+                digit, PayLine.CENTER, revival ? CutInColor.RED : CutInColor.GOLD, false, promoteTo10R
         );
     }
 
@@ -375,7 +402,7 @@ public final class PachinkoStaging {
                 ReserveColor.RAINBOW, 1,
                 WeaponTier.ENCHANTED_NETHERITE_SWORD, WitherAttack.BLACK_SKULL, AllyType.PLAYER,
                 false, false, false,
-                7, PayLine.CENTER, CutInColor.RAINBOW, true
+                7, PayLine.CENTER, CutInColor.RAINBOW, true, false
         );
     }
 
@@ -385,7 +412,7 @@ public final class PachinkoStaging {
                 ReserveColor.BLUE, 2,
                 WeaponTier.STONE_PICKAXE, WitherAttack.BLUE_SKULL, AllyType.AXOLOTL,
                 true, false, false,
-                4, PayLine.DIAG_UP, CutInColor.BLUE, false
+                4, PayLine.DIAG_UP, CutInColor.BLUE, false, false
         );
     }
 
@@ -406,7 +433,7 @@ public final class PachinkoStaging {
                         rng.nextInt(100) < 50 ? ReserveColor.RED : ReserveColor.WHITE,
                         1, WeaponTier.ENCHANTED_NETHERITE_SWORD, WitherAttack.BLACK_SKULL, AllyType.PLAYER,
                         false, false, false,
-                        7, PayLine.CENTER, CutInColor.RAINBOW, true
+                        7, PayLine.CENTER, CutInColor.RAINBOW, true, false
                 );
             }
 
@@ -420,13 +447,15 @@ public final class PachinkoStaging {
                         true, true, PachinkoSpec.BIG_ROUNDS, true,
                         rng.nextInt(100) < 55 ? ReserveColor.RED : ReserveColor.GREEN,
                         3, lowWeapon, atk, strongAlly, true, false, true,
-                        digit, line, CutInColor.RAINBOW, false
+                        digit, line, CutInColor.RAINBOW, false, false
                 );
             }
 
             int digit = pickJackpotDigit(rng, rounds, enterSt);
             int finalRounds = (digit == 7) ? PachinkoSpec.BIG_ROUNDS : rounds;
             boolean finalEnterSt = (digit == 7) || enterSt;
+            // ~40% of 10R jackpots start as 4R and dramatically promote to 10R!
+            boolean promoteTo10R = (finalRounds >= PachinkoSpec.BIG_ROUNDS) && rng.nextInt(100) < 40;
 
             boolean revival = rng.nextInt(100) < (stMode ? 22 : 25);
             int skullCount = stMode ? 1 : (rng.nextInt(100) < 70 ? 3 : 2);
@@ -439,7 +468,7 @@ public final class PachinkoStaging {
             return new ReserveEntry(
                     true, true, finalRounds, finalEnterSt,
                     color, skullCount, weapon, attack, ally, true, revival, false,
-                    digit, line, cutIn, false
+                    digit, line, cutIn, false, promoteTo10R
             );
         }
 
@@ -455,7 +484,7 @@ public final class PachinkoStaging {
             return new ReserveEntry(
                     false, true, 0, false,
                     color, skullCount, weapon, attack, ally, hasPush, false, false,
-                    digit, line, cutIn, false
+                    digit, line, cutIn, false, false
             );
         }
 
@@ -464,7 +493,7 @@ public final class PachinkoStaging {
         return new ReserveEntry(
                 false, false, 0, false,
                 color, 1, WeaponTier.IRON_SWORD, WitherAttack.BLACK_SKULL, AllyType.NONE, false, false, false,
-                2, PayLine.CENTER, CutInColor.BLUE, false
+                2, PayLine.CENTER, CutInColor.BLUE, false, false
         );
     }
 

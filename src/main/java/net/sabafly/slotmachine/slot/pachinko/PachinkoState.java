@@ -20,27 +20,21 @@ public class PachinkoState {
 
     public enum ShootLane {
         LEFT,
-        CENTER,
         RIGHT;
 
         public ShootLane stepLeft() {
-            return switch (this) {
-                case RIGHT -> CENTER;
-                case CENTER, LEFT -> LEFT;
-            };
+            return LEFT;
         }
 
         public ShootLane stepRight() {
-            return switch (this) {
-                case LEFT -> CENTER;
-                case CENTER, RIGHT -> RIGHT;
-            };
+            return RIGHT;
         }
     }
 
     public enum Phase {
         IDLE,
         SPINNING,
+        REACH_ANNOUNCE,
         RESULT_DWELL,
         BLACKOUT,
         SKULL_COLLECT,
@@ -51,8 +45,10 @@ public class PachinkoState {
         PUSH_CHANCE,
         BATTLE_FINISHER,
         BATTLE_DEFEAT,
+        DEFEAT_COOLDOWN,
         REVIVAL,
         JACKPOT_INTRO,
+        ROUND_PROMOTE,
         JACKPOT_ROUND,
         JACKPOT_END
     }
@@ -78,6 +74,11 @@ public class PachinkoState {
     public int[] targetIndices = {6, 6, 7};
     public double[] reelOffset = {6.0, 6.0, 7.0};
     public boolean[] reelStopped = {true, true, true};
+    public boolean[] reelStopping = {false, false, false};
+    public double[] reelStopStartOffset = {6.0, 6.0, 7.0};
+    public double[] reelStopTargetOffset = {6.0, 6.0, 7.0};
+    public int[] reelStopElapsed = {0, 0, 0};
+    public int[] reelStopDuration = {10, 12, 10};
 
     public @Nullable PachinkoStaging.ReserveEntry activeReserve = null;
     public @Nullable PachinkoStaging.ReserveColor digestingReserveColor = null;
@@ -92,6 +93,7 @@ public class PachinkoState {
     public boolean currentSpinRevival = false;
     public boolean currentSpinRuleBreak = false;
     public boolean currentSpinBlackout = false;
+    public boolean currentSpinPromote = false;
     public int currentReachDigit = 7;
     public PachinkoStaging.PayLine currentPayLine = PachinkoStaging.PayLine.CENTER;
     public boolean doubleReach = false;
@@ -145,6 +147,11 @@ public class PachinkoState {
         c.targetIndices = targetIndices.clone();
         c.reelOffset = reelOffset.clone();
         c.reelStopped = reelStopped.clone();
+        c.reelStopping = reelStopping.clone();
+        c.reelStopStartOffset = reelStopStartOffset.clone();
+        c.reelStopTargetOffset = reelStopTargetOffset.clone();
+        c.reelStopElapsed = reelStopElapsed.clone();
+        c.reelStopDuration = reelStopDuration.clone();
         c.activeReserve = activeReserve;
         c.digestingReserveColor = digestingReserveColor;
         c.skullStep = skullStep;
@@ -158,6 +165,7 @@ public class PachinkoState {
         c.currentSpinRevival = currentSpinRevival;
         c.currentSpinRuleBreak = currentSpinRuleBreak;
         c.currentSpinBlackout = currentSpinBlackout;
+        c.currentSpinPromote = currentSpinPromote;
         c.currentReachDigit = currentReachDigit;
         c.currentPayLine = currentPayLine;
         c.doubleReach = doubleReach;
@@ -225,6 +233,11 @@ public class PachinkoState {
         if (targetIndices == null || targetIndices.length != 3) targetIndices = new int[]{6, 6, 7};
         if (reelOffset == null || reelOffset.length != 3) reelOffset = new double[]{6.0, 6.0, 7.0};
         if (reelStopped == null || reelStopped.length != 3) reelStopped = new boolean[]{true, true, true};
+        if (reelStopping == null || reelStopping.length != 3) reelStopping = new boolean[]{false, false, false};
+        if (reelStopStartOffset == null || reelStopStartOffset.length != 3) reelStopStartOffset = new double[]{6.0, 6.0, 7.0};
+        if (reelStopTargetOffset == null || reelStopTargetOffset.length != 3) reelStopTargetOffset = new double[]{6.0, 6.0, 7.0};
+        if (reelStopElapsed == null || reelStopElapsed.length != 3) reelStopElapsed = new int[]{0, 0, 0};
+        if (reelStopDuration == null || reelStopDuration.length != 3) reelStopDuration = new int[]{10, 12, 10};
         if (currentWeapon == null) currentWeapon = PachinkoStaging.WeaponTier.IRON_SWORD;
         if (currentWitherAttack == null) currentWitherAttack = PachinkoStaging.WitherAttack.BLACK_SKULL;
         if (currentAlly == null) currentAlly = PachinkoStaging.AllyType.NONE;
@@ -271,7 +284,7 @@ public class PachinkoState {
         return new PachinkoStaging.ReserveEntry(
                 e.jackpot(), e.reach(), e.rounds(), e.enterSt(),
                 col, skulls, wp, atk, ally, e.hasPushChance(), e.revival(), e.ruleBreak(),
-                digit, line, cutIn, e.blackout()
+                digit, line, cutIn, e.blackout(), e.promoteTo10R()
         );
     }
 }

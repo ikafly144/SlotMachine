@@ -17,6 +17,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSp
 import net.kyori.adventure.text.Component;
 import net.sabafly.slotmachine.slot.OverlayItem;
 import net.sabafly.slotmachine.slot.OverlayLine;
+import net.sabafly.slotmachine.slot.OverlayMob;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -163,11 +164,15 @@ public class VirtualScreen {
     }
 
     public void updateOverlay(List<OverlayLine> lines, List<OverlayItem> items) {
+        updateOverlay(lines, items, List.of());
+    }
+
+    public void updateOverlay(List<OverlayLine> lines, List<OverlayItem> items, List<OverlayMob> mobs) {
         synchronized (viewerLock) {
             if (destroyed) {
                 return;
             }
-            overlayDisplay.update(lines, items, viewers);
+            overlayDisplay.update(lines, items, mobs, viewers);
         }
     }
 

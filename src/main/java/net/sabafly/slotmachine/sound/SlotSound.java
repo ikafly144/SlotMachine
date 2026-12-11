@@ -31,6 +31,8 @@ public class SlotSound {
     private static final Key CHEST_OPEN = Key.key("block.chest.open");
     private static final Key FIREWORK_BLAST = Key.key("entity.firework_rocket.blast");
     private static final Key PLAYER_ATTACK_CRIT = Key.key("entity.player.attack.crit");
+    private static final Key WITHER_SKELETON_HURT = Key.key("entity.wither_skeleton.hurt");
+    private static final Key WITHER_SKELETON_DEATH = Key.key("entity.wither_skeleton.death");
 
     public record Note(Key soundKey, float pitch, int delayTicks, float volume) {}
 
@@ -362,6 +364,32 @@ public class SlotSound {
 
     public static final SlotSound PACHINKO_BLACKOUT = new SlotSound(List.of(
             new Note(BEACON_POWER_DOWN, 0.7f, 0, 1.0f)
+    ));
+
+    public static final SlotSound PACHINKO_WSKEL_HURT = new SlotSound(List.of(
+            new Note(PLAYER_ATTACK_CRIT, 1.15f, 0, 0.95f),
+            new Note(WITHER_SKELETON_HURT, 1.0f, 1, 0.95f)
+    ));
+
+    public static final SlotSound PACHINKO_WSKEL_DEATH = new SlotSound(List.of(
+            new Note(WITHER_SKELETON_DEATH, 1.0f, 0, 0.95f),
+            new Note(NOTE_CHIME, 1.587401f, 3, 1.0f),
+            new Note(NOTE_CHIME, 2.0f, 2, 1.1f)
+    ));
+
+    public static final SlotSound PACHINKO_REACH_ANNOUNCE = new SlotSound(List.of(
+            new Note(NOTE_BELL, 1.414214f, 0, 1.0f),
+            new Note(NOTE_PLING, 1.781797f, 2, 1.1f),
+            new Note(NOTE_BELL, 2.0f, 3, 1.15f)
+    ));
+
+    public static final SlotSound PACHINKO_ROUND_PROMOTE = new SlotSound(List.of(
+            new Note(BEACON_POWER_DOWN, 0.85f, 0, 0.95f),
+            new Note(FIREWORK_BLAST, 1.0f, 12, 1.0f),
+            new Note(NOTE_PLING, 1.334840f, 2, 1.1f),
+            new Note(NOTE_PLING, 1.587401f, 2, 1.1f),
+            new Note(NOTE_PLING, 2.0f, 2, 1.2f),
+            new Note(BEACON_ACTIVATE, 1.1f, 2, 1.0f)
     ));
 
     private final List<Note> notes;

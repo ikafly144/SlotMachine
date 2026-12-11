@@ -4,8 +4,7 @@ import net.kyori.adventure.key.Key;
 import net.sabafly.slotmachine.slot.CashoutResult;
 import net.sabafly.slotmachine.slot.MachineContext;
 import net.sabafly.slotmachine.slot.MachineSnapshot;
-import net.sabafly.slotmachine.slot.OverlayItem;
-import net.sabafly.slotmachine.slot.OverlayLine;
+import net.sabafly.slotmachine.slot.OverlayMob;
 import net.sabafly.slotmachine.slot.SlotStats;
 import net.sabafly.slotmachine.sound.SlotSound;
 import org.jetbrains.annotations.Nullable;
@@ -57,7 +56,9 @@ class PachinkoEngineTest {
     }
 
     @Test
-    void seatControlsSwitchThreeLanesAndTriggerLeftShootWarningInNormalMode() {
+    void seatControlsSwitchTwoLanesAndTriggerLeftShootWarningInNormalMode() {
+        assertEquals(2, PachinkoState.ShootLane.values().length, "Only LEFT and RIGHT lanes should exist");
+
         PachinkoState st = new PachinkoState();
         st.coin = 50;
         PachinkoEngine engine = new PachinkoEngine(
@@ -70,7 +71,10 @@ class PachinkoEngineTest {
         assertEquals(PachinkoState.ShootLane.LEFT, engine.getStateSnapshot().shootLane);
 
         engine.handleSeatInput(false, true, false, MachineContext.NOOP);
-        assertEquals(PachinkoState.ShootLane.CENTER, engine.getStateSnapshot().shootLane);
+        assertEquals(PachinkoState.ShootLane.RIGHT, engine.getStateSnapshot().shootLane);
+        engine.handleSeatInput(false, false, false, MachineContext.NOOP);
+        engine.handleSeatInput(true, false, false, MachineContext.NOOP);
+        assertEquals(PachinkoState.ShootLane.LEFT, engine.getStateSnapshot().shootLane);
         engine.handleSeatInput(false, false, false, MachineContext.NOOP);
         engine.handleSeatInput(false, true, false, MachineContext.NOOP);
         assertEquals(PachinkoState.ShootLane.RIGHT, engine.getStateSnapshot().shootLane);
@@ -107,7 +111,6 @@ class PachinkoEngineTest {
                     "Reach miss must never complete 3-in-a-row on any of the 5 visual lines");
         }
 
-        // Verify double reach with digit 7 on CENTER + digit 8 on DIAG_UP
         assertEquals(2, PachinkoStaging.evaluateReachLines(6, 7).size());
         assertTrue(PachinkoStaging.digitTier(7) > PachinkoStaging.digitTier(3));
         assertTrue(PachinkoStaging.digitTier(3) > PachinkoStaging.digitTier(5));
@@ -115,11 +118,11 @@ class PachinkoEngineTest {
     }
 
     @Test
-    void forcedWitherVictoryRunsCutInFinisherParticlesAndNoExplanatoryText() {
+    void forcedWitherVictoryRunsSmoothStopReachAnnounceSkullCombatVirtualMobsAndCutIn() {
         Random rng = new Random(99);
         PachinkoState st = new PachinkoState();
         st.coin = 200;
-        st.hesoReserves.add(PachinkoStaging.createForcedJackpot(PachinkoSpec.SMALL_ROUNDS, true, false, false));
+        st.hesoReserves.add(PachinkoStaging.createForcedJackpot(PachinkoSpec.SMALL_ROUNDS, true, false, false, false));
         st.shootLane = PachinkoState.ShootLane.RIGHT;
         st.shooting = true;
 
@@ -142,15 +145,32 @@ class PachinkoEngineTest {
         };
 
         Set<PachinkoState.Phase> visited = EnumSet.noneOf(PachinkoState.Phase.class);
+        boolean sawSmoothStopping = false;
+        boolean sawWskelMob = false;
+        boolean sawMannequinAllyMob = false;
         boolean triggeredPushViaSpace = false;
         boolean enteredSt = false;
 
-        for (int t = 0; t < 2400; t++) {
+        for (int t = 0; t < 3000; t++) {
             engine.tickWithRandom(t, rng, ctx);
             PachinkoState cur = engine.getStateSnapshot();
             visited.add(cur.phase);
 
-            // Verify no explanatory text during story phases (when no left-shoot warning is active)
+            if (cur.reelStopping[0] || cur.reelStopping[1] || cur.reelStopping[2]) {
+                sawSmoothStopping = true;
+            }
+
+            List<OverlayMob> mobs = engine.getOverlayMobs(t);
+            for (OverlayMob mob : mobs) {
+                assertTrue(mob.scale() < 0.5f, "All virtual mobs must be scaled small, got " + mob.scale());
+                if ("wither_skeleton".equals(mob.entityKey())) {
+                    sawWskelMob = true;
+                }
+                if ("mannequin".equals(mob.entityKey())) {
+                    sawMannequinAllyMob = true;
+                }
+            }
+
             if ((cur.phase == PachinkoState.Phase.EQUIP_ACQUIRE
                     || cur.phase == PachinkoState.Phase.WITHER_SUMMON
                     || cur.phase == PachinkoState.Phase.BATTLE_CLASH
@@ -176,15 +196,104 @@ class PachinkoEngineTest {
             }
         }
 
+        assertTrue(sawSmoothStopping, "Reels must decelerate smoothly via reelStopping");
+        assertTrue(visited.contains(PachinkoState.Phase.SKULL_COLLECT), "Multi-skull jackpot must visit SKULL_COLLECT");
+        assertTrue(sawWskelMob, "SKULL_COLLECT must spawn scaled Wither Skeleton virtual mob");
+        assertTrue(visited.contains(PachinkoState.Phase.REACH_ANNOUNCE), "Reach must pause in REACH_ANNOUNCE before EQUIP_ACQUIRE");
         assertTrue(visited.contains(PachinkoState.Phase.EQUIP_ACQUIRE));
         assertTrue(visited.contains(PachinkoState.Phase.WITHER_SUMMON));
         assertTrue(visited.contains(PachinkoState.Phase.BATTLE_CLASH));
-        assertTrue(visited.contains(PachinkoState.Phase.CUT_IN), "CUT_IN must trigger before PUSH_CHANCE");
+        assertTrue(sawMannequinAllyMob, "AllyType.PLAYER must render via scaled MANNEQUIN virtual mob");
+        assertTrue(visited.contains(PachinkoState.Phase.CUT_IN));
         assertTrue(triggeredPushViaSpace);
         assertTrue(visited.contains(PachinkoState.Phase.BATTLE_FINISHER));
         assertTrue(enteredSt);
         assertTrue(spawnedParticles.contains("soul_fire_flame"));
         assertTrue(spawnedParticles.contains("firework"));
+    }
+
+    @Test
+    void roundPromotionUpgradesFourRoundsToTenRounds() {
+        Random rng = new Random(55);
+        PachinkoState st = new PachinkoState();
+        st.coin = 200;
+        st.hesoReserves.add(PachinkoStaging.createForcedJackpot(PachinkoSpec.BIG_ROUNDS, true, false, false, true));
+
+        PachinkoEngine engine = new PachinkoEngine(
+                PachinkoMachineType.ID, 4, st, new SlotStats(), () -> 5
+        );
+
+        boolean sawInitial4R = false;
+        boolean sawPromotePhase = false;
+        boolean sawPromoted10R = false;
+
+        for (int t = 0; t < 1600; t++) {
+            engine.tickWithRandom(t, rng, MachineContext.NOOP);
+            PachinkoState cur = engine.getStateSnapshot();
+            if (cur.phase == PachinkoState.Phase.JACKPOT_INTRO && cur.jackpotTotalRounds == PachinkoSpec.SMALL_ROUNDS) {
+                sawInitial4R = true;
+            }
+            if (cur.phase == PachinkoState.Phase.ROUND_PROMOTE) {
+                sawPromotePhase = true;
+            }
+            if (cur.phase == PachinkoState.Phase.JACKPOT_ROUND && cur.jackpotTotalRounds == PachinkoSpec.BIG_ROUNDS) {
+                sawPromoted10R = true;
+                break;
+            }
+        }
+
+        assertTrue(sawInitial4R, "Promoted 10R should initially display 4R BONUS");
+        assertTrue(sawPromotePhase, "Promoted 10R must visit ROUND_PROMOTE");
+        assertTrue(sawPromoted10R, "Promoted 10R must enter JACKPOT_ROUND with 10 rounds");
+    }
+
+    @Test
+    void missReachVisitsDefeatCooldownBeforeReturningToIdle() {
+        Random rng = new Random(33);
+        PachinkoState st = new PachinkoState();
+        st.coin = 100;
+        st.hesoReserves.add(PachinkoStaging.createForcedMissReach());
+
+        PachinkoEngine engine = new PachinkoEngine(
+                PachinkoMachineType.ID, 3, st, new SlotStats(), () -> 5
+        );
+
+        boolean sawDefeat = false;
+        boolean sawCooldown = false;
+        boolean returnedToIdle = false;
+
+        for (int t = 0; t < 1500; t++) {
+            engine.tickWithRandom(t, rng, MachineContext.NOOP);
+            PachinkoState cur = engine.getStateSnapshot();
+            if (cur.phase == PachinkoState.Phase.BATTLE_DEFEAT) sawDefeat = true;
+            if (cur.phase == PachinkoState.Phase.DEFEAT_COOLDOWN) sawCooldown = true;
+            if (sawCooldown && cur.phase == PachinkoState.Phase.IDLE) {
+                returnedToIdle = true;
+                break;
+            }
+        }
+
+        assertTrue(sawDefeat);
+        assertTrue(sawCooldown, "Miss defeat must pause in DEFEAT_COOLDOWN before IDLE");
+        assertTrue(returnedToIdle);
+    }
+
+    @Test
+    void soloCutInShowsPlayerHeadOverlayItem() {
+        PachinkoState st = new PachinkoState();
+        st.phase = PachinkoState.Phase.CUT_IN;
+        st.phaseTicks = 8;
+        st.allyJoined = false;
+        st.currentAlly = PachinkoStaging.AllyType.NONE;
+        st.currentCutIn = PachinkoStaging.CutInColor.GOLD;
+
+        PachinkoEngine engine = new PachinkoEngine(
+                PachinkoMachineType.ID, 3, st, new SlotStats(), () -> 5
+        );
+
+        assertTrue(engine.getOverlayItems(8L).stream()
+                .anyMatch(i -> "player_head".equals(i.itemKey()) && i.glint()),
+                "Solo CUT_IN must display a gliding player_head ItemDisplay");
     }
 
     @Test
@@ -239,7 +348,7 @@ class PachinkoEngineTest {
         };
 
         Set<PachinkoState.Phase> visited = EnumSet.noneOf(PachinkoState.Phase.class);
-        for (int t = 0; t < 2400; t++) {
+        for (int t = 0; t < 3000; t++) {
             engine.tickWithRandom(t, rng, ctx);
             PachinkoState cur = engine.getStateSnapshot();
             visited.add(cur.phase);
@@ -268,7 +377,7 @@ class PachinkoEngineTest {
                 false, true, 0, false, PachinkoStaging.ReserveColor.RED, 2,
                 PachinkoStaging.WeaponTier.CROSSBOW, PachinkoStaging.WitherAttack.BLUE_SKULL,
                 PachinkoStaging.AllyType.WOLF, true, false, false, 3,
-                PachinkoStaging.PayLine.DIAG_DOWN, PachinkoStaging.CutInColor.GOLD, false));
+                PachinkoStaging.PayLine.DIAG_DOWN, PachinkoStaging.CutInColor.GOLD, false, false));
         st.denchuReserves.add(PachinkoStaging.createForcedBlackout());
 
         PachinkoEngine engine = new PachinkoEngine(
@@ -314,6 +423,7 @@ class PachinkoEngineTest {
             assertEquals(128 * 128, bytes.length, "Render failed for phase " + phase);
             assertFalse(engine.getOverlayLines(12L).isEmpty());
             assertNotNull(engine.getOverlayItems(12L));
+            assertNotNull(engine.getOverlayMobs(12L));
         }
     }
 }

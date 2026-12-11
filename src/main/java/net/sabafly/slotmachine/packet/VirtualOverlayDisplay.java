@@ -1,9 +1,11 @@
 package net.sabafly.slotmachine.packet;
 
 import com.github.retrooper.packetevents.PacketEvents;
+import com.github.retrooper.packetevents.protocol.attribute.Attributes;
 import com.github.retrooper.packetevents.protocol.component.ComponentTypes;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityDataTypes;
+import com.github.retrooper.packetevents.protocol.entity.type.EntityType;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
 import com.github.retrooper.packetevents.protocol.item.ItemStack;
 import com.github.retrooper.packetevents.protocol.item.type.ItemType;
@@ -12,10 +14,14 @@ import com.github.retrooper.packetevents.util.Quaternion4f;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.util.Vector3f;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDestroyEntities;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityHeadLook;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityTeleport;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateAttributes;
 import net.sabafly.slotmachine.slot.OverlayItem;
 import net.sabafly.slotmachine.slot.OverlayLine;
+import net.sabafly.slotmachine.slot.OverlayMob;
 import org.bukkit.Bukkit;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Player;
@@ -24,8 +30,9 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Packet-based TextDisplay and ItemDisplay overlay manager for floating machine HUD, banners, and 3D props.
- * Sends metadata updates only when an overlay element actually changes.
+ * Packet-based TextDisplay, ItemDisplay, and scaled virtual mob overlay manager for floating machine HUD,
+ * banners, 3D props, and miniature corner allies/enemies.
+ * Sends metadata/movement updates only when an overlay element actually changes.
  */
 public class VirtualOverlayDisplay {
     private static final AtomicInteger NEXT_OVERLAY_ENTITY_ID = new AtomicInteger(1_700_000_000);
@@ -54,6 +61,18 @@ public class VirtualOverlayDisplay {
         }
     }
 
+    private static final class MobEntry {
+        final int entityId;
+        final UUID uuid;
+        OverlayMob lastMob;
+
+        MobEntry(int entityId, UUID uuid, OverlayMob lastMob) {
+            this.entityId = entityId;
+            this.uuid = uuid;
+            this.lastMob = lastMob;
+        }
+    }
+
     private final int x;
     private final int y;
     private final int z;
@@ -61,6 +80,7 @@ public class VirtualOverlayDisplay {
     private final boolean visibleFrame;
     private final Map<String, TextEntry> textEntries = new LinkedHashMap<>();
     private final Map<String, ItemEntry> itemEntries = new LinkedHashMap<>();
+    private final Map<String, MobEntry> mobEntries = new LinkedHashMap<>();
 
     public VirtualOverlayDisplay(int x, int y, int z, BlockFace facing, boolean visibleFrame) {
         this.x = x;
@@ -89,11 +109,21 @@ public class VirtualOverlayDisplay {
     }
 
     public synchronized void update(List<OverlayLine> lines, List<OverlayItem> items, Collection<UUID> viewers) {
+        update(lines, items, List.of(), viewers);
+    }
+
+    public synchronized void update(
+            List<OverlayLine> lines,
+            List<OverlayItem> items,
+            List<OverlayMob> mobs,
+            Collection<UUID> viewers
+    ) {
         List<Player> onlineViewers = resolveOnlineViewers(viewers);
         var pm = onlineViewers.isEmpty() ? null : PacketEvents.getAPI().getPlayerManager();
 
         updateTextLines(lines != null ? lines : List.of(), onlineViewers, pm);
         updateItemProps(items != null ? items : List.of(), onlineViewers, pm);
+        updateMobs(mobs != null ? mobs : List.of(), onlineViewers, pm);
     }
 
     private void updateTextLines(
@@ -232,8 +262,107 @@ public class VirtualOverlayDisplay {
         }
     }
 
+    private void updateMobs(
+            List<OverlayMob> mobs,
+            List<Player> onlineViewers,
+            com.github.retrooper.packetevents.manager.player.PlayerManager pm
+    ) {
+        Map<String, OverlayMob> incoming = new LinkedHashMap<>();
+        for (OverlayMob mob : mobs) {
+            if (mob != null && mob.entityKey() != null) {
+                incoming.put(mob.id(), mob);
+            }
+        }
+
+        List<Integer> toDestroy = new ArrayList<>();
+        Iterator<Map.Entry<String, MobEntry>> it = mobEntries.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<String, MobEntry> e = it.next();
+            if (!incoming.containsKey(e.getKey())) {
+                toDestroy.add(e.getValue().entityId);
+                it.remove();
+            }
+        }
+        if (!toDestroy.isEmpty() && pm != null) {
+            WrapperPlayServerDestroyEntities destroy = new WrapperPlayServerDestroyEntities(
+                    toDestroy.stream().mapToInt(Integer::intValue).toArray());
+            for (Player player : onlineViewers) {
+                pm.sendPacket(player, destroy);
+            }
+        }
+
+        for (OverlayMob mob : incoming.values()) {
+            MobEntry existing = mobEntries.get(mob.id());
+            if (existing == null) {
+                MobEntry created = new MobEntry(NEXT_OVERLAY_ENTITY_ID.incrementAndGet(), UUID.randomUUID(), mob);
+                mobEntries.put(mob.id(), created);
+                if (pm != null) {
+                    sendMobSpawnPackets(created.entityId, created.uuid, mob, onlineViewers, pm);
+                }
+            } else if (!existing.lastMob.equals(mob)) {
+                OverlayMob prev = existing.lastMob;
+                boolean typeChanged = !Objects.equals(prev.entityKey(), mob.entityKey());
+                boolean scaleChanged = Float.compare(prev.scale(), mob.scale()) != 0;
+                boolean moved = prev.rightOffset() != mob.rightOffset()
+                        || prev.upOffset() != mob.upOffset()
+                        || prev.forwardOffset() != mob.forwardOffset()
+                        || Float.compare(prev.yawOffsetDegrees(), mob.yawOffsetDegrees()) != 0
+                        || Float.compare(prev.pitchDegrees(), mob.pitchDegrees()) != 0;
+                existing.lastMob = mob;
+                if (pm != null) {
+                    if (typeChanged) {
+                        WrapperPlayServerDestroyEntities destroy = new WrapperPlayServerDestroyEntities(existing.entityId);
+                        for (Player player : onlineViewers) {
+                            pm.sendPacket(player, destroy);
+                        }
+                        sendMobSpawnPackets(existing.entityId, existing.uuid, mob, onlineViewers, pm);
+                    } else {
+                        if (moved) {
+                            Vector3d pos = computePosition(mob.rightOffset(), mob.upOffset(), mob.forwardOffset());
+                            float yaw = normalizeYaw(toYaw(facing) + mob.yawOffsetDegrees());
+                            WrapperPlayServerEntityTeleport tp = new WrapperPlayServerEntityTeleport(
+                                    existing.entityId, pos, yaw, mob.pitchDegrees(), true);
+                            WrapperPlayServerEntityHeadLook headLook = new WrapperPlayServerEntityHeadLook(
+                                    existing.entityId, yaw);
+                            for (Player player : onlineViewers) {
+                                pm.sendPacket(player, tp);
+                                pm.sendPacket(player, headLook);
+                            }
+                        }
+                        if (scaleChanged) {
+                            WrapperPlayServerUpdateAttributes scalePacket = buildMobScalePacket(existing.entityId, mob.scale());
+                            for (Player player : onlineViewers) {
+                                pm.sendPacket(player, scalePacket);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private void sendMobSpawnPackets(
+            int entityId,
+            UUID uuid,
+            OverlayMob mob,
+            List<Player> onlineViewers,
+            com.github.retrooper.packetevents.manager.player.PlayerManager pm
+    ) {
+        WrapperPlayServerSpawnEntity spawn = buildMobSpawnPacket(entityId, uuid, mob);
+        WrapperPlayServerEntityMetadata meta = buildMobMetaPacket(entityId);
+        WrapperPlayServerUpdateAttributes scale = buildMobScalePacket(entityId, mob.scale());
+        float yaw = normalizeYaw(toYaw(facing) + mob.yawOffsetDegrees());
+        WrapperPlayServerEntityHeadLook headLook = new WrapperPlayServerEntityHeadLook(entityId, yaw);
+        for (Player player : onlineViewers) {
+            pm.sendPacket(player, spawn);
+            pm.sendPacket(player, meta);
+            pm.sendPacket(player, scale);
+            pm.sendPacket(player, headLook);
+        }
+    }
+
     public synchronized void spawnFor(Player player) {
-        if (textEntries.isEmpty() && itemEntries.isEmpty()) {
+        if (textEntries.isEmpty() && itemEntries.isEmpty() && mobEntries.isEmpty()) {
             return;
         }
         var pm = PacketEvents.getAPI().getPlayerManager();
@@ -244,6 +373,13 @@ public class VirtualOverlayDisplay {
         for (ItemEntry e : itemEntries.values()) {
             pm.sendPacket(player, buildItemSpawnPacket(e.entityId, e.uuid, e.lastItem));
             pm.sendPacket(player, buildItemMetaPacket(e.entityId, e.lastItem));
+        }
+        for (MobEntry e : mobEntries.values()) {
+            pm.sendPacket(player, buildMobSpawnPacket(e.entityId, e.uuid, e.lastMob));
+            pm.sendPacket(player, buildMobMetaPacket(e.entityId));
+            pm.sendPacket(player, buildMobScalePacket(e.entityId, e.lastMob.scale()));
+            float yaw = normalizeYaw(toYaw(facing) + e.lastMob.yawOffsetDegrees());
+            pm.sendPacket(player, new WrapperPlayServerEntityHeadLook(e.entityId, yaw));
         }
     }
 
@@ -272,7 +408,7 @@ public class VirtualOverlayDisplay {
     }
 
     private int[] collectAllEntityIds() {
-        int total = textEntries.size() + itemEntries.size();
+        int total = textEntries.size() + itemEntries.size() + mobEntries.size();
         if (total == 0) return new int[0];
         int[] ids = new int[total];
         int i = 0;
@@ -280,6 +416,9 @@ public class VirtualOverlayDisplay {
             ids[i++] = e.entityId;
         }
         for (ItemEntry e : itemEntries.values()) {
+            ids[i++] = e.entityId;
+        }
+        for (MobEntry e : mobEntries.values()) {
             ids[i++] = e.entityId;
         }
         return ids;
@@ -361,6 +500,51 @@ public class VirtualOverlayDisplay {
         return new WrapperPlayServerEntityMetadata(entityId, metadata);
     }
 
+    private WrapperPlayServerSpawnEntity buildMobSpawnPacket(int entityId, UUID uuid, OverlayMob mob) {
+        Vector3d pos = computePosition(mob.rightOffset(), mob.upOffset(), mob.forwardOffset());
+        float yaw = normalizeYaw(toYaw(facing) + mob.yawOffsetDegrees());
+        EntityType type = resolveEntityType(mob.entityKey());
+        return new WrapperPlayServerSpawnEntity(
+                entityId,
+                Optional.of(uuid),
+                type,
+                pos,
+                mob.pitchDegrees(),
+                yaw,
+                yaw,
+                0,
+                Optional.empty()
+        );
+    }
+
+    private WrapperPlayServerEntityMetadata buildMobMetaPacket(int entityId) {
+        List<EntityData<?>> metadata = List.of(
+                new EntityData<>(4, EntityDataTypes.BOOLEAN, true), // silent
+                new EntityData<>(5, EntityDataTypes.BOOLEAN, true)  // noGravity
+        );
+        return new WrapperPlayServerEntityMetadata(entityId, metadata);
+    }
+
+    private WrapperPlayServerUpdateAttributes buildMobScalePacket(int entityId, float scale) {
+        double clamped = Math.max(0.0625, Math.min(2.0, scale));
+        WrapperPlayServerUpdateAttributes.Property prop = new WrapperPlayServerUpdateAttributes.Property(
+                Attributes.SCALE, clamped, List.of());
+        return new WrapperPlayServerUpdateAttributes(entityId, List.of(prop));
+    }
+
+    private static EntityType resolveEntityType(String key) {
+        if (key == null) return EntityTypes.MANNEQUIN;
+        return switch (key) {
+            case "mannequin" -> EntityTypes.MANNEQUIN;
+            case "axolotl" -> EntityTypes.AXOLOTL;
+            case "bee" -> EntityTypes.BEE;
+            case "wolf" -> EntityTypes.WOLF;
+            case "iron_golem" -> EntityTypes.IRON_GOLEM;
+            case "wither_skeleton" -> EntityTypes.WITHER_SKELETON;
+            default -> EntityTypes.MANNEQUIN;
+        };
+    }
+
     private static ItemType resolveItemType(String key) {
         if (key == null) return ItemTypes.NETHER_STAR;
         return switch (key) {
@@ -375,6 +559,7 @@ public class VirtualOverlayDisplay {
             case "wither_skeleton_skull" -> ItemTypes.WITHER_SKELETON_SKULL;
             case "totem_of_undying" -> ItemTypes.TOTEM_OF_UNDYING;
             case "beacon" -> ItemTypes.BEACON;
+            case "player_head" -> ItemTypes.PLAYER_HEAD;
             default -> ItemTypes.NETHER_STAR;
         };
     }
@@ -387,5 +572,12 @@ public class VirtualOverlayDisplay {
             case EAST -> -90f;
             default -> 0f;
         };
+    }
+
+    private static float normalizeYaw(float yaw) {
+        float y = yaw % 360f;
+        if (y >= 180f) y -= 360f;
+        if (y < -180f) y += 360f;
+        return y;
     }
 }

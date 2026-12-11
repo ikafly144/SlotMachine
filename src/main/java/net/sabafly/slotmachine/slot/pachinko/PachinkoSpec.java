@@ -25,7 +25,6 @@ public final class PachinkoSpec {
     public record NailSetting(
             int settingId,
             int leftHesoPercent,
-            int centerHesoPercent,
             double inochiHalfGap,
             double hakamaSpread,
             double yoriBiasX
@@ -34,12 +33,12 @@ public final class PachinkoSpec {
 
     // Settings 1..6 dramatically change both Heso entry probability and visible nail opening
     private static final NailSetting[] NAIL_SETTINGS = {
-            new NailSetting(1, 3, 2, 3.0, -3.0, -2.5),   // ガチガチ渋釘 (~7.5回転/250玉)
-            new NailSetting(2, 4, 3, 4.5, -1.5, -1.5),   // やや渋釘 (~10回転/250玉)
-            new NailSetting(3, 6, 4, 6.0, 0.0, 0.0),     // 標準釘 (~15回転/250玉)
-            new NailSetting(4, 8, 6, 7.5, 1.5, 1.5),     // やや甘釘 (~20回転/250玉)
-            new NailSetting(5, 10, 7, 9.0, 3.0, 2.5),    // 甘釘 (~25回転/250玉)
-            new NailSetting(6, 13, 9, 11.0, 4.5, 3.5)    // 激甘お祭り釘 (~32.5回転/250玉)
+            new NailSetting(1, 3, 3.0, -3.0, -2.5),   // ガチガチ渋釘 (~7.5回転/250玉)
+            new NailSetting(2, 4, 4.5, -1.5, -1.5),   // やや渋釘 (~10回転/250玉)
+            new NailSetting(3, 6, 6.0, 0.0, 0.0),     // 標準釘 (~15回転/250玉)
+            new NailSetting(4, 8, 7.5, 1.5, 1.5),     // やや甘釘 (~20回転/250玉)
+            new NailSetting(5, 10, 9.0, 3.0, 2.5),    // 甘釘 (~25回転/250玉)
+            new NailSetting(6, 13, 11.0, 4.5, 3.5)    // 激甘お祭り釘 (~32.5回転/250玉)
     };
 
     private PachinkoSpec() {

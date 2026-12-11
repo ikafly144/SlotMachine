@@ -89,6 +89,10 @@ public interface SlotMachineEngine {
         return List.of();
     }
 
+    default List<OverlayMob> getOverlayMobs(long tick) {
+        return List.of();
+    }
+
     void tick(long tick, long nowMs, MachineContext context);
 
     void handleClick(int px, int py, boolean isAttack, long nowMs, MachineContext context);

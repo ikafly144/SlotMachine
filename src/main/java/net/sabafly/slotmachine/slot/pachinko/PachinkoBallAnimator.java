@@ -78,27 +78,6 @@ public class PachinkoBallAnimator {
             }, 27, HitType.OUT)
     };
 
-    private static final TrajectoryPreset[] CENTER_HESO_PRESETS = {
-            new TrajectoryPreset(new double[][]{
-                    {7, 114}, {7, 50}, {16, 20}, {38, 8}, {56, 7}, {52, 26}, {59, 52}, {53, 80}, {56, 106}
-            }, 27, HitType.HESO),
-            new TrajectoryPreset(new double[][]{
-                    {7, 114}, {7, 50}, {16, 20}, {40, 8}, {58, 8}, {63, 30}, {54, 62}, {58, 86}, {55, 106}
-            }, 28, HitType.HESO)
-    };
-
-    private static final TrajectoryPreset[] CENTER_OUT_PRESETS = {
-            new TrajectoryPreset(new double[][]{
-                    {7, 114}, {7, 50}, {16, 20}, {38, 8}, {54, 7}, {44, 32}, {38, 64}, {43, 94}, {41, 120}
-            }, 27, HitType.OUT),
-            new TrajectoryPreset(new double[][]{
-                    {7, 114}, {7, 50}, {16, 20}, {40, 8}, {60, 8}, {70, 34}, {74, 68}, {68, 96}, {70, 120}
-            }, 27, HitType.OUT),
-            new TrajectoryPreset(new double[][]{
-                    {7, 114}, {7, 50}, {16, 20}, {39, 8}, {56, 7}, {66, 28}, {62, 58}, {72, 92}, {66, 120}
-            }, 28, HitType.OUT)
-    };
-
     private static final TrajectoryPreset[] RIGHT_DENCHU_PRESETS = {
             new TrajectoryPreset(new double[][]{
                     {7, 114}, {7, 48}, {16, 18}, {42, 6}, {74, 7}, {96, 19}, {103, 42}, {99, 56}, {100, 72}
@@ -272,9 +251,6 @@ public class PachinkoBallAnimator {
             case LEFT -> roll < ns.leftHesoPercent()
                     ? LEFT_HESO_PRESETS[rng.nextInt(LEFT_HESO_PRESETS.length)]
                     : LEFT_OUT_PRESETS[rng.nextInt(LEFT_OUT_PRESETS.length)];
-            case CENTER -> roll < ns.centerHesoPercent()
-                    ? CENTER_HESO_PRESETS[rng.nextInt(CENTER_HESO_PRESETS.length)]
-                    : CENTER_OUT_PRESETS[rng.nextInt(CENTER_OUT_PRESETS.length)];
             case RIGHT -> {
                 if (attackerOpen && roll < 78) {
                     yield RIGHT_ATTACKER_PRESETS[rng.nextInt(RIGHT_ATTACKER_PRESETS.length)];

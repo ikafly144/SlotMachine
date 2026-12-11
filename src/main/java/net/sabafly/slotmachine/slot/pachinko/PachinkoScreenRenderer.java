@@ -21,9 +21,10 @@ import java.util.List;
 /**
  * Modern P-machine 128x128 Wither Subjugation pachinko map renderer.
  * - Sleek chamfered black/purple metallic modern pachinko cabinet frame with reactive LED sidebars & Wither crest
- * - Backgroundless bold outlined colored digits (3x3, 3 paylines)
- * - Compact corner mini-reels during story phases, Wither boss bar & 10-heart HP HUD
- * - Dramatic CUT_IN and pitch-black BLACKOUT (プチュン) animations
+ * - Backgroundless bold outlined colored digits (3x3, 3 paylines) with REACH_ANNOUNCE highlight
+ * - Genuine scrolling corner mini-reels during story phases, Wither boss bar & 10-heart HP HUD
+ * - Wither Skeleton combat in SKULL_COLLECT, Hero/Ally CUT_IN, pitch-black BLACKOUT (プチュン)
+ * - 4R flame/single-beacon vs 10R rainbow/triple-beacon + 4R->10R promotion visual staging
  * - Solid gap-free digesting reserve pearl highlighted at bottom-center.
  */
 public class PachinkoScreenRenderer implements SlotMachineRenderer {
@@ -50,7 +51,7 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
     private static final Color DEBUG_TEXT = new Color(0xFF, 0x00, 0xFF);
 
     private static final Font DIGIT_FONT = new Font(Font.SANS_SERIF, Font.BOLD, 18);
-    private static final Font MINI_DIGIT_FONT = new Font(Font.SANS_SERIF, Font.BOLD, 8);
+    private static final Font MINI_DIGIT_FONT = new Font(Font.SANS_SERIF, Font.BOLD, 7);
     private static final Font TINY_FONT = new Font(Font.SANS_SERIF, Font.BOLD, 7);
 
     private static final int REEL_VIEW_X = 16;
@@ -96,9 +97,6 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
         return null;
     }
 
-    /**
-     * Sleek chamfered wide-LCD modern pachinko playfield aperture (no old circular arch!).
-     */
     private static Shape buildModernPlayfieldClip() {
         int[] xs = {14, 98, 109, 109, 102, 10, 3, 3};
         int[] ys = {8, 8, 19, 117, 123, 123, 117, 19};
@@ -110,13 +108,11 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
         Graphics2D g = img.createGraphics();
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
 
-        // Dark obsidian metallic outer cabinet housing
         Area frameArea = new Area(new Rectangle2D.Double(0, 0, 128, 128));
         frameArea.subtract(new Area(PLAYFIELD_CLIP));
         g.setColor(BG_FRAME);
         g.fill(frameArea);
 
-        // Angular metallic purple bevel border around modern wide LCD
         g.setColor(FRAME_BEVEL);
         g.setStroke(new BasicStroke(3f));
         g.draw(PLAYFIELD_CLIP);
@@ -124,12 +120,11 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
         g.setStroke(new BasicStroke(1f));
         g.draw(PLAYFIELD_CLIP);
 
-        // Top modern Wither Crest emblem (x=36..76, y=1..8)
+        // Top modern Wither Crest emblem (x=34..78, y=1..8)
         g.setColor(new Color(0x1E, 0x10, 0x30));
         g.fillPolygon(new int[]{34, 78, 72, 40}, new int[]{1, 1, 8, 8}, 4);
         g.setColor(new Color(0xC0, 0x84, 0xFC));
         g.drawPolygon(new int[]{34, 78, 72, 40}, new int[]{1, 1, 8, 8}, 4);
-        // 3 Wither crest glowing eyes
         g.setColor(Color.WHITE);
         g.fillRect(45, 3, 3, 2);
         g.fillRect(54, 3, 4, 2);
@@ -191,7 +186,7 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
         // 3. Reactive LED sidebars on left/right frame bevels
         drawReactiveLedSidebars(g, st, tick);
 
-        // 4. Shoot lane indicator LEDs on lower-right side strip
+        // 4. Shoot lane indicator LEDs on lower-right side strip (2 lanes: LEFT / RIGHT)
         drawLaneIndicatorLed(g, st, tick);
 
         // 5. Setting-adjusted nails & pockets (hidden during silent blackout!)
@@ -234,17 +229,22 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
 
     private void drawReactiveLedSidebars(Graphics2D g, PachinkoState st, long tick) {
         if (st.phase == PachinkoState.Phase.BLACKOUT && st.phaseTicks < 34) {
-            return; // Pitch dark during blackout freeze!
+            return;
         }
 
+        boolean isBigJackpot = isJackpotVisualPhase(st) && st.jackpotTotalRounds >= PachinkoSpec.BIG_ROUNDS;
         Color led;
         if (st.leftShootWarningTicks > 0) {
             led = ((tick / 3) % 2 == 0) ? new Color(0xEF, 0x44, 0x44) : GOLD_COLOR;
-        } else if (st.phase == PachinkoState.Phase.JACKPOT_INTRO
-                || st.phase == PachinkoState.Phase.JACKPOT_ROUND
+        } else if (isBigJackpot
                 || st.phase == PachinkoState.Phase.REVIVAL
+                || (st.phase == PachinkoState.Phase.ROUND_PROMOTE && st.phaseTicks >= 16)
                 || (st.phase == PachinkoState.Phase.BLACKOUT && st.phaseTicks >= 34)) {
             led = Color.getHSBColor(((tick * 22) % 360) / 360f, 0.95f, 1.0f);
+        } else if (isJackpotVisualPhase(st)) {
+            led = ((tick / 3) % 2 == 0) ? GOLD_COLOR : new Color(0xF9, 0x73, 0x16);
+        } else if (st.phase == PachinkoState.Phase.REACH_ANNOUNCE) {
+            led = ((tick / 2) % 2 == 0) ? GOLD_COLOR : Color.WHITE;
         } else if (st.phase == PachinkoState.Phase.CUT_IN) {
             led = cutInColorToAwt(st.currentCutIn, tick);
         } else if (st.isStoryBattlePhase()) {
@@ -256,12 +256,17 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
         }
 
         g.setColor(led);
-        // Left & right angular side LED bars
         g.fillRect(1, 24, 2, 86);
         g.fillRect(109, 24, 2, 86);
-        // Top corner accent LEDs
         g.fillRect(18, 4, 12, 2);
         g.fillRect(82, 4, 12, 2);
+    }
+
+    private static boolean isJackpotVisualPhase(PachinkoState st) {
+        return st.phase == PachinkoState.Phase.JACKPOT_INTRO
+                || st.phase == PachinkoState.Phase.ROUND_PROMOTE
+                || st.phase == PachinkoState.Phase.JACKPOT_ROUND
+                || st.phase == PachinkoState.Phase.JACKPOT_END;
     }
 
     private void drawWitherLcd(Graphics2D g, PachinkoState st, long tick) {
@@ -275,7 +280,6 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
             g.setColor(Color.BLACK);
             g.fillRect(left, top, w, h);
             if (st.phaseTicks >= 32 && st.phaseTicks < 42) {
-                // Glowing Wither eyes snap open in the pitch dark!
                 g.setColor(Color.WHITE);
                 g.fillRect(46, 48, 6, 4);
                 g.fillRect(60, 48, 6, 4);
@@ -292,23 +296,33 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
             return;
         }
 
-        boolean isJackpot = st.phase == PachinkoState.Phase.JACKPOT_INTRO
-                || st.phase == PachinkoState.Phase.JACKPOT_ROUND
-                || st.phase == PachinkoState.Phase.JACKPOT_END;
+        boolean isJackpot = isJackpotVisualPhase(st);
+        boolean isBigJackpot = isJackpot && st.jackpotTotalRounds >= PachinkoSpec.BIG_ROUNDS;
         boolean isStory = st.isStoryBattlePhase();
 
         Color topColor;
         Color bottomColor;
         if (isJackpot) {
-            float hue = ((tick * 10) % 360) / 360f;
-            topColor = Color.getHSBColor(hue, 0.78f, 0.72f);
-            bottomColor = new Color(0x92, 0x40, 0x0E);
+            if (isBigJackpot) {
+                // 10R BIG: full animated rainbow gradient!
+                float hueTop = ((tick * 12) % 360) / 360f;
+                float hueBot = ((tick * 12 + 120) % 360) / 360f;
+                topColor = Color.getHSBColor(hueTop, 0.85f, 0.78f);
+                bottomColor = Color.getHSBColor(hueBot, 0.85f, 0.55f);
+            } else {
+                // 4R BONUS: fiery flame & gold gradient!
+                topColor = new Color(0xB9, 0x1C, 0x1C);
+                bottomColor = new Color(0xD9, 0x77, 0x06);
+            }
         } else if (st.phase == PachinkoState.Phase.REVIVAL) {
             topColor = new Color(0x06, 0x5F, 0x46);
             bottomColor = new Color(0xD9, 0x77, 0x06);
         } else if (st.phase == PachinkoState.Phase.BATTLE_DEFEAT) {
             topColor = new Color(0x45, 0x0A, 0x0A);
             bottomColor = new Color(0x18, 0x04, 0x04);
+        } else if (st.phase == PachinkoState.Phase.REACH_ANNOUNCE) {
+            topColor = new Color(0x45, 0x1A, 0x03);
+            bottomColor = new Color(0x78, 0x35, 0x0F);
         } else if (st.phase == PachinkoState.Phase.EQUIP_ACQUIRE) {
             topColor = new Color(0x2E, 0x16, 0x06);
             bottomColor = new Color(0x78, 0x35, 0x0F);
@@ -329,11 +343,28 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
         g.setPaint(new GradientPaint(left, top, topColor, left, top + h, bottomColor));
         g.fillRect(left, top, w, h);
 
+        // Beacon beams: 4R = single gold beam, 10R = upgraded triple rainbow/cyan beacon beams!
         if (isJackpot) {
-            g.setColor(new Color(255, 250, 200, 120));
-            g.fillRect(48, top, 16, h);
-            g.setColor(new Color(255, 255, 255, 170));
-            g.fillRect(52, top, 8, h);
+            if (isBigJackpot) {
+                // Left & right secondary cyan/gold beams
+                g.setColor(new Color(56, 189, 248, 125));
+                g.fillRect(20, top, 12, h);
+                g.fillRect(80, top, 12, h);
+                g.setColor(new Color(255, 255, 255, 165));
+                g.fillRect(24, top, 4, h);
+                g.fillRect(84, top, 4, h);
+                // Center upgraded wide rainbow-white beam
+                g.setColor(new Color(255, 250, 190, 155));
+                g.fillRect(45, top, 22, h);
+                g.setColor(new Color(255, 255, 255, 210));
+                g.fillRect(51, top, 10, h);
+            } else {
+                // 4R: single central gold/white beacon beam
+                g.setColor(new Color(255, 220, 120, 120));
+                g.fillRect(49, top, 14, h);
+                g.setColor(new Color(255, 250, 220, 165));
+                g.fillRect(53, top, 6, h);
+            }
         }
 
         // Nether fortress bridge & pillar silhouettes at bottom
@@ -362,7 +393,8 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
 
         // Story / battle visuals & Minecraft HUD
         switch (st.phase) {
-            case SKULL_COLLECT -> drawSkullCollectAura(g, st.phaseTicks);
+            case REACH_ANNOUNCE -> drawReachAnnounceHighlight(g, st, tick);
+            case SKULL_COLLECT -> drawSkullCollectScene(g, st.phaseTicks, tick);
             case EQUIP_ACQUIRE -> drawEquipAcquireRays(g, st.phaseTicks, tick);
             case WITHER_SUMMON -> {
                 int wy = 48 - Math.min(8, st.phaseTicks / 4);
@@ -383,7 +415,7 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
                 drawPlayerHeartsHud(g, st, tick);
             }
             case CUT_IN -> {
-                drawCutInOverlay(g, st.currentCutIn, st.phaseTicks, tick);
+                drawCutInOverlay(g, st, tick);
             }
             case PUSH_CHANCE -> {
                 boolean armor = st.currentWitherAttack == PachinkoStaging.WitherAttack.WITHER_ARMOR;
@@ -408,11 +440,24 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
                 g.fillRect(left, top, w, h);
                 drawPlayerHeartsHud(g, st, tick);
             }
+            case DEFEAT_COOLDOWN -> {
+                int fadeAlpha = Math.max(0, 120 - st.phaseTicks * 4);
+                if (fadeAlpha > 0) {
+                    g.setColor(new Color(80, 8, 12, fadeAlpha));
+                    g.fillRect(left, top, w, h);
+                }
+            }
             case REVIVAL -> {
                 drawTotemRevivalRays(g, st.phaseTicks);
                 drawPlayerHeartsHud(g, st, tick);
             }
-            case JACKPOT_INTRO, JACKPOT_ROUND, JACKPOT_END -> drawJackpotSparkles(g, tick);
+            case ROUND_PROMOTE -> {
+                drawRoundPromoteEffect(g, st.phaseTicks, tick);
+                if (st.phaseTicks >= 16) {
+                    drawJackpotSparkles(g, true, tick);
+                }
+            }
+            case JACKPOT_INTRO, JACKPOT_ROUND, JACKPOT_END -> drawJackpotSparkles(g, isBigJackpot, tick);
             default -> {
             }
         }
@@ -444,9 +489,99 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
         }
     }
 
-    private void drawCutInOverlay(Graphics2D g, PachinkoStaging.CutInColor cutIn, int phaseTicks, long tick) {
-        Color band = cutInColorToAwt(cutIn, tick);
-        // Full-width dramatic diagonal slash band
+    private void drawReachAnnounceHighlight(Graphics2D g, PachinkoState st, long tick) {
+        int centerRowY = REEL_VIEW_Y + (REEL_VIEW_H - ROW_PITCH_Y) / 2;
+        List<PachinkoStaging.PayLine> lines = PachinkoStaging.evaluateReachLines(
+                (int) Math.floor(st.reelOffset[0]),
+                (int) Math.floor(st.reelOffset[2])
+        );
+        if (lines.isEmpty()) return;
+
+        boolean pulse = (tick / 2) % 2 == 0;
+        Color glow = st.doubleReach
+                ? Color.getHSBColor(((tick * 24) % 360) / 360f, 0.9f, 1.0f)
+                : (pulse ? GOLD_COLOR : Color.WHITE);
+        g.setColor(new Color(glow.getRed(), glow.getGreen(), glow.getBlue(), 210));
+        g.setStroke(new BasicStroke(2.5f));
+
+        int x0 = REEL_VIEW_X + 11;
+        int x2 = REEL_VIEW_X + 2 * (COL_WIDTH + COL_GAP_X) + 11;
+        int r = 11 + (int) (tick % 4);
+
+        for (PachinkoStaging.PayLine line : lines) {
+            int y0 = switch (line) {
+                case CENTER -> centerRowY + 10;
+                case DIAG_DOWN -> centerRowY - ROW_PITCH_Y + 10;
+                case DIAG_UP -> centerRowY + ROW_PITCH_Y + 10;
+            };
+            int y2 = switch (line) {
+                case CENTER -> centerRowY + 10;
+                case DIAG_DOWN -> centerRowY + ROW_PITCH_Y + 10;
+                case DIAG_UP -> centerRowY - ROW_PITCH_Y + 10;
+            };
+            g.drawOval(x0 - r, y0 - r, r * 2, r * 2);
+            g.drawOval(x2 - r, y2 - r, r * 2, r * 2);
+        }
+        g.setStroke(new BasicStroke(1f));
+    }
+
+    private void drawSkullCollectScene(Graphics2D g, int phaseTicks, long tick) {
+        if (phaseTicks < 38) {
+            // Wither Skeleton combat on LCD!
+            boolean hit = phaseTicks >= 20 && phaseTicks <= 36;
+            int shake = (hit && tick % 2 == 0) ? 3 : 0;
+            int cx = 56 + shake;
+            int cy = 46;
+
+            // Dark soul arena aura behind Wither Skeleton
+            g.setColor(new Color(15, 118, 110, 120));
+            g.fillOval(cx - 22, cy - 16, 44, 38);
+
+            // Wither Skeleton head, torso, ribcage, and stone sword
+            Color bone = (hit && (tick % 2 == 0)) ? new Color(0xEF, 0x44, 0x44) : new Color(0x27, 0x27, 0x2A);
+            Color outline = (hit && (tick % 2 == 0)) ? Color.WHITE : new Color(0x52, 0x52, 0x5B);
+            g.setColor(bone);
+            g.fillRect(cx - 6, cy - 12, 12, 11); // skull
+            g.fillRect(cx - 4, cy - 1, 8, 14);   // ribcage
+            g.fillRect(cx - 9, cy, 5, 11);       // left arm
+            g.fillRect(cx + 4, cy, 5, 11);       // right arm
+            g.setColor(outline);
+            g.drawRect(cx - 6, cy - 12, 11, 10);
+            // Glowing Wither Skeleton eyes
+            g.setColor(new Color(0xE2, 0xE8, 0xF0));
+            g.fillRect(cx - 4, cy - 8, 2, 2);
+            g.fillRect(cx + 2, cy - 8, 2, 2);
+            // Stone sword held in hand
+            g.setColor(new Color(0x94, 0xA3, 0xB8));
+            g.setStroke(new BasicStroke(2f));
+            g.drawLine(cx + 9, cy + 4, cx + 17, cy - 10);
+            g.setStroke(new BasicStroke(1f));
+
+            // Player slash streaks on hit frames
+            if (phaseTicks >= 19 && phaseTicks <= 24) {
+                g.setColor(Color.WHITE);
+                g.setStroke(new BasicStroke(2.5f));
+                g.drawLine(cx - 18, cy - 14, cx + 18, cy + 12);
+                g.setStroke(new BasicStroke(1f));
+            } else if (phaseTicks >= 34 && phaseTicks <= 37) {
+                g.setColor(GOLD_COLOR);
+                g.setStroke(new BasicStroke(2.5f));
+                g.drawLine(cx + 18, cy - 14, cx - 18, cy + 12);
+                g.drawLine(cx - 18, cy - 12, cx + 18, cy + 14);
+                g.setStroke(new BasicStroke(1f));
+            }
+        } else {
+            // Skull obtained burst aura!
+            int r = 8 + ((phaseTicks - 38) * 3) % 44;
+            g.setColor(new Color(45, 212, 191, Math.max(45, 225 - (phaseTicks - 38) * 6)));
+            g.setStroke(new BasicStroke(2.5f));
+            g.drawOval(56 - r, 50 - r, r * 2, r * 2);
+            g.setStroke(new BasicStroke(1f));
+        }
+    }
+
+    private void drawCutInOverlay(Graphics2D g, PachinkoState st, long tick) {
+        Color band = cutInColorToAwt(st.currentCutIn, tick);
         int[] xs = {3, 109, 109, 3};
         int[] ys = {34, 24, 62, 72};
         g.setColor(new Color(band.getRed(), band.getGreen(), band.getBlue(), 225));
@@ -457,21 +592,108 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
         g.drawLine(3, 34, 109, 24);
         g.drawLine(3, 72, 109, 62);
 
-        // Speedlines streaking across the cut-in band
         g.setStroke(new BasicStroke(1f));
         for (int i = 0; i < 6; i++) {
             int ly = 32 + i * 6;
-            int lx = ((phaseTicks * 9 + i * 17) % 80) + 6;
+            int lx = ((st.phaseTicks * 9 + i * 17) % 80) + 6;
             g.setColor(new Color(255, 255, 255, 190));
             g.drawLine(lx, ly, lx + 24, ly - 2);
         }
 
-        // Giant glowing Wither eyes piercing through the cut-in
-        g.setColor(new Color(0x14, 0x0A, 0x1E, 230));
-        g.fillRect(36, 40, 40, 16);
+        // Stylized hero or participating ally portrait sliding across the cut-in band!
+        int slideX = 26 + Math.min(34, (st.phaseTicks * 34) / 20);
+        int cy = 48;
+        PachinkoStaging.AllyType ally = st.allyJoined ? st.currentAlly : PachinkoStaging.AllyType.NONE;
+        drawCutInPortrait(g, ally, slideX, cy);
+    }
+
+    private static void drawCutInPortrait(Graphics2D g, PachinkoStaging.AllyType ally, int cx, int cy) {
+        int x = cx - 10;
+        int y = cy - 10;
+        switch (ally) {
+            case AXOLOTL -> {
+                g.setColor(new Color(0xF9, 0xA8, 0xD4));
+                g.fillRect(x, y, 20, 18);
+                g.setColor(new Color(0xEC, 0x48, 0x99));
+                g.fillRect(x - 4, y + 2, 4, 4);
+                g.fillRect(x + 20, y + 2, 4, 4);
+                g.fillRect(x - 4, y + 10, 4, 4);
+                g.fillRect(x + 20, y + 10, 4, 4);
+                g.setColor(new Color(0x1E, 0x1B, 0x4B));
+                g.fillRect(x + 4, y + 7, 3, 3);
+                g.fillRect(x + 13, y + 7, 3, 3);
+            }
+            case BEES -> {
+                g.setColor(new Color(0xFA, 0xCC, 0x15));
+                g.fillRect(x, y, 20, 18);
+                g.setColor(new Color(0x1C, 0x19, 0x17));
+                g.fillRect(x + 2, y + 6, 4, 6);
+                g.fillRect(x + 14, y + 6, 4, 6);
+                g.setColor(new Color(0x38, 0xBD, 0xF8));
+                g.fillRect(x + 3, y + 7, 2, 2);
+                g.fillRect(x + 15, y + 7, 2, 2);
+            }
+            case WOLF -> {
+                g.setColor(new Color(0xE2, 0xE8, 0xF0));
+                g.fillRect(x, y, 20, 18);
+                g.setColor(new Color(0x94, 0xA3, 0xB8));
+                g.fillRect(x, y - 4, 5, 5);
+                g.fillRect(x + 15, y - 4, 5, 5);
+                g.setColor(new Color(0x1E, 0x29, 0x3B));
+                g.fillRect(x + 4, y + 6, 3, 3);
+                g.fillRect(x + 13, y + 6, 3, 3);
+                g.fillRect(x + 7, y + 12, 6, 4);
+            }
+            case IRON_GOLEM -> {
+                g.setColor(new Color(0xD6, 0xD3, 0xD1));
+                g.fillRect(x, y - 2, 20, 22);
+                g.setColor(new Color(0x78, 0x71, 0x6C));
+                g.fillRect(x + 7, y + 9, 6, 8);
+                g.setColor(new Color(0xDC, 0x26, 0x26));
+                g.fillRect(x + 3, y + 6, 4, 3);
+                g.fillRect(x + 13, y + 6, 4, 3);
+            }
+            default -> {
+                // Steve / Player Head portrait
+                g.setColor(new Color(0xC6, 0x8B, 0x59));
+                g.fillRect(x, y, 20, 20);
+                g.setColor(new Color(0x3B, 0x24, 0x16));
+                g.fillRect(x, y, 20, 5);
+                g.fillRect(x, y + 5, 3, 3);
+                g.fillRect(x + 17, y + 5, 3, 3);
+                g.setColor(Color.WHITE);
+                g.fillRect(x + 3, y + 8, 5, 3);
+                g.fillRect(x + 12, y + 8, 5, 3);
+                g.setColor(new Color(0x31, 0x2E, 0x81));
+                g.fillRect(x + 5, y + 8, 3, 3);
+                g.fillRect(x + 12, y + 8, 3, 3);
+                g.setColor(new Color(0x6B, 0x42, 0x26));
+                g.fillRect(x + 6, y + 14, 8, 3);
+            }
+        }
         g.setColor(Color.WHITE);
-        g.fillRect(42, 45, 9, 5);
-        g.fillRect(61, 45, 9, 5);
+        g.drawRect(x - 1, y - 1, 21, 21);
+    }
+
+    private void drawRoundPromoteEffect(Graphics2D g, int phaseTicks, long tick) {
+        if (phaseTicks < 16) {
+            // Dramatic crack/lightning across 4R screen before upgrading to 10R!
+            g.setColor(new Color(15, 5, 25, 130));
+            g.fillRect(3, 8, 106, 115);
+            g.setColor(((tick % 2) == 0) ? Color.WHITE : GOLD_COLOR);
+            g.setStroke(new BasicStroke(2.5f));
+            g.drawLine(14, 14, 52, 48);
+            g.drawLine(52, 48, 38, 72);
+            g.drawLine(38, 72, 92, 112);
+            g.drawLine(94, 16, 56, 52);
+            g.setStroke(new BasicStroke(1f));
+        } else {
+            int r = 10 + ((phaseTicks - 16) * 4) % 52;
+            g.setColor(Color.getHSBColor(((tick * 30) % 360) / 360f, 0.95f, 1.0f));
+            g.setStroke(new BasicStroke(3f));
+            g.drawOval(56 - r, 52 - r, r * 2, r * 2);
+            g.setStroke(new BasicStroke(1f));
+        }
     }
 
     private static Color cutInColorToAwt(PachinkoStaging.CutInColor cutIn, long tick) {
@@ -487,9 +709,8 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
         int centerRowY = REEL_VIEW_Y + (REEL_VIEW_H - ROW_PITCH_Y) / 2;
 
         boolean showLineBeam = st.currentSpinReach
-                || st.phase == PachinkoState.Phase.JACKPOT_INTRO
-                || st.phase == PachinkoState.Phase.JACKPOT_ROUND
-                || st.phase == PachinkoState.Phase.JACKPOT_END;
+                || st.phase == PachinkoState.Phase.REACH_ANNOUNCE
+                || isJackpotVisualPhase(st);
         if (showLineBeam && st.reelStopped[0] && st.reelStopped[2]) {
             drawPaylineBeams(g, st, centerRowY, tick);
         }
@@ -499,9 +720,7 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
         reelClip.intersect(new Area(new Rectangle2D.Double(REEL_VIEW_X - 2, REEL_VIEW_Y, REEL_VIEW_W + 4, REEL_VIEW_H)));
         g.setClip(reelClip);
 
-        boolean jackpot = st.phase == PachinkoState.Phase.JACKPOT_INTRO
-                || st.phase == PachinkoState.Phase.JACKPOT_ROUND
-                || st.phase == PachinkoState.Phase.JACKPOT_END;
+        boolean jackpot = isJackpotVisualPhase(st);
 
         for (int col = 0; col < 3; col++) {
             int colX = REEL_VIEW_X + col * (COL_WIDTH + COL_GAP_X);
@@ -532,9 +751,12 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
         );
         if (lines.isEmpty()) return;
 
-        int alpha = ((tick / 3) % 2 == 0) ? 165 : 95;
+        boolean emphasize = st.phase == PachinkoState.Phase.REACH_ANNOUNCE;
+        int alpha = emphasize
+                ? (((tick / 2) % 2 == 0) ? 235 : 145)
+                : (((tick / 3) % 2 == 0) ? 165 : 95);
         g.setColor(st.doubleReach ? new Color(255, 224, 66, alpha) : new Color(250, 204, 21, alpha));
-        g.setStroke(new BasicStroke(2f));
+        g.setStroke(new BasicStroke(emphasize ? 3f : 2f));
 
         int x0 = REEL_VIEW_X + 11;
         int x2 = REEL_VIEW_X + 2 * (COL_WIDTH + COL_GAP_X) + 11;
@@ -552,17 +774,46 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
         g.setStroke(new BasicStroke(1f));
     }
 
+    /**
+     * Genuine 3-column x 3-row clipped scrolling mini-reels in the top-left corner during story/battle phases.
+     */
     private void drawCornerMiniReels(Graphics2D g, PachinkoState st, long tick) {
-        int mx = 14;
-        int my = 20;
+        int mx = 11;
+        int my = 18;
+        int mw = 25;
+        int mh = 22;
+        int miniPitchY = 7;
+        int centerRowY = my + 7;
+
+        Shape oldClip = g.getClip();
+        Area miniClip = new Area(PLAYFIELD_CLIP);
+        miniClip.intersect(new Area(new Rectangle2D.Double(mx, my, mw, mh)));
+        g.setClip(miniClip);
+
         for (int col = 0; col < 3; col++) {
-            int digit = st.displayDigits[col];
-            Color c = digitColor(digit, false, true);
-            drawOutlinedBoldDigit(g, MINI_DIGIT_FONT, String.valueOf(digit), mx + col * 8, my + 8, c);
+            int colX = mx + 2 + col * 8;
+            double offset = st.reelOffset[col];
+            int baseIndex = (int) Math.floor(offset);
+            double frac = offset - baseIndex;
+
+            for (int rowDelta = -2; rowDelta <= 2; rowDelta++) {
+                int stripIdx = Math.floorMod(baseIndex + rowDelta, 9);
+                int digit = PachinkoStaging.digitAt(col, stripIdx);
+                int drawY = (int) Math.round(centerRowY + (rowDelta - frac) * miniPitchY);
+                if (drawY + 8 < my || drawY > my + mh) {
+                    continue;
+                }
+                boolean isMid = (rowDelta == 0);
+                Color c = digitColor(digit, false, isMid);
+                drawOutlinedBoldDigit(g, MINI_DIGIT_FONT, String.valueOf(digit), colX, drawY + 6, c);
+            }
         }
+
+        g.setClip(oldClip);
+
         if (st.currentSpinReach) {
             g.setColor(((tick / 4) % 2 == 0) ? GOLD_COLOR : new Color(0xC0, 0x84, 0xFC));
-            g.fillRect(mx, my + 10, 22, 1);
+            g.fillRect(mx, my + mh + 1, mw, 1);
         }
     }
 
@@ -742,14 +993,6 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
         g.setStroke(new BasicStroke(1f));
     }
 
-    private void drawSkullCollectAura(Graphics2D g, int phaseTicks) {
-        int r = 10 + (phaseTicks * 3) % 45;
-        g.setColor(new Color(45, 212, 191, Math.max(40, 220 - phaseTicks * 5)));
-        g.setStroke(new BasicStroke(2f));
-        g.drawOval(56 - r, 52 - r, r * 2, r * 2);
-        g.setStroke(new BasicStroke(1f));
-    }
-
     private void drawTotemRevivalRays(Graphics2D g, int phaseTicks) {
         int r = 8 + (phaseTicks * 2) % 44;
         g.setColor(new Color(250, 204, 21, 190));
@@ -776,18 +1019,21 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
         g.setStroke(new BasicStroke(1f));
     }
 
-    private void drawJackpotSparkles(Graphics2D g, long tick) {
-        for (int i = 0; i < 14; i++) {
-            int sx = 12 + ((i * 23 + (int) (tick * 3)) % 88);
-            int sy = 14 + ((i * 19 + (int) (tick * 2)) % 84);
-            g.setColor(((tick + i) % 2 == 0) ? GOLD_COLOR : Color.WHITE);
-            g.fillRect(sx, sy, 2, 2);
+    private void drawJackpotSparkles(Graphics2D g, boolean isBig, long tick) {
+        int count = isBig ? 24 : 12;
+        for (int i = 0; i < count; i++) {
+            int sx = 10 + ((i * 23 + (int) (tick * 3)) % 92);
+            int sy = 12 + ((i * 19 + (int) (tick * 2)) % 88);
+            if (isBig) {
+                g.setColor(Color.getHSBColor(((tick * 20 + i * 25) % 360) / 360f, 0.85f, 1.0f));
+                g.fillRect(sx, sy, 3, 3);
+            } else {
+                g.setColor(((tick + i) % 2 == 0) ? GOLD_COLOR : new Color(0xFB, 0x92, 0x3C));
+                g.fillRect(sx, sy, 2, 2);
+            }
         }
     }
 
-    /**
-     * Gap-free solid concentric fillOval layers for the highlighted digesting pearl at bottom-center.
-     */
     private void drawPearlReserves(Graphics2D g, PachinkoState st, long tick) {
         drawPearlGroup(g, st.hesoReserves, 18, 93, tick);
         drawPearlGroup(g, st.denchuReserves, 70, 93, tick);
@@ -795,7 +1041,6 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
         if (st.digestingReserveColor != null) {
             Color fill = reserveColorToAwt(st.digestingReserveColor, tick);
             boolean pulse = (tick / 3) % 2 == 0;
-            // Solid concentric circles -> zero dark gap between ring and fill!
             g.setColor(pulse ? new Color(255, 255, 200, 195) : new Color(fill.getRed(), fill.getGreen(), fill.getBlue(), 145));
             g.fillOval(49, 88, 15, 15);
             g.setColor(new Color(0x14, 0x0A, 0x1E));
@@ -843,21 +1088,13 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
     private void drawLaneIndicatorLed(Graphics2D g, PachinkoState st, long tick) {
         int x = 113;
         int y = 102;
-        PachinkoState.ShootLane[] lanes = {
-                PachinkoState.ShootLane.LEFT,
-                PachinkoState.ShootLane.CENTER,
-                PachinkoState.ShootLane.RIGHT
-        };
-        Color[] activeColors = {
-                new Color(0x38, 0xBD, 0xF8),
-                new Color(0xFA, 0xCC, 0x15),
-                new Color(0xEF, 0x44, 0x44)
-        };
-        for (int i = 0; i < 3; i++) {
-            boolean active = st.shootLane == lanes[i];
-            g.setColor(active ? activeColors[i] : new Color(0x1E, 0x29, 0x3B));
-            g.fillRect(x + i * 4, y, 3, 14);
-        }
+        boolean leftActive = st.shootLane == PachinkoState.ShootLane.LEFT;
+        boolean rightActive = st.shootLane == PachinkoState.ShootLane.RIGHT;
+        g.setColor(leftActive ? new Color(0x38, 0xBD, 0xF8) : new Color(0x1E, 0x29, 0x3B));
+        g.fillRect(x, y, 5, 14);
+        g.setColor(rightActive ? new Color(0xEF, 0x44, 0x44) : new Color(0x1E, 0x29, 0x3B));
+        g.fillRect(x + 7, y, 5, 14);
+
         boolean shootOn = st.shooting && (tick / 2) % 2 == 0;
         g.setColor(shootOn ? new Color(0x4A, 0xDE, 0x80) : new Color(0x33, 0x41, 0x55));
         g.fillOval(x + 3, y + 17, 6, 6);

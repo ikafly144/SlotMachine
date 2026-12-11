@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class PachinkoBallAnimatorTest {
 
     @Test
-    void leftAndCenterLanesCompleteCleanlyAndScoreHesoHits() {
+    void leftLaneCompletesCleanlyAndScoresHesoHits() {
         PachinkoBallAnimator animator = new PachinkoBallAnimator();
         Random rng = new Random(12345);
 
@@ -18,8 +18,7 @@ class PachinkoBallAnimatorTest {
         int outHits = 0;
         for (int i = 0; i < 200; i++) {
             animator.clearBalls();
-            PachinkoState.ShootLane lane = (i < 130) ? PachinkoState.ShootLane.LEFT : PachinkoState.ShootLane.CENTER;
-            assertTrue(animator.launchBall(lane, 3, false, false, rng));
+            assertTrue(animator.launchBall(PachinkoState.ShootLane.LEFT, 3, false, false, rng));
 
             boolean completed = false;
             for (int t = 0; t < 50; t++) {
