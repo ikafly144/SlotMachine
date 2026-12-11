@@ -14,7 +14,7 @@ public final class PachinkoSpec {
     public static final int ST_SPINS = 30;
     public static final int ST_DENOMINATOR = 25;
 
-    public static final int HESO_PAYOUT = 3;
+    public static final int HESO_PAYOUT = 1;
     public static final int DENCHU_PAYOUT = 2;
     public static final int ATTACKER_PAYOUT = 13;
     public static final int ATTACKER_BALLS_PER_ROUND = 8;
