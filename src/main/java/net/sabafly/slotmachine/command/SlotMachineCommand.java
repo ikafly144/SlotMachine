@@ -1,0 +1,336 @@
+package net.sabafly.slotmachine.command;
+
+import com.mojang.brigadier.arguments.LongArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.tree.LiteralCommandNode;
+import io.papermc.paper.command.brigadier.CommandSourceStack;
+import io.papermc.paper.command.brigadier.Commands;
+import io.papermc.paper.command.brigadier.argument.ArgumentTypes;
+import io.papermc.paper.command.brigadier.argument.resolvers.selector.PlayerSelectorArgumentResolver;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import net.sabafly.slotmachine.SlotMachine;
+import net.sabafly.slotmachine.service.AdminItemService;
+import net.sabafly.slotmachine.service.MachineService;
+import net.sabafly.slotmachine.service.MedalService;
+import net.sabafly.slotmachine.service.PrizeService;
+import net.sabafly.slotmachine.config.MessageService;
+import net.sabafly.slotmachine.service.EconomyService;
+import net.sabafly.slotmachine.database.MedalRepository;
+import net.sabafly.slotmachine.menu.ExchangeMenu;
+import net.sabafly.slotmachine.menu.PrizeMenu;
+import org.bukkit.Bukkit;
+import org.bukkit.OfflinePlayer;
+import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+
+import java.util.List;
+import java.util.UUID;
+
+public class SlotMachineCommand {
+    private final SlotMachine plugin;
+    private final MedalService medalService;
+    private final MachineService machineService;
+    private final PrizeService prizeService;
+    private final EconomyService economy;
+    private final MessageService messages;
+    private final AdminItemService adminItemService;
+
+    public SlotMachineCommand(
+            SlotMachine plugin,
+            MedalService medalService,
+            MachineService machineService,
+            PrizeService prizeService,
+            EconomyService economy,
+            MessageService messages,
+            AdminItemService adminItemService
+    ) {
+        this.plugin = plugin;
+        this.medalService = medalService;
+        this.machineService = machineService;
+        this.prizeService = prizeService;
+        this.economy = economy;
+        this.messages = messages;
+        this.adminItemService = adminItemService;
+    }
+
+    public LiteralCommandNode<CommandSourceStack> buildNode() {
+        return Commands.literal("slotmachine")
+                .then(Commands.literal("reload")
+                        .requires(src -> src.getSender().hasPermission("slotmachine.admin"))
+                        .executes(ctx -> {
+                            CommandSender sender = ctx.getSource().getSender();
+                            if (plugin.reloadAllConfigs()) {
+                                sender.sendMessage(messages.get("command.reload-success"));
+                            } else {
+                                sender.sendMessage(messages.get("command.reload-failed"));
+                            }
+                            return 1;
+                        }))
+                .then(Commands.literal("give")
+                        .requires(src -> src.getSender().hasPermission("slotmachine.admin"))
+                        .then(Commands.argument("item", StringArgumentType.word())
+                                .suggests((ctx, builder) -> {
+                                    for (AdminItemService.AdminItemType type : AdminItemService.AdminItemType.values()) {
+                                        builder.suggest(type.id());
+                                    }
+                                    return builder.buildFuture();
+                                })
+                                .executes(ctx -> {
+                                    CommandSender sender = ctx.getSource().getSender();
+                                    if (!(sender instanceof Player player)) {
+                                        sender.sendMessage(messages.get("command.player-only"));
+                                        return 0;
+                                    }
+                                    return executeGive(sender, player, StringArgumentType.getString(ctx, "item"));
+                                })
+                                .then(Commands.argument("target", ArgumentTypes.player())
+                                        .executes(ctx -> {
+                                            CommandSender sender = ctx.getSource().getSender();
+                                            Player target = ctx.getArgument("target", PlayerSelectorArgumentResolver.class)
+                                                    .resolve(ctx.getSource()).getFirst();
+                                            return executeGive(sender, target, StringArgumentType.getString(ctx, "item"));
+                                        }))))
+                .then(Commands.literal("prize_menu")
+                        .requires(src -> src.getSender().hasPermission("slotmachine.purchase"))
+                        .executes(ctx -> {
+                            if (!(ctx.getSource().getSender() instanceof Player player)) {
+                                ctx.getSource().getSender().sendMessage(messages.get("command.player-only"));
+                                return 0;
+                            }
+                            openPrizeMenu(player);
+                            return 1;
+                        })
+                        .then(Commands.argument("target", ArgumentTypes.player())
+                                .requires(src -> src.getSender().hasPermission("slotmachine.admin"))
+                                .executes(ctx -> {
+                                    Player target = ctx.getArgument("target", PlayerSelectorArgumentResolver.class)
+                                            .resolve(ctx.getSource()).getFirst();
+                                    openPrizeMenu(target);
+                                    return 1;
+                                })))
+                .then(Commands.literal("exchange")
+                        .requires(src -> src.getSender().hasPermission("slotmachine.purchase"))
+                        .executes(ctx -> {
+                            if (!(ctx.getSource().getSender() instanceof Player player)) {
+                                ctx.getSource().getSender().sendMessage(messages.get("command.player-only"));
+                                return 0;
+                            }
+                            openExchangeMenu(player);
+                            return 1;
+                        })
+                        .then(Commands.argument("target", ArgumentTypes.player())
+                                .requires(src -> src.getSender().hasPermission("slotmachine.admin"))
+                                .executes(ctx -> {
+                                    Player target = ctx.getArgument("target", PlayerSelectorArgumentResolver.class)
+                                            .resolve(ctx.getSource()).getFirst();
+                                    openExchangeMenu(target);
+                                    return 1;
+                                })))
+                .then(Commands.literal("medal")
+                        .requires(src -> src.getSender().hasPermission("slotmachine.admin"))
+                        .then(Commands.literal("list")
+                                .executes(ctx -> {
+                                    CommandSender sender = ctx.getSource().getSender();
+                                    sender.sendMessage(messages.get("command.medal-list-header"));
+                                    for (MedalRepository.MedalAccount acc : medalService.listAll()) {
+                                        String name = acc.playerName() != null ? acc.playerName() : acc.playerUuid().toString();
+                                        sender.sendMessage(messages.get("command.medal-list-entry",
+                                                Placeholder.unparsed("player", name),
+                                                Placeholder.unparsed("amount", String.valueOf(acc.balance()))));
+                                    }
+                                    return 1;
+                                }))
+                        .then(Commands.literal("get")
+                                .then(Commands.argument("player", StringArgumentType.word())
+                                        .suggests((ctx, builder) -> {
+                                            Bukkit.getOnlinePlayers().forEach(p -> builder.suggest(p.getName()));
+                                            return builder.buildFuture();
+                                        })
+                                        .executes(this::executeMedalGet)))
+                        .then(Commands.literal("add")
+                                .then(Commands.argument("player", StringArgumentType.word())
+                                        .suggests((ctx, builder) -> {
+                                            Bukkit.getOnlinePlayers().forEach(p -> builder.suggest(p.getName()));
+                                            return builder.buildFuture();
+                                        })
+                                        .then(Commands.argument("amount", LongArgumentType.longArg(1))
+                                                .executes(ctx -> executeMedalModify(ctx, MedalOp.ADD)))))
+                        .then(Commands.literal("remove")
+                                .then(Commands.argument("player", StringArgumentType.word())
+                                        .suggests((ctx, builder) -> {
+                                            Bukkit.getOnlinePlayers().forEach(p -> builder.suggest(p.getName()));
+                                            return builder.buildFuture();
+                                        })
+                                        .then(Commands.argument("amount", LongArgumentType.longArg(1))
+                                                .executes(ctx -> executeMedalModify(ctx, MedalOp.REMOVE)))))
+                        .then(Commands.literal("set")
+                                .then(Commands.argument("player", StringArgumentType.word())
+                                        .suggests((ctx, builder) -> {
+                                            Bukkit.getOnlinePlayers().forEach(p -> builder.suggest(p.getName()));
+                                            return builder.buildFuture();
+                                        })
+                                        .then(Commands.argument("amount", LongArgumentType.longArg(0))
+                                                .executes(ctx -> executeMedalModify(ctx, MedalOp.SET))))))
+                .then(Commands.literal("machine")
+                        .requires(src -> src.getSender().hasPermission("slotmachine.admin"))
+                        .then(Commands.literal("list")
+                                .executes(ctx -> {
+                                    CommandSender sender = ctx.getSource().getSender();
+                                    var all = machineService.getAllMachines();
+                                    sender.sendMessage(messages.get("command.machine-list-header",
+                                            Placeholder.unparsed("count", String.valueOf(all.size()))));
+                                    for (var m : all) {
+                                        sender.sendMessage(messages.get("command.machine-list-entry",
+                                                Placeholder.unparsed("id", m.id().toString()),
+                                                Placeholder.unparsed("world", m.screen().getWorldName()),
+                                                Placeholder.unparsed("x", String.valueOf(m.screen().getX())),
+                                                Placeholder.unparsed("y", String.valueOf(m.screen().getY())),
+                                                Placeholder.unparsed("z", String.valueOf(m.screen().getZ())),
+                                                Placeholder.unparsed("setting", String.valueOf(m.engine().getSettingId()))));
+                                    }
+                                    return 1;
+                                }))
+                        .then(Commands.literal("remove")
+                                .then(Commands.argument("uuid", StringArgumentType.word())
+                                        .suggests((ctx, builder) -> {
+                                            machineService.getAllMachines().forEach(m -> builder.suggest(m.id().toString()));
+                                            return builder.buildFuture();
+                                        })
+                                        .executes(ctx -> {
+                                            CommandSender sender = ctx.getSource().getSender();
+                                            String raw = StringArgumentType.getString(ctx, "uuid");
+                                            try {
+                                                UUID id = UUID.fromString(raw);
+                                                if (machineService.destroyMachine(id)) {
+                                                    sender.sendMessage(messages.get("command.machine-removed",
+                                                            Placeholder.unparsed("id", raw)));
+                                                    return 1;
+                                                }
+                                            } catch (IllegalArgumentException ignored) {
+                                            }
+                                            sender.sendMessage(messages.get("command.machine-not-found"));
+                                            return 0;
+                                        }))))
+                .build();
+    }
+
+    public List<String> aliases() {
+        return List.of("sm");
+    }
+
+    private int executeGive(CommandSender sender, Player target, String rawItem) {
+        AdminItemService.AdminItemType type = AdminItemService.AdminItemType.fromId(rawItem);
+        if (type == null) {
+            sender.sendMessage(messages.get("command.give-unknown-item",
+                    Placeholder.unparsed("item", rawItem)));
+            return 0;
+        }
+        ItemStack stack = adminItemService.createItem(type);
+        String targetName = target.getName();
+        var scheduled = target.getScheduler().run(plugin, task -> {
+            var leftovers = target.getInventory().addItem(stack);
+            leftovers.values().forEach(drop -> target.getWorld().dropItemNaturally(target.getLocation(), drop));
+            sender.sendMessage(messages.get("command.give-success",
+                    Placeholder.unparsed("player", targetName),
+                    Placeholder.component("item", stack.displayName())));
+        }, () -> sender.sendMessage(messages.get("command.player-not-found",
+                Placeholder.unparsed("player", targetName))));
+        if (scheduled == null) {
+            sender.sendMessage(messages.get("command.player-not-found",
+                    Placeholder.unparsed("player", targetName)));
+            return 0;
+        }
+        return 1;
+    }
+
+    private void openPrizeMenu(Player player) {
+        player.getScheduler().run(plugin, task -> {
+            PrizeMenu menu = new PrizeMenu(plugin, player, 1, medalService, prizeService, messages);
+            player.openInventory(menu.getInventory());
+        }, null);
+    }
+
+    private void openExchangeMenu(Player player) {
+        player.getScheduler().run(plugin, task -> {
+            ExchangeMenu menu = new ExchangeMenu(plugin, player, prizeService, economy, messages);
+            player.openInventory(menu.getInventory());
+        }, null);
+    }
+
+    private enum MedalOp { ADD, REMOVE, SET }
+
+    private int executeMedalGet(CommandContext<CommandSourceStack> ctx) {
+        CommandSender sender = ctx.getSource().getSender();
+        String targetName = StringArgumentType.getString(ctx, "player");
+        ResolvedPlayer target = resolvePlayer(targetName);
+        if (target == null) {
+            sender.sendMessage(messages.get("command.player-not-found", Placeholder.unparsed("player", targetName)));
+            return 0;
+        }
+        long balance = medalService.getBalance(target.uuid());
+        sender.sendMessage(messages.get("command.medal-get",
+                Placeholder.unparsed("player", target.name()),
+                Placeholder.unparsed("amount", String.valueOf(balance))));
+        return 1;
+    }
+
+    private int executeMedalModify(CommandContext<CommandSourceStack> ctx, MedalOp op) {
+        CommandSender sender = ctx.getSource().getSender();
+        String targetName = StringArgumentType.getString(ctx, "player");
+        long amount = LongArgumentType.getLong(ctx, "amount");
+        ResolvedPlayer target = resolvePlayer(targetName);
+        if (target == null) {
+            sender.sendMessage(messages.get("command.player-not-found", Placeholder.unparsed("player", targetName)));
+            return 0;
+        }
+        switch (op) {
+            case ADD -> {
+                long next = medalService.addMedal(target.uuid(), target.name(), amount);
+                sender.sendMessage(messages.get("command.medal-added",
+                        Placeholder.unparsed("player", target.name()),
+                        Placeholder.unparsed("amount", String.valueOf(amount)),
+                        Placeholder.unparsed("balance", String.valueOf(next))));
+            }
+            case REMOVE -> {
+                long next = medalService.removeMedal(target.uuid(), target.name(), amount);
+                sender.sendMessage(messages.get("command.medal-removed",
+                        Placeholder.unparsed("player", target.name()),
+                        Placeholder.unparsed("amount", String.valueOf(amount)),
+                        Placeholder.unparsed("balance", String.valueOf(next))));
+            }
+            case SET -> {
+                medalService.setMedal(target.uuid(), target.name(), amount);
+                sender.sendMessage(messages.get("command.medal-set",
+                        Placeholder.unparsed("player", target.name()),
+                        Placeholder.unparsed("amount", String.valueOf(amount))));
+            }
+        }
+        return 1;
+    }
+
+    private ResolvedPlayer resolvePlayer(String nameOrUuid) {
+        Player online = Bukkit.getPlayerExact(nameOrUuid);
+        if (online != null) {
+            return new ResolvedPlayer(online.getUniqueId(), online.getName());
+        }
+        var cached = medalService.findByName(nameOrUuid);
+        if (cached.isPresent()) {
+            return new ResolvedPlayer(cached.get().playerUuid(), cached.get().playerName() != null ? cached.get().playerName() : nameOrUuid);
+        }
+        try {
+            UUID uuid = UUID.fromString(nameOrUuid);
+            OfflinePlayer off = Bukkit.getOfflinePlayer(uuid);
+            return new ResolvedPlayer(uuid, off.getName() != null ? off.getName() : nameOrUuid);
+        } catch (IllegalArgumentException ignored) {
+        }
+        OfflinePlayer offline = Bukkit.getOfflinePlayerIfCached(nameOrUuid);
+        if (offline != null) {
+            return new ResolvedPlayer(offline.getUniqueId(), offline.getName() != null ? offline.getName() : nameOrUuid);
+        }
+        return null;
+    }
+
+    private record ResolvedPlayer(UUID uuid, String name) {}
+}
