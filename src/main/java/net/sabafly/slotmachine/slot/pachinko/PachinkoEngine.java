@@ -1,9 +1,13 @@
 package net.sabafly.slotmachine.slot.pachinko;
 
 import net.kyori.adventure.key.Key;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import net.sabafly.slotmachine.slot.CashoutResult;
 import net.sabafly.slotmachine.slot.MachineContext;
 import net.sabafly.slotmachine.slot.MachineSnapshot;
+import net.sabafly.slotmachine.slot.OverlayLine;
 import net.sabafly.slotmachine.slot.SlotMachineEngine;
 import net.sabafly.slotmachine.slot.SlotStats;
 import net.sabafly.slotmachine.slot.SlotStatus;
@@ -17,7 +21,7 @@ import java.util.function.IntSupplier;
 import java.util.random.RandomGenerator;
 
 public class PachinkoEngine implements SlotMachineEngine {
-    private static final int LAUNCH_INTERVAL_TICKS = 10; // ~120 balls/min at 20 TPS
+    private static final int LAUNCH_INTERVAL_TICKS = 9; // ~133 balls/min at 20 TPS
     private static final int SPIN_TICKS = 22;
     private static final int PSEUDO_NEXT_TICKS = 16;
     private static final int REACH_PREVIEW_TICKS = 26;
@@ -29,7 +33,7 @@ public class PachinkoEngine implements SlotMachineEngine {
 
     private final Key typeId;
     private final IntSupplier ballsPerMedalSupplier;
-    private final PachinkoBoard board = new PachinkoBoard();
+    private final PachinkoBallAnimator animator = new PachinkoBallAnimator();
     private final PachinkoState state;
     private final SlotStats stats;
 
@@ -37,6 +41,10 @@ public class PachinkoEngine implements SlotMachineEngine {
     private boolean debug = false;
     private @Nullable DebugForce debugForce = null;
     private long lastLaunchTick = -LAUNCH_INTERVAL_TICKS;
+
+    private boolean prevInputLeft = false;
+    private boolean prevInputRight = false;
+    private boolean prevInputJump = false;
 
     public enum DebugForce {
         JACKPOT_4R,
@@ -75,8 +83,184 @@ public class PachinkoEngine implements SlotMachineEngine {
     }
 
     @Override
+    public boolean supportsSeating() {
+        return true;
+    }
+
+    @Override
+    public boolean useCompactTray() {
+        return true;
+    }
+
+    @Override
+    public synchronized boolean isSeatedClickButton(int px, int py) {
+        PachinkoScreenRenderer.ButtonAction action = PachinkoScreenRenderer.hitTest(px, py);
+        if (action == null) {
+            return false;
+        }
+        return switch (action) {
+            case LEND_COINS, WITHDRAW_MEDAL, CASHOUT -> true;
+            case PUSH_BUTTON -> state.phase == PachinkoState.Phase.PUSH_CHANCE;
+        };
+    }
+
+    @Override
+    public synchronized void onSeatChanged(boolean seated) {
+        state.seated = seated;
+        if (!seated) {
+            state.shooting = false;
+            prevInputLeft = false;
+            prevInputRight = false;
+            prevInputJump = false;
+        }
+    }
+
+    @Override
+    public synchronized void handleSeatInput(boolean left, boolean right, boolean jump, MachineContext context) {
+        if (left && !prevInputLeft) {
+            PachinkoState.ShootLane next = state.shootLane.stepLeft();
+            if (next != state.shootLane) {
+                state.shootLane = next;
+                context.playPlayerSound(Key.key("ui.button.click"), 0.7f, lanePitch(next));
+            }
+        }
+        if (right && !prevInputRight) {
+            PachinkoState.ShootLane next = state.shootLane.stepRight();
+            if (next != state.shootLane) {
+                state.shootLane = next;
+                context.playPlayerSound(Key.key("ui.button.click"), 0.7f, lanePitch(next));
+            }
+        }
+
+        // Pressing Space during PUSH_CHANCE triggers immediate reveal
+        if (jump && !prevInputJump && state.phase == PachinkoState.Phase.PUSH_CHANCE) {
+            triggerPushReveal(context);
+        }
+
+        // Holding Space shoots balls; releasing Space stops shooting
+        if (jump && (state.coin + state.tray) <= 0) {
+            if (!prevInputJump) {
+                context.playPlayerSound(Key.key("block.note_block.didgeridoo"), 0.9f, 1.0f);
+            }
+            state.shooting = false;
+        } else {
+            state.shooting = jump;
+        }
+
+        prevInputLeft = left;
+        prevInputRight = right;
+        prevInputJump = jump;
+    }
+
+    private static float lanePitch(PachinkoState.ShootLane lane) {
+        return switch (lane) {
+            case LEFT -> 0.85f;
+            case CENTER -> 1.05f;
+            case RIGHT -> 1.30f;
+        };
+    }
+
+    @Override
+    public synchronized List<OverlayLine> getOverlayLines(long tick) {
+        List<OverlayLine> lines = new ArrayList<>(3);
+
+        // 1. Top status banner (high-contrast crisp TextDisplay above the reels)
+        Component headerText;
+        int headerBg;
+        boolean isJackpot = state.phase == PachinkoState.Phase.JACKPOT_INTRO
+                || state.phase == PachinkoState.Phase.JACKPOT_ROUND
+                || state.phase == PachinkoState.Phase.JACKPOT_END;
+        if (isJackpot) {
+            String title = state.jackpotTotalRounds >= PachinkoSpec.BIG_ROUNDS ? "BIG 10R" : "BONUS 4R";
+            headerText = Component.text("★ " + title + "  R" + state.jackpotCurrentRound + "/"
+                    + state.jackpotTotalRounds + "  +" + state.jackpotTotalPayout + "玉 ★",
+                    NamedTextColor.GOLD, TextDecoration.BOLD);
+            headerBg = 0xAA7F1D1D;
+        } else if (state.mode == PachinkoState.Mode.ST) {
+            headerText = Component.text("★ 海ST 残り " + state.stRemaining + "回転  右打ち >> ★",
+                    NamedTextColor.AQUA, TextDecoration.BOLD);
+            headerBg = 0xAA064E3B;
+        } else {
+            headerText = Component.text("OCEAN MARINE  回転:" + state.gameCount,
+                    NamedTextColor.WHITE, TextDecoration.BOLD);
+            headerBg = 0x8806234F;
+        }
+        lines.add(new OverlayLine("header", -0.05, 0.44, 0.035, 0.24f, headerBg, true, headerText));
+
+        // 2. Center staging callout (only visible during dramatic phases)
+        Component calloutText = null;
+        int calloutBg = 0xAA000000;
+        float calloutScale = 0.30f;
+        switch (state.phase) {
+            case PSEUDO_NEXT -> {
+                calloutText = Component.text("NEXT ×" + state.pseudoStep + "!",
+                        NamedTextColor.GOLD, TextDecoration.BOLD);
+                calloutBg = 0xCC9A3412;
+            }
+            case REACH_PREVIEW -> {
+                if (state.previewType == PachinkoStaging.PreviewType.FISH_SCHOOL) {
+                    calloutText = Component.text("★ 魚群到来!! ★", NamedTextColor.YELLOW, TextDecoration.BOLD);
+                    calloutBg = 0xCC0369A1;
+                } else {
+                    calloutText = Component.text("泡リーチ!", NamedTextColor.AQUA, TextDecoration.BOLD);
+                    calloutBg = 0xAA0E7490;
+                }
+            }
+            case SP_REACH -> {
+                calloutText = Component.text("マリンSPリーチ!!", NamedTextColor.GOLD, TextDecoration.BOLD);
+                calloutBg = 0xCC7F1D1D;
+            }
+            case PUSH_CHANCE -> {
+                NamedTextColor col = ((tick / 4) % 2 == 0) ? NamedTextColor.YELLOW : NamedTextColor.WHITE;
+                calloutText = Component.text("▶ PUSH! [SPACE / クリック] ◀", col, TextDecoration.BOLD);
+                calloutBg = 0xDDDC2626;
+                calloutScale = 0.33f;
+            }
+            case JACKPOT_INTRO -> {
+                calloutText = Component.text("★ 大当たり!! 右打ち >> ★", NamedTextColor.GOLD, TextDecoration.BOLD);
+                calloutBg = 0xCCB45309;
+                calloutScale = 0.33f;
+            }
+            case JACKPOT_ROUND -> {
+                calloutText = Component.text("右打ち消化中 >> R" + state.jackpotCurrentRound
+                        + "/" + state.jackpotTotalRounds, NamedTextColor.YELLOW, TextDecoration.BOLD);
+                calloutBg = 0x997F1D1D;
+                calloutScale = 0.25f;
+            }
+            default -> {
+                // Keep center clean during IDLE/SPINNING
+            }
+        }
+        lines.add(new OverlayLine("callout", -0.05, -0.08, 0.055, calloutScale, calloutBg, true, calloutText));
+
+        // 3. Bottom HUD (ball counts, active shoot lane, concise control hint)
+        String laneLabel = switch (state.shootLane) {
+            case LEFT -> "◀ 左打ち";
+            case CENTER -> "◆ 中打ち";
+            case RIGHT -> "右打ち ▶";
+        };
+        NamedTextColor laneColor = switch (state.shootLane) {
+            case LEFT -> NamedTextColor.AQUA;
+            case CENTER -> NamedTextColor.YELLOW;
+            case RIGHT -> NamedTextColor.RED;
+        };
+        Component hudLine1 = Component.text("玉:" + state.coin + " (下皿:" + state.tray + ")  ", NamedTextColor.GOLD)
+                .append(Component.text(laneLabel, laneColor, TextDecoration.BOLD))
+                .append(state.shooting
+                        ? Component.text(" [発射中]", NamedTextColor.GREEN, TextDecoration.BOLD)
+                        : Component.empty());
+        Component hudLine2 = state.seated
+                ? Component.text("[A/D]打ち分け [SPACE]発射 [SHIFT]離席", NamedTextColor.GRAY)
+                : Component.text("台を右クリックで着席", NamedTextColor.GRAY);
+        Component hudText = hudLine1.append(Component.newline()).append(hudLine2);
+        lines.add(new OverlayLine("hud", -0.05, -0.43, 0.04, 0.19f, 0x990F172A, true, hudText));
+
+        return lines;
+    }
+
+    @Override
     public synchronized SlotStatus getStatus() {
-        if (state.phase != PachinkoState.Phase.IDLE || state.shooting || board.activeBallCount() > 0) {
+        if (state.phase != PachinkoState.Phase.IDLE || state.shooting || animator.activeBallCount() > 0) {
             return SlotStatus.PLAYING;
         }
         return SlotStatus.IDLE;
@@ -173,9 +357,9 @@ public class PachinkoEngine implements SlotMachineEngine {
             return null;
         }
         state.shooting = false;
-        int active = board.activeBallCount();
+        int active = animator.activeBallCount();
         if (active > 0) {
-            board.clearBalls();
+            animator.clearBalls();
             state.coin += active;
         }
 
@@ -214,7 +398,7 @@ public class PachinkoEngine implements SlotMachineEngine {
     @Override
     public synchronized void cancelPlay() {
         state.shooting = false;
-        board.clearBalls();
+        animator.clearBalls();
         state.phase = PachinkoState.Phase.IDLE;
         state.phaseTicks = 0;
         state.activeReserve = null;
@@ -223,6 +407,7 @@ public class PachinkoEngine implements SlotMachineEngine {
         state.previewType = PachinkoStaging.PreviewType.NONE;
         state.hasPushChance = false;
         state.pushFlashTicks = 0;
+        state.reelStopped = new boolean[]{true, true, true};
         state.jackpotTotalRounds = 0;
         state.jackpotCurrentRound = 0;
         state.jackpotRoundBalls = 0;
@@ -230,12 +415,13 @@ public class PachinkoEngine implements SlotMachineEngine {
 
     @Override
     public synchronized void resetRam() {
-        board.clearBalls();
+        animator.clearBalls();
         state.coin = 0;
         state.tray = 0;
         state.payOut = 0;
         state.gameCount = 0;
         state.shooting = false;
+        state.shootLane = PachinkoState.ShootLane.LEFT;
         state.mode = PachinkoState.Mode.NORMAL;
         state.stRemaining = 0;
         state.hesoReserves.clear();
@@ -249,6 +435,8 @@ public class PachinkoEngine implements SlotMachineEngine {
         state.hasPushChance = false;
         state.pushFlashTicks = 0;
         state.displayDigits = new int[]{7, 7, 7};
+        state.reelOffset = new double[]{6.0, 6.0, 6.0};
+        state.reelStopped = new boolean[]{true, true, true};
         state.jackpotTotalRounds = 0;
         state.jackpotCurrentRound = 0;
         state.jackpotRoundBalls = 0;
@@ -294,7 +482,7 @@ public class PachinkoEngine implements SlotMachineEngine {
             state.pushFlashTicks--;
         }
 
-        // 1. Payout balls smoothly (up to 4 balls per tick so 100+ ball jackpots feel brisk)
+        // 1. Payout balls smoothly
         if (state.payOut > 0) {
             long transfer = Math.min(state.payOut, 4L);
             state.payOut -= transfer;
@@ -306,10 +494,12 @@ public class PachinkoEngine implements SlotMachineEngine {
             }
         }
 
-        // 2. Auto-launch balls when shooting is toggled ON
+        // 2. Launch scripted animated balls while shooting is held
+        boolean denchuOpen = isDenchuOpen();
+        boolean attackerOpen = isAttackerOpen();
         if (state.shooting && (tick - lastLaunchTick) >= LAUNCH_INTERVAL_TICKS) {
             if (consumeOneBall()) {
-                if (board.launchBall(state.handlePower, rng)) {
+                if (animator.launchBall(state.shootLane, denchuOpen, attackerOpen, rng)) {
                     lastLaunchTick = tick;
                     context.playSound(SlotSound.PACHINKO_LAUNCH);
                 } else {
@@ -320,15 +510,13 @@ public class PachinkoEngine implements SlotMachineEngine {
             }
         }
 
-        // 3. Step 2D physics board
-        boolean denchuOpen = isDenchuOpen();
-        boolean attackerOpen = isAttackerOpen();
-        List<PachinkoBoard.HitType> hits = board.stepTick(denchuOpen, attackerOpen, rng);
-        for (PachinkoBoard.HitType hit : hits) {
-            handleBoardHit(hit, rng, context);
+        // 3. Step scripted ball trajectories
+        List<PachinkoBallAnimator.HitType> hits = animator.stepTick();
+        for (PachinkoBallAnimator.HitType hit : hits) {
+            handleBallHit(hit, rng, context);
         }
 
-        // 4. Advance digital LCD staging & jackpot state machine
+        // 4. Advance digital 3-row scroll & staging state machine
         advancePhase(rng, context);
     }
 
@@ -342,33 +530,19 @@ public class PachinkoEngine implements SlotMachineEngine {
         switch (action) {
             case PUSH_BUTTON -> {
                 if (state.phase == PachinkoState.Phase.PUSH_CHANCE) {
-                    state.pushFlashTicks = 8;
-                    context.playSound(SlotSound.PACHINKO_PUSH);
-                    finishSpin(context);
+                    triggerPushReveal(context);
                 }
             }
-            case SHOOT_TOGGLE -> {
-                if (!state.shooting && (state.coin + state.tray) <= 0) {
-                    context.playPlayerSound(Key.key("block.note_block.didgeridoo"), 1f, 1f);
-                    return;
-                }
-                state.shooting = !state.shooting;
-                context.playPlayerSound(Key.key("ui.button.click"), 0.8f, state.shooting ? 1.3f : 0.8f);
-            }
-            case POWER_1 -> setHandlePower(1, context);
-            case POWER_2 -> setHandlePower(2, context);
-            case POWER_3 -> setHandlePower(3, context);
-            case POWER_4 -> setHandlePower(4, context);
-            case POWER_5 -> setHandlePower(5, context);
             case LEND_COINS -> context.requestLend();
             case WITHDRAW_MEDAL -> context.requestWithdraw();
             case CASHOUT -> context.requestCashout();
         }
     }
 
-    private void setHandlePower(int power, MachineContext context) {
-        state.handlePower = Math.max(1, Math.min(5, power));
-        context.playPlayerSound(Key.key("ui.button.click"), 0.7f, 0.8f + power * 0.15f);
+    private void triggerPushReveal(MachineContext context) {
+        state.pushFlashTicks = 8;
+        context.playSound(SlotSound.PACHINKO_PUSH);
+        finishSpin(context);
     }
 
     private boolean consumeOneBall() {
@@ -384,7 +558,7 @@ public class PachinkoEngine implements SlotMachineEngine {
         return true;
     }
 
-    private void handleBoardHit(PachinkoBoard.HitType hit, RandomGenerator rng, MachineContext context) {
+    private void handleBallHit(PachinkoBallAnimator.HitType hit, RandomGenerator rng, MachineContext context) {
         switch (hit) {
             case HESO -> {
                 state.payOut += PachinkoSpec.HESO_PAYOUT;
@@ -419,7 +593,7 @@ public class PachinkoEngine implements SlotMachineEngine {
                 }
             }
             case OUT -> {
-                // Ball exited playfield
+                // Ball exited bottom out pocket
             }
         }
     }
@@ -447,25 +621,30 @@ public class PachinkoEngine implements SlotMachineEngine {
             case SPINNING -> {
                 state.phaseTicks++;
                 if (state.phaseTicks < 8) {
-                    spinAllDigits();
+                    scrollColumn(0, 0.58);
+                    scrollColumn(1, 0.72);
+                    scrollColumn(2, 0.64);
                 } else if (state.phaseTicks == 8) {
-                    state.displayDigits[0] = (state.pseudoStep < state.pseudoTarget)
-                            ? ((state.targetDigits[0] % 9) + 1)
+                    int stop0 = (state.pseudoStep < state.pseudoTarget)
+                            ? nextOceanDigit(state.targetDigits[0], 1)
                             : state.targetDigits[0];
+                    snapColumn(0, stop0);
+                    scrollColumn(1, 0.72);
+                    scrollColumn(2, 0.64);
                 } else if (state.phaseTicks < 15) {
-                    state.displayDigits[1] = nextOceanDigit(state.displayDigits[1], 2);
-                    state.displayDigits[2] = nextOceanDigit(state.displayDigits[2], 3);
+                    scrollColumn(1, 0.72);
+                    scrollColumn(2, 0.64);
                 } else if (state.phaseTicks == 15) {
                     if (state.pseudoStep < state.pseudoTarget) {
-                        state.displayDigits[1] = 7;
-                        state.displayDigits[2] = nextOceanDigit(state.displayDigits[0], 2);
+                        snapColumn(1, 7);
+                        snapColumn(2, nextOceanDigit(state.displayDigits[0], 2));
                         state.pseudoStep++;
                         state.phase = PachinkoState.Phase.PSEUDO_NEXT;
                         state.phaseTicks = 0;
                         context.playSound(SlotSound.PACHINKO_PSEUDO_NEXT);
                         return;
                     }
-                    state.displayDigits[2] = state.targetDigits[2];
+                    snapColumn(2, state.targetDigits[2]);
                     if (state.currentSpinReach) {
                         if (state.previewType != PachinkoStaging.PreviewType.NONE) {
                             state.phase = PachinkoState.Phase.REACH_PREVIEW;
@@ -481,7 +660,7 @@ public class PachinkoEngine implements SlotMachineEngine {
                         return;
                     }
                 } else if (state.phaseTicks < SPIN_TICKS) {
-                    state.displayDigits[1] = nextOceanDigit(state.displayDigits[1], 1);
+                    scrollColumn(1, 0.55);
                 } else {
                     finishSpin(context);
                 }
@@ -491,13 +670,12 @@ public class PachinkoEngine implements SlotMachineEngine {
                 if (state.phaseTicks >= PSEUDO_NEXT_TICKS) {
                     state.phase = PachinkoState.Phase.SPINNING;
                     state.phaseTicks = 0;
+                    state.reelStopped = new boolean[]{false, false, false};
                 }
             }
             case REACH_PREVIEW -> {
                 state.phaseTicks++;
-                if (state.phaseTicks % 3 == 0) {
-                    state.displayDigits[1] = nextOceanDigit(state.displayDigits[1], 1);
-                }
+                scrollColumn(1, 0.28);
                 if (state.phaseTicks >= REACH_PREVIEW_TICKS) {
                     state.phase = PachinkoState.Phase.SP_REACH;
                     state.phaseTicks = 0;
@@ -505,9 +683,7 @@ public class PachinkoEngine implements SlotMachineEngine {
             }
             case SP_REACH -> {
                 state.phaseTicks++;
-                if (state.phaseTicks % 4 == 0) {
-                    state.displayDigits[1] = nextOceanDigit(state.displayDigits[1], 1);
-                }
+                scrollColumn(1, 0.16);
                 if (state.phaseTicks >= SP_REACH_TICKS) {
                     if (state.hasPushChance) {
                         state.phase = PachinkoState.Phase.PUSH_CHANCE;
@@ -519,9 +695,7 @@ public class PachinkoEngine implements SlotMachineEngine {
             }
             case PUSH_CHANCE -> {
                 state.phaseTicks++;
-                if (state.phaseTicks % 2 == 0) {
-                    state.displayDigits[1] = nextOceanDigit(state.displayDigits[1], 1);
-                }
+                scrollColumn(1, 0.36);
                 if (state.phaseTicks >= PUSH_CHANCE_TICKS) {
                     state.pushFlashTicks = 6;
                     finishSpin(context);
@@ -563,10 +737,19 @@ public class PachinkoEngine implements SlotMachineEngine {
         }
     }
 
-    private void spinAllDigits() {
-        state.displayDigits[0] = nextOceanDigit(state.displayDigits[0], 1);
-        state.displayDigits[1] = nextOceanDigit(state.displayDigits[1], 2);
-        state.displayDigits[2] = nextOceanDigit(state.displayDigits[2], 3);
+    private void scrollColumn(int col, double speed) {
+        state.reelStopped[col] = false;
+        double next = (state.reelOffset[col] + speed) % 9.0;
+        if (next < 0) next += 9.0;
+        state.reelOffset[col] = next;
+        state.displayDigits[col] = ((int) Math.floor(next) % 9) + 1;
+    }
+
+    private void snapColumn(int col, int digit) {
+        int clamped = Math.max(1, Math.min(9, digit));
+        state.reelStopped[col] = true;
+        state.displayDigits[col] = clamped;
+        state.reelOffset[col] = clamped - 1.0;
     }
 
     private static int nextOceanDigit(int current, int step) {
@@ -578,7 +761,6 @@ public class PachinkoEngine implements SlotMachineEngine {
         state.gameCount++;
         stats.totalGameCount++;
 
-        // Honor debugForce if toggled after reserve was already queued
         PachinkoStaging.ReserveEntry active = entry;
         if (debugForce != null) {
             int rounds = debugForce == DebugForce.JACKPOT_10R ? PachinkoSpec.BIG_ROUNDS : PachinkoSpec.SMALL_ROUNDS;
@@ -620,12 +802,15 @@ public class PachinkoEngine implements SlotMachineEngine {
             state.targetDigits = new int[]{d0, d1, d2};
         }
 
+        state.reelStopped = new boolean[]{false, false, false};
         state.phase = PachinkoState.Phase.SPINNING;
         state.phaseTicks = 0;
     }
 
     private void finishSpin(MachineContext context) {
-        state.displayDigits = state.targetDigits.clone();
+        for (int i = 0; i < 3; i++) {
+            snapColumn(i, state.targetDigits[i]);
+        }
         state.activeReserve = null;
         state.hasPushChance = false;
         state.previewType = PachinkoStaging.PreviewType.NONE;
@@ -683,8 +868,8 @@ public class PachinkoEngine implements SlotMachineEngine {
     }
 
     public synchronized RenderSnapshot getRenderSnapshot() {
-        List<PachinkoBall> copyBalls = new ArrayList<>(board.activeBallCount());
-        for (PachinkoBall b : board.getBalls()) {
+        List<PachinkoBall> copyBalls = new ArrayList<>(animator.activeBallCount());
+        for (PachinkoBall b : animator.getBalls()) {
             copyBalls.add(new PachinkoBall(b.x, b.y, b.vx, b.vy));
         }
         return new RenderSnapshot(state.copy(), copyBalls, isDenchuOpen(), isAttackerOpen());
@@ -697,7 +882,7 @@ public class PachinkoEngine implements SlotMachineEngine {
 
     @Override
     public synchronized MachineSnapshot snapshot() {
-        long persistedCoin = state.coin + board.activeBallCount();
+        long persistedCoin = state.coin + animator.activeBallCount();
         return new MachineSnapshot(
                 settingId,
                 persistedCoin,

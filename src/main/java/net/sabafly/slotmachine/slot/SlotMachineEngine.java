@@ -3,6 +3,8 @@ package net.sabafly.slotmachine.slot;
 import net.kyori.adventure.key.Key;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
+
 public interface SlotMachineEngine {
     Key typeId();
 
@@ -59,6 +61,28 @@ public interface SlotMachineEngine {
     }
 
     default void nextDebugFlag() {
+    }
+
+    default boolean supportsSeating() {
+        return false;
+    }
+
+    default boolean useCompactTray() {
+        return false;
+    }
+
+    default boolean isSeatedClickButton(int px, int py) {
+        return false;
+    }
+
+    default void handleSeatInput(boolean left, boolean right, boolean jump, MachineContext context) {
+    }
+
+    default void onSeatChanged(boolean seated) {
+    }
+
+    default List<OverlayLine> getOverlayLines(long tick) {
+        return List.of();
     }
 
     void tick(long tick, long nowMs, MachineContext context);

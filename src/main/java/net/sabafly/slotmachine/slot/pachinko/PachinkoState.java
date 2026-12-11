@@ -15,6 +15,26 @@ public class PachinkoState {
         ST
     }
 
+    public enum ShootLane {
+        LEFT,
+        CENTER,
+        RIGHT;
+
+        public ShootLane stepLeft() {
+            return switch (this) {
+                case RIGHT -> CENTER;
+                case CENTER, LEFT -> LEFT;
+            };
+        }
+
+        public ShootLane stepRight() {
+            return switch (this) {
+                case LEFT -> CENTER;
+                case CENTER, RIGHT -> RIGHT;
+            };
+        }
+    }
+
     public enum Phase {
         IDLE,
         SPINNING,
@@ -33,7 +53,8 @@ public class PachinkoState {
     public long gameCount;
 
     public boolean shooting = false;
-    public int handlePower = 2; // 1-2: left, 3: center, 4-5: right
+    public boolean seated = false;
+    public ShootLane shootLane = ShootLane.LEFT;
     public Mode mode = Mode.NORMAL;
     public int stRemaining = 0;
 
@@ -44,6 +65,8 @@ public class PachinkoState {
     public int phaseTicks = 0;
     public int[] displayDigits = {7, 7, 7};
     public int[] targetDigits = {7, 7, 7};
+    public double[] reelOffset = {6.0, 6.0, 6.0}; // 0.0..8.999 -> digit (index + 1)
+    public boolean[] reelStopped = {true, true, true};
 
     public @Nullable PachinkoStaging.ReserveEntry activeReserve = null;
     public int pseudoStep = 1;
@@ -70,7 +93,8 @@ public class PachinkoState {
         c.payOut = payOut;
         c.gameCount = gameCount;
         c.shooting = shooting;
-        c.handlePower = handlePower;
+        c.seated = seated;
+        c.shootLane = shootLane;
         c.mode = mode;
         c.stRemaining = stRemaining;
         c.hesoReserves = new ArrayList<>(hesoReserves);
@@ -79,6 +103,8 @@ public class PachinkoState {
         c.phaseTicks = phaseTicks;
         c.displayDigits = displayDigits.clone();
         c.targetDigits = targetDigits.clone();
+        c.reelOffset = reelOffset.clone();
+        c.reelStopped = reelStopped.clone();
         c.activeReserve = activeReserve;
         c.pseudoStep = pseudoStep;
         c.pseudoTarget = pseudoTarget;
@@ -99,8 +125,7 @@ public class PachinkoState {
 
     public String toStateJson() {
         SerializedState s = new SerializedState(
-                shooting,
-                handlePower,
+                shootLane.name(),
                 mode.name(),
                 stRemaining,
                 new ArrayList<>(hesoReserves),
@@ -135,8 +160,7 @@ public class PachinkoState {
             if (s == null) {
                 return st;
             }
-            st.shooting = s.shooting;
-            st.handlePower = Math.max(1, Math.min(5, s.handlePower == 0 ? 2 : s.handlePower));
+            st.shootLane = parseShootLane(s.shootLane);
             st.mode = parseMode(s.mode);
             st.stRemaining = Math.max(0, s.stRemaining);
             if (st.mode == Mode.ST && st.stRemaining == 0) {
@@ -196,9 +220,17 @@ public class PachinkoState {
         }
     }
 
+    private static ShootLane parseShootLane(@Nullable String raw) {
+        if (raw == null) return ShootLane.LEFT;
+        try {
+            return ShootLane.valueOf(raw);
+        } catch (IllegalArgumentException ignored) {
+            return ShootLane.LEFT;
+        }
+    }
+
     private record SerializedState(
-            boolean shooting,
-            int handlePower,
+            String shootLane,
             String mode,
             int stRemaining,
             List<PachinkoStaging.ReserveEntry> hesoReserves,

@@ -19,7 +19,6 @@ import net.sabafly.slotmachine.slot.MachineSnapshot;
 import net.sabafly.slotmachine.slot.SlotMachineEngine;
 import net.sabafly.slotmachine.slot.SlotMachineRegistry;
 import net.sabafly.slotmachine.slot.SlotMachineType;
-import net.sabafly.slotmachine.slot.SlotStatus;
 import net.sabafly.slotmachine.sound.SlotSound;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -80,6 +79,10 @@ public class MachineService {
         public void markActive(int px, int py) {
             this.lastClickX = px;
             this.lastClickY = py;
+            this.lastActiveMs.set(System.currentTimeMillis());
+        }
+
+        public void touchActive() {
             this.lastActiveMs.set(System.currentTimeMillis());
         }
 
@@ -157,6 +160,7 @@ public class MachineService {
     }
 
     public void start() {
+        screenManager.setSeatInputHandler(this::handleSeatInput);
         loadAll();
         this.tickTask = Bukkit.getAsyncScheduler().runAtFixedRate(
                 plugin,
@@ -175,6 +179,7 @@ public class MachineService {
     }
 
     public void stop() {
+        screenManager.setSeatInputHandler(null);
         if (tickTask != null) tickTask.cancel();
         if (saveTask != null) saveTask.cancel();
         saveAll();
@@ -209,9 +214,11 @@ public class MachineService {
                     BlockFace.valueOf(rec.facing()),
                     rec.frameVisible(),
                     rec.frameGlowing(),
-                    this::formatTrayCount
+                    this::formatTrayCount,
+                    engine.useCompactTray()
             );
             screen.updateTray(engine.getTray());
+            screen.updateOverlay(engine.getOverlayLines(0L));
             ManagedMachine managed = new ManagedMachine(rec.id(), type, engine, screen);
             machines.put(rec.id(), managed);
             screenManager.addScreen(screen);
@@ -265,8 +272,10 @@ public class MachineService {
                     facing,
                     false,
                     false,
-                    this::formatTrayCount
+                    this::formatTrayCount,
+                    engine.useCompactTray()
             );
+            screen.updateOverlay(engine.getOverlayLines(0L));
             ManagedMachine managed = new ManagedMachine(id, type, engine, screen);
             machines.put(id, managed);
             screenManager.addScreen(screen);
@@ -290,6 +299,7 @@ public class MachineService {
         if (removed == null) return false;
         removed.destroyed = true;
         removed.bgmActive = false;
+        removed.engine().onSeatChanged(false);
         screenManager.removeScreen(id);
         Bukkit.getAsyncScheduler().runNow(plugin, task -> {
             synchronized (removed.dbLock) {
@@ -315,16 +325,31 @@ public class MachineService {
             SlotMachineEngine engine = machine.engine();
             engine.tick(tick, now, createContext(machine, null));
 
-            boolean recentlyActive = (now - machine.lastActiveMs.get()) < 30_000L;
+            boolean seated = screenManager.getSeatManager().getSessionForMachine(machine.id()) != null;
+            boolean recentlyActive = seated || (now - machine.lastActiveMs.get()) < 30_000L;
             if (recentlyActive || tick % 20 == 0) {
                 screenManager.updateViewersForScreen(machine.screen());
                 machine.screen().updateTray(engine.getTray());
+                machine.screen().updateOverlay(engine.getOverlayLines(tick));
                 if (!machine.screen().getViewers().isEmpty()) {
                     byte[] bytes = machine.type().renderer().render(engine, tick, machine.lastClickX, machine.lastClickY);
                     machine.screen().updateBytes(bytes);
                 }
             }
         }
+    }
+
+    public void handleSeatInput(Player player, UUID machineId, boolean left, boolean right, boolean jump, boolean shift) {
+        ManagedMachine machine = machines.get(machineId);
+        if (machine == null || machine.destroyed) return;
+
+        machine.touchActive();
+        if (shift) {
+            machine.engine().onSeatChanged(false);
+            player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 0.7f, 0.75f));
+            return;
+        }
+        machine.engine().handleSeatInput(left, right, jump, createContext(machine, player));
     }
 
     public void handleClick(Player player, VirtualScreen screen, int px, int py, boolean isAttack) {
@@ -386,7 +411,18 @@ public class MachineService {
             player.sendPlainMessage("clicked: " + px + ", " + py + " status: " + machine.engine().getStatus());
         }
 
-        machine.engine().handleClick(px, py, isAttack, System.currentTimeMillis(), createContext(machine, player));
+        SlotMachineEngine engine = machine.engine();
+        if (engine.supportsSeating() && !isAttack && !engine.isSeatedClickButton(px, py)) {
+            if (!screenManager.getSeatManager().isSeatedAt(player.getUniqueId(), machine.id())) {
+                if (screenManager.getSeatManager().seat(player, screen)) {
+                    engine.onSeatChanged(true);
+                    player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 0.8f, 1.15f));
+                }
+                return;
+            }
+        }
+
+        engine.handleClick(px, py, isAttack, System.currentTimeMillis(), createContext(machine, player));
     }
 
     private MachineContext createContext(ManagedMachine machine, @Nullable Player player) {
