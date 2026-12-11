@@ -1,6 +1,7 @@
 package net.sabafly.slotmachine.slot.juggler;
 
 import net.sabafly.slotmachine.slot.CashoutResult;
+import net.sabafly.slotmachine.slot.MachineSnapshot;
 import net.sabafly.slotmachine.slot.SlotStats;
 import net.sabafly.slotmachine.slot.SlotStatus;
 
@@ -354,5 +355,43 @@ class JugglerEngineTest {
         assertEquals(42, restoredRam.bonusCoinCount);
         assertTrue(restoredRam.bonusAnnounced);
         assertTrue(restoredRam.replay);
+    }
+
+    @Test
+    void snapshotCapturesConsistentBalancesStateAndStats() {
+        JugglerRamData ram = new JugglerRamData();
+        ram.coin = 49;
+        ram.tray = 10;
+        ram.payOut = 3;
+        ram.gameCount = 25;
+        ram.bonusAnnounced = true;
+        SlotStats stats = new SlotStats();
+        stats.totalPayIn = 500;
+        stats.totalGameCount = 25;
+
+        JugglerEngine engine = new JugglerEngine(
+                JugglerMachineType.ID, WheelSet.JUGGLER, SettingSet.JUGGLER, 6, ram, stats
+        );
+        MachineSnapshot snap = engine.snapshot();
+
+        assertEquals(6, snap.settingId());
+        assertEquals(49, snap.coin());
+        assertEquals(10, snap.tray());
+        assertEquals(3, snap.payOut());
+        assertEquals(25, snap.gameCount());
+        assertEquals(500, snap.stats().totalPayIn);
+        assertEquals(25, snap.stats().totalGameCount);
+
+        // Subsequent payout tick must not mutate previously captured snapshot
+        assertTrue(engine.processPayoutTick(0));
+        assertEquals(49, snap.coin());
+        assertEquals(3, snap.payOut());
+        assertEquals(50, engine.getCredit());
+        assertEquals(2, engine.getPayOut());
+
+        JugglerRamData restored = JugglerRamData.fromState(
+                snap.coin(), snap.tray(), snap.payOut(), snap.gameCount(), snap.stateJson()
+        );
+        assertTrue(restored.bonusAnnounced);
     }
 }

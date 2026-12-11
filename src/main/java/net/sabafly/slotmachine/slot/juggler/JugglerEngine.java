@@ -3,6 +3,7 @@ package net.sabafly.slotmachine.slot.juggler;
 import net.kyori.adventure.key.Key;
 import net.sabafly.slotmachine.slot.CashoutResult;
 import net.sabafly.slotmachine.slot.MachineContext;
+import net.sabafly.slotmachine.slot.MachineSnapshot;
 import net.sabafly.slotmachine.slot.SlotMachineEngine;
 import net.sabafly.slotmachine.slot.SlotStats;
 import net.sabafly.slotmachine.slot.SlotStatus;
@@ -161,6 +162,19 @@ public class JugglerEngine implements SlotMachineEngine {
     @Override
     public synchronized String serializeState() {
         return ram.toStateJson();
+    }
+
+    @Override
+    public synchronized MachineSnapshot snapshot() {
+        return new MachineSnapshot(
+                settingId,
+                ram.coin,
+                ram.tray,
+                ram.payOut,
+                ram.gameCount,
+                ram.toStateJson(),
+                stats.copy()
+        );
     }
 
     public synchronized boolean stepReels(long tick) {

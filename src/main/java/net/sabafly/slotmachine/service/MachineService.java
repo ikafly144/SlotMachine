@@ -15,6 +15,7 @@ import net.sabafly.slotmachine.packet.VirtualScreenManager;
 import net.sabafly.slotmachine.slot.CashoutResult;
 import net.sabafly.slotmachine.slot.MachineContext;
 import net.sabafly.slotmachine.slot.MachineRecord;
+import net.sabafly.slotmachine.slot.MachineSnapshot;
 import net.sabafly.slotmachine.slot.SlotMachineEngine;
 import net.sabafly.slotmachine.slot.SlotMachineRegistry;
 import net.sabafly.slotmachine.slot.SlotMachineType;
@@ -83,6 +84,7 @@ public class MachineService {
         }
 
         public MachineRecord toRecord() {
+            MachineSnapshot snap = engine.snapshot();
             return new MachineRecord(
                     id,
                     screen.getWorldName(),
@@ -93,13 +95,13 @@ public class MachineService {
                     screen.isVisible(),
                     screen.isGlowing(),
                     type.id(),
-                    engine.getSettingId(),
-                    engine.getCredit(),
-                    engine.getTray(),
-                    engine.getPayOut(),
-                    engine.getGameCount(),
-                    engine.serializeState(),
-                    engine.getStatsSnapshot()
+                    snap.settingId(),
+                    snap.coin(),
+                    snap.tray(),
+                    snap.payOut(),
+                    snap.gameCount(),
+                    snap.stateJson(),
+                    snap.stats()
             );
         }
     }

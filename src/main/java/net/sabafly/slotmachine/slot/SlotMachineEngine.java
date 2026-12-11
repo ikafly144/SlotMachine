@@ -61,4 +61,6 @@ public interface SlotMachineEngine {
     }
 
     String serializeState();
+
+    MachineSnapshot snapshot();
 }
