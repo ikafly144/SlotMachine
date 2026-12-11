@@ -1,8 +1,8 @@
-package net.sabafly.slotmachine.slot;
+package net.sabafly.slotmachine.slot.juggler;
 
 import java.util.List;
 
-import static net.sabafly.slotmachine.slot.WheelPattern.*;
+import static net.sabafly.slotmachine.slot.juggler.WheelPattern.*;
 
 public enum WheelSet {
     JUGGLER(

@@ -8,6 +8,7 @@ import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
 import io.papermc.paper.command.brigadier.argument.ArgumentTypes;
 import io.papermc.paper.command.brigadier.argument.resolvers.selector.PlayerSelectorArgumentResolver;
+import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.sabafly.slotmachine.Permissions;
 import net.sabafly.slotmachine.SlotMachine;
@@ -20,11 +21,14 @@ import net.sabafly.slotmachine.service.EconomyService;
 import net.sabafly.slotmachine.service.MachineService;
 import net.sabafly.slotmachine.service.MedalService;
 import net.sabafly.slotmachine.service.PrizeService;
+import net.sabafly.slotmachine.slot.SlotMachineRegistry;
+import net.sabafly.slotmachine.slot.SlotMachineType;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 import java.util.UUID;
@@ -37,6 +41,7 @@ public class SlotMachineCommand {
     private final EconomyService economy;
     private final MessageService messages;
     private final AdminItemService adminItemService;
+    private final SlotMachineRegistry machineRegistry;
 
     public SlotMachineCommand(
             SlotMachine plugin,
@@ -45,7 +50,8 @@ public class SlotMachineCommand {
             PrizeService prizeService,
             EconomyService economy,
             MessageService messages,
-            AdminItemService adminItemService
+            AdminItemService adminItemService,
+            SlotMachineRegistry machineRegistry
     ) {
         this.plugin = plugin;
         this.medalService = medalService;
@@ -54,6 +60,7 @@ public class SlotMachineCommand {
         this.economy = economy;
         this.messages = messages;
         this.adminItemService = adminItemService;
+        this.machineRegistry = machineRegistry;
     }
 
     public LiteralCommandNode<CommandSourceStack> buildNode() {
@@ -71,28 +78,39 @@ public class SlotMachineCommand {
                         }))
                 .then(Commands.literal("give")
                         .requires(src -> src.getSender().hasPermission(Permissions.GIVE))
-                        .then(Commands.argument("item", StringArgumentType.word())
-                                .suggests((ctx, builder) -> {
-                                    for (AdminItemService.AdminItemType type : AdminItemService.AdminItemType.values()) {
-                                        builder.suggest(type.id());
-                                    }
-                                    return builder.buildFuture();
-                                })
+                        .then(buildSimpleGiveNode(AdminItemService.AdminItemType.ADMIN_WAND))
+                        .then(buildSimpleGiveNode(AdminItemService.AdminItemType.SETTING_WAND))
+                        .then(Commands.literal(AdminItemService.AdminItemType.PLACER.id())
                                 .executes(ctx -> {
                                     CommandSender sender = ctx.getSource().getSender();
                                     if (!(sender instanceof Player player)) {
                                         sender.sendMessage(messages.get("command.player-only"));
                                         return 0;
                                     }
-                                    return executeGive(sender, player, StringArgumentType.getString(ctx, "item"));
+                                    return deliverItem(sender, player, adminItemService.createPlacer());
                                 })
-                                .then(Commands.argument("target", ArgumentTypes.player())
+                                .then(Commands.argument("type", ArgumentTypes.key())
+                                        .suggests((ctx, builder) -> {
+                                            for (Key key : machineRegistry.keys()) {
+                                                builder.suggest(key.asString());
+                                            }
+                                            return builder.buildFuture();
+                                        })
                                         .executes(ctx -> {
                                             CommandSender sender = ctx.getSource().getSender();
-                                            Player target = ctx.getArgument("target", PlayerSelectorArgumentResolver.class)
-                                                    .resolve(ctx.getSource()).getFirst();
-                                            return executeGive(sender, target, StringArgumentType.getString(ctx, "item"));
-                                        }))))
+                                            if (!(sender instanceof Player player)) {
+                                                sender.sendMessage(messages.get("command.player-only"));
+                                                return 0;
+                                            }
+                                            return executeGivePlacer(sender, player, ctx.getArgument("type", Key.class));
+                                        })
+                                        .then(Commands.argument("target", ArgumentTypes.player())
+                                                .executes(ctx -> {
+                                                    CommandSender sender = ctx.getSource().getSender();
+                                                    Player target = ctx.getArgument("target", PlayerSelectorArgumentResolver.class)
+                                                            .resolve(ctx.getSource()).getFirst();
+                                                    return executeGivePlacer(sender, target, ctx.getArgument("type", Key.class));
+                                                })))))
                 .then(Commands.literal("prize_menu")
                         .requires(src -> src.getSender().hasPermission(Permissions.PURCHASE)
                                 || src.getSender().hasPermission(Permissions.PRIZE_MENU_OTHERS))
@@ -203,6 +221,7 @@ public class SlotMachineCommand {
                                     for (var m : all) {
                                         sender.sendMessage(messages.get("command.machine-list-entry",
                                                 Placeholder.unparsed("id", m.id().toString()),
+                                                Placeholder.unparsed("type", m.type().id().asString()),
                                                 Placeholder.unparsed("world", m.screen().getWorldName()),
                                                 Placeholder.unparsed("x", String.valueOf(m.screen().getX())),
                                                 Placeholder.unparsed("y", String.valueOf(m.screen().getY())),
@@ -236,18 +255,53 @@ public class SlotMachineCommand {
                 .build();
     }
 
+    private com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> buildSimpleGiveNode(
+            AdminItemService.AdminItemType type
+    ) {
+        return Commands.literal(type.id())
+                .executes(ctx -> {
+                    CommandSender sender = ctx.getSource().getSender();
+                    if (!(sender instanceof Player player)) {
+                        sender.sendMessage(messages.get("command.player-only"));
+                        return 0;
+                    }
+                    return deliverItem(sender, player, adminItemService.createItem(type));
+                })
+                .then(Commands.argument("target", ArgumentTypes.player())
+                        .executes(ctx -> {
+                            CommandSender sender = ctx.getSource().getSender();
+                            Player target = ctx.getArgument("target", PlayerSelectorArgumentResolver.class)
+                                    .resolve(ctx.getSource()).getFirst();
+                            return deliverItem(sender, target, adminItemService.createItem(type));
+                        }));
+    }
+
     public List<String> aliases() {
         return List.of("sm");
     }
 
-    private int executeGive(CommandSender sender, Player target, String rawItem) {
-        AdminItemService.AdminItemType type = AdminItemService.AdminItemType.fromId(rawItem);
-        if (type == null) {
-            sender.sendMessage(messages.get("command.give-unknown-item",
-                    Placeholder.unparsed("item", rawItem)));
+    private int executeGivePlacer(CommandSender sender, Player target, Key rawKey) {
+        SlotMachineType machineType = resolveMachineType(rawKey);
+        if (machineType == null) {
+            sender.sendMessage(messages.get("command.give-unknown-type",
+                    Placeholder.unparsed("type", rawKey.asString())));
             return 0;
         }
-        ItemStack stack = adminItemService.createItem(type);
+        return deliverItem(sender, target, adminItemService.createPlacer(machineType));
+    }
+
+    private @Nullable SlotMachineType resolveMachineType(Key rawKey) {
+        SlotMachineType exact = machineRegistry.get(rawKey);
+        if (exact != null) {
+            return exact;
+        }
+        if (Key.MINECRAFT_NAMESPACE.equals(rawKey.namespace())) {
+            return machineRegistry.get(Key.key(SlotMachineRegistry.DEFAULT_NAMESPACE, rawKey.value()));
+        }
+        return null;
+    }
+
+    private int deliverItem(CommandSender sender, Player target, ItemStack stack) {
         String targetName = target.getName();
         var scheduled = target.getScheduler().run(plugin, task -> {
             var leftovers = target.getInventory().addItem(stack);

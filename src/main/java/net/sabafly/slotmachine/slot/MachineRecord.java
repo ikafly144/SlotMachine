@@ -1,5 +1,6 @@
 package net.sabafly.slotmachine.slot;
 
+import net.kyori.adventure.key.Key;
 
 import java.util.UUID;
 
@@ -12,10 +13,13 @@ public record MachineRecord(
         String facing,
         boolean frameVisible,
         boolean frameGlowing,
-        WheelSet wheelSet,
-        SettingSet settingSet,
+        Key machineType,
         int settingId,
-        SlotRamData ramData,
+        long coin,
+        long tray,
+        long payOut,
+        long gameCount,
+        String stateJson,
         SlotStats stats
 ) {
 }

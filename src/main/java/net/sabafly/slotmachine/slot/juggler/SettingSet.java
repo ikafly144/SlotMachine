@@ -1,4 +1,4 @@
-package net.sabafly.slotmachine.slot;
+package net.sabafly.slotmachine.slot.juggler;
 
 import java.util.List;
 

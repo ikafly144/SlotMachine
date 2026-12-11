@@ -7,15 +7,19 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.milkbowl.vault.economy.EconomyResponse;
 import net.sabafly.slotmachine.Permissions;
-import net.sabafly.slotmachine.slot.MachineRecord;
-import net.sabafly.slotmachine.slot.*;
 import net.sabafly.slotmachine.config.MessageService;
 import net.sabafly.slotmachine.config.PluginConfig;
+import net.sabafly.slotmachine.database.MachineRepository;
 import net.sabafly.slotmachine.packet.VirtualScreen;
 import net.sabafly.slotmachine.packet.VirtualScreenManager;
-import net.sabafly.slotmachine.database.MachineRepository;
+import net.sabafly.slotmachine.slot.CashoutResult;
+import net.sabafly.slotmachine.slot.MachineContext;
+import net.sabafly.slotmachine.slot.MachineRecord;
+import net.sabafly.slotmachine.slot.SlotMachineEngine;
+import net.sabafly.slotmachine.slot.SlotMachineRegistry;
+import net.sabafly.slotmachine.slot.SlotMachineType;
+import net.sabafly.slotmachine.slot.SlotStatus;
 import net.sabafly.slotmachine.sound.SlotSound;
-import net.sabafly.slotmachine.packet.SlotScreenRenderer;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.block.BlockFace;
@@ -24,17 +28,23 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.*;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 
 public class MachineService {
     public static class ManagedMachine {
         private final UUID id;
-        private final SlotEngine engine;
+        private final SlotMachineType type;
+        private final SlotMachineEngine engine;
         private final VirtualScreen screen;
         private final Object dbLock = new Object();
         private final AtomicLong lastActiveMs = new AtomicLong(System.currentTimeMillis());
@@ -43,15 +53,28 @@ public class MachineService {
         private volatile boolean bgmActive = false;
         private volatile boolean destroyed = false;
 
-        public ManagedMachine(UUID id, SlotEngine engine, VirtualScreen screen) {
+        public ManagedMachine(UUID id, SlotMachineType type, SlotMachineEngine engine, VirtualScreen screen) {
             this.id = id;
+            this.type = type;
             this.engine = engine;
             this.screen = screen;
         }
 
-        public UUID id() { return id; }
-        public SlotEngine engine() { return engine; }
-        public VirtualScreen screen() { return screen; }
+        public UUID id() {
+            return id;
+        }
+
+        public SlotMachineType type() {
+            return type;
+        }
+
+        public SlotMachineEngine engine() {
+            return engine;
+        }
+
+        public VirtualScreen screen() {
+            return screen;
+        }
 
         public void markActive(int px, int py) {
             this.lastClickX = px;
@@ -69,10 +92,13 @@ public class MachineService {
                     screen.getFacing().name(),
                     screen.isVisible(),
                     screen.isGlowing(),
-                    engine.getWheelSet(),
-                    engine.getSettingSet(),
+                    type.id(),
                     engine.getSettingId(),
-                    engine.getRamSnapshot(),
+                    engine.getCredit(),
+                    engine.getTray(),
+                    engine.getPayOut(),
+                    engine.getGameCount(),
+                    engine.serializeState(),
                     engine.getStatsSnapshot()
             );
         }
@@ -87,7 +113,7 @@ public class MachineService {
     private final TicketService ticketService;
     private final EconomyService economy;
     private final AdminItemService adminItemService;
-    private final SlotScreenRenderer renderer = new SlotScreenRenderer();
+    private final SlotMachineRegistry registry;
 
     private final Map<UUID, ManagedMachine> machines = new ConcurrentHashMap<>();
     private final Object createLock = new Object();
@@ -105,7 +131,8 @@ public class MachineService {
             MedalService medalService,
             TicketService ticketService,
             EconomyService economy,
-            AdminItemService adminItemService
+            AdminItemService adminItemService,
+            SlotMachineRegistry registry
     ) {
         this.plugin = plugin;
         this.config = config;
@@ -116,10 +143,15 @@ public class MachineService {
         this.ticketService = ticketService;
         this.economy = economy;
         this.adminItemService = adminItemService;
+        this.registry = registry;
     }
 
     public void setAdminInspectHandler(BiConsumer<Player, ManagedMachine> handler) {
         this.adminInspectHandler = handler;
+    }
+
+    public SlotMachineRegistry getRegistry() {
+        return registry;
     }
 
     public void start() {
@@ -149,8 +181,23 @@ public class MachineService {
 
     public void loadAll() {
         List<MachineRecord> records = repository.findAll();
+        int loadedCount = 0;
         for (MachineRecord rec : records) {
-            SlotEngine engine = new SlotEngine(rec.wheelSet(), rec.settingSet(), rec.settingId(), rec.ramData(), rec.stats());
+            SlotMachineType type = registry.get(rec.machineType());
+            if (type == null) {
+                plugin.getLogger().warning("Unknown slot machine type '" + rec.machineType().asString()
+                        + "' for machine " + rec.id() + "; skipping.");
+                continue;
+            }
+            SlotMachineEngine engine = type.createEngine(
+                    rec.settingId(),
+                    rec.coin(),
+                    rec.tray(),
+                    rec.payOut(),
+                    rec.gameCount(),
+                    rec.stateJson(),
+                    rec.stats()
+            );
             VirtualScreen screen = new VirtualScreen(
                     rec.id(),
                     rec.worldName(),
@@ -162,15 +209,14 @@ public class MachineService {
                     rec.frameGlowing(),
                     this::formatTrayCount
             );
-            screen.updateTray(rec.ramData().tray);
-            ManagedMachine managed = new ManagedMachine(rec.id(), engine, screen);
+            screen.updateTray(engine.getTray());
+            ManagedMachine managed = new ManagedMachine(rec.id(), type, engine, screen);
             machines.put(rec.id(), managed);
             screenManager.addScreen(screen);
-            if (engine.isBonusNow()) {
-                startBonusBgmLoop(managed);
-            }
+            engine.onLoad(createContext(managed, null));
+            loadedCount++;
         }
-        plugin.getLogger().info("Loaded " + records.size() + " slot machines from database.");
+        plugin.getLogger().info("Loaded " + loadedCount + " slot machines from database.");
     }
 
     public void saveAll() {
@@ -189,9 +235,12 @@ public class MachineService {
             int y,
             int z,
             BlockFace facing,
-            WheelSet wheelSet,
-            SettingSet settingSet
+            Key typeId
     ) {
+        SlotMachineType type = registry.get(typeId);
+        if (type == null) {
+            return null;
+        }
         synchronized (createLock) {
             for (ManagedMachine existing : machines.values()) {
                 VirtualScreen s = existing.screen();
@@ -204,7 +253,7 @@ public class MachineService {
                 }
             }
             UUID id = UUID.randomUUID();
-            SlotEngine engine = new SlotEngine(wheelSet, settingSet, 2);
+            SlotMachineEngine engine = type.createNewEngine();
             VirtualScreen screen = new VirtualScreen(
                     id,
                     worldName,
@@ -216,7 +265,7 @@ public class MachineService {
                     false,
                     this::formatTrayCount
             );
-            ManagedMachine managed = new ManagedMachine(id, engine, screen);
+            ManagedMachine managed = new ManagedMachine(id, type, engine, screen);
             machines.put(id, managed);
             screenManager.addScreen(screen);
             Bukkit.getAsyncScheduler().runNow(plugin, task -> {
@@ -261,32 +310,15 @@ public class MachineService {
         long now = System.currentTimeMillis();
 
         for (ManagedMachine machine : machines.values()) {
-            SlotEngine engine = machine.engine();
-            if (engine.getStatus() == SlotStatus.WAITING) {
-                SlotEngine.StartResult waitResult = engine.processWaitTick(ThreadLocalRandom.current(), now);
-                if (waitResult == SlotEngine.StartResult.STARTED) {
-                    Location loc = machine.screen().getBukkitLocation();
-                    if (loc != null) {
-                        playStartSound(engine, loc);
-                    }
-                }
-            }
-
-            engine.stepReels(tick);
-
-            if (engine.processPayoutTick(tick)) {
-                Location loc = machine.screen().getBukkitLocation();
-                if (loc != null) {
-                    SlotSound.PAYOUT_TICK.playAt(plugin, loc);
-                }
-            }
+            SlotMachineEngine engine = machine.engine();
+            engine.tick(tick, now, createContext(machine, null));
 
             boolean recentlyActive = (now - machine.lastActiveMs.get()) < 30_000L;
             if (recentlyActive || tick % 20 == 0) {
                 screenManager.updateViewersForScreen(machine.screen());
-                machine.screen().updateTray(engine.getRamSnapshot().tray);
+                machine.screen().updateTray(engine.getTray());
                 if (!machine.screen().getViewers().isEmpty()) {
-                    byte[] bytes = renderer.render(engine, tick, machine.lastClickX, machine.lastClickY);
+                    byte[] bytes = machine.type().renderer().render(engine, tick, machine.lastClickX, machine.lastClickY);
                     machine.screen().updateBytes(bytes);
                 }
             }
@@ -323,9 +355,10 @@ public class MachineService {
                         return;
                     }
                     int mode = adminItemService.getSettingWandValue(mainHand);
-                    SlotEngine engine = machine.engine();
+                    SlotMachineEngine engine = machine.engine();
                     if (mode == AdminItemService.SETTING_RANDOM) {
-                        int rolled = ThreadLocalRandom.current().nextInt(1, engine.getSettingSet().size() + 1);
+                        int maxSetting = Math.max(1, engine.getMaxSetting());
+                        int rolled = ThreadLocalRandom.current().nextInt(1, maxSetting + 1);
                         int applied = engine.setSettingId(rolled);
                         player.playSound(Sound.sound(Key.key("entity.experience_orb.pickup"), Sound.Source.MASTER, 1f, 1.2f));
                         player.sendMessage(messages.get("slot.setting-random-applied",
@@ -351,97 +384,99 @@ public class MachineService {
             player.sendPlainMessage("clicked: " + px + ", " + py + " status: " + machine.engine().getStatus());
         }
 
-        if (isAttack) return;
+        machine.engine().handleClick(px, py, isAttack, System.currentTimeMillis(), createContext(machine, player));
+    }
 
-        SlotScreenRenderer.ButtonAction action = SlotScreenRenderer.hitTest(px, py);
-        if (action == null) return;
-
-        Location loc = screen.getBukkitLocation();
-        if (loc == null) return;
-
-        SlotEngine engine = machine.engine();
-        switch (action) {
-            case STOP_LEFT -> handleStop(engine, ReelPosition.LEFT, machine, loc);
-            case STOP_CENTER -> handleStop(engine, ReelPosition.CENTER, machine, loc);
-            case STOP_RIGHT -> handleStop(engine, ReelPosition.RIGHT, machine, loc);
-            case START_LEVER -> {
-                SlotEngine.StartResult result = engine.start(ThreadLocalRandom.current(), System.currentTimeMillis());
-                if (result == SlotEngine.StartResult.STARTED) {
-                    playStartSound(engine, loc);
-                } else if (result == SlotEngine.StartResult.INSUFFICIENT_COINS) {
-                    player.playSound(Sound.sound(Key.key("block.note_block.didgeridoo"), Sound.Source.MASTER, 1f, 1f));
+    private MachineContext createContext(ManagedMachine machine, @Nullable Player player) {
+        return new MachineContext() {
+            @Override
+            public void playSound(SlotSound sound) {
+                Location loc = machine.screen().getBukkitLocation();
+                if (loc != null) {
+                    sound.playAt(plugin, loc);
                 }
             }
-            case LEND_COINS -> handleLend(player, engine);
-            case CASHOUT -> handleCashout(player, engine);
-            case WITHDRAW_MEDAL -> handleWithdraw(player, machine);
-        }
+
+            @Override
+            public void playSound(SlotSound sound, int delayTicks, @Nullable Runnable onComplete) {
+                Location loc = machine.screen().getBukkitLocation();
+                if (loc != null) {
+                    sound.playAt(plugin, loc, delayTicks, onComplete);
+                }
+            }
+
+            @Override
+            public void playPlayerSound(Key soundKey, float volume, float pitch) {
+                if (player != null) {
+                    player.playSound(Sound.sound(soundKey, Sound.Source.MASTER, volume, pitch));
+                }
+            }
+
+            @Override
+            public void startBgmLoop(SlotSound loopSound, int barDelayTicks, BooleanSupplier shouldContinue, @Nullable SlotSound endSound) {
+                MachineService.this.startBgmLoop(machine, loopSound, barDelayTicks, shouldContinue, endSound);
+            }
+
+            @Override
+            public void requestLend() {
+                if (player != null) {
+                    handleLend(player, machine.engine());
+                }
+            }
+
+            @Override
+            public void requestCashout() {
+                if (player != null) {
+                    handleCashout(player, machine.engine());
+                }
+            }
+
+            @Override
+            public void requestWithdraw() {
+                if (player != null) {
+                    handleWithdraw(player, machine);
+                }
+            }
+        };
     }
 
-    private void playStartSound(SlotEngine engine, Location loc) {
-        switch (engine.getLastStartEffect()) {
-            case SILENT -> {
-                // Silent start cue
-            }
-            case DELAYED -> SlotSound.START.playAt(plugin, loc, 4, null);
-            case NORMAL -> SlotSound.START.playAt(plugin, loc);
-        }
-    }
-
-    private void handleStop(SlotEngine engine, ReelPosition pos, ManagedMachine machine, Location loc) {
-        if (!engine.getStatus().isPlaying() || !engine.getReel(pos).isRunning()) return;
-        SlotSound.CLICK_CHORD.playAt(plugin, loc);
-        SlotEngine.StopResult result = engine.stopReel(pos);
-        if (!result.allStopped()) {
-            if (result.bonusTenpai()) {
-                SlotSound.TENPAI.playAt(plugin, loc);
-            }
-            return;
-        }
-
-        if (result.bonusAnnouncedNow()) {
-            SlotSound.BONUS_ANNOUNCE.playAt(plugin, loc);
-        }
-        if (result.lost()) {
-            SlotSound.LOSE.playAt(plugin, loc);
-            return;
-        }
-        if (result.matchedFlag() == Flag.F_REPLAY) {
-            SlotSound.REPLAY.playAt(plugin, loc);
-        } else if (result.matchedFlag() == Flag.F_GRAPE) {
-            SlotSound.GRAPE.playAt(plugin, loc);
-        }
-        if (result.bonusStarted()) {
-            if (result.matchedFlag() == Flag.F_BB) {
-                SlotSound.BIG_WIN.playAt(plugin, loc, 0, () -> startBonusBgmLoop(machine));
-            } else {
-                startBonusBgmLoop(machine);
-            }
-        }
-    }
-
-    private void startBonusBgmLoop(ManagedMachine machine) {
+    private void startBgmLoop(
+            ManagedMachine machine,
+            SlotSound loopSound,
+            int barDelayTicks,
+            BooleanSupplier shouldContinue,
+            @Nullable SlotSound endSound
+    ) {
         if (machine.bgmActive) return;
         machine.bgmActive = true;
-        scheduleNextBgmBar(machine);
+        scheduleNextBgmBar(machine, loopSound, barDelayTicks, shouldContinue, endSound);
     }
 
-    private void scheduleNextBgmBar(ManagedMachine machine) {
+    private void scheduleNextBgmBar(
+            ManagedMachine machine,
+            SlotSound loopSound,
+            int barDelayTicks,
+            BooleanSupplier shouldContinue,
+            @Nullable SlotSound endSound
+    ) {
         Location loc = machine.screen().getBukkitLocation();
         if (loc == null || machine.destroyed || !machines.containsKey(machine.id())) {
             machine.bgmActive = false;
             return;
         }
-        if (machine.engine().isBonusNow()) {
-            SlotSound.BIG_BGM.playAt(plugin, loc, 6, () -> scheduleNextBgmBar(machine));
+        if (shouldContinue.getAsBoolean()) {
+            loopSound.playAt(plugin, loc, barDelayTicks, () ->
+                    scheduleNextBgmBar(machine, loopSound, barDelayTicks, shouldContinue, endSound));
         } else {
             machine.bgmActive = false;
-            SlotSound.BIG_END.playAt(plugin, loc, 6, null);
+            if (endSound != null) {
+                endSound.playAt(plugin, loc, barDelayTicks, null);
+            }
         }
     }
 
-    private void handleLend(Player player, SlotEngine engine) {
-        if (engine.getStatus() != SlotStatus.IDLE || engine.getRamSnapshot().payOut > 0) return;
+    private void handleLend(Player player, SlotMachineEngine engine) {
+        if (engine.getStatus() != SlotStatus.IDLE || engine.getPayOut() > 0) return;
         PluginConfig.Lend lend = config.lend;
         EconomyResponse response = economy.withdraw(player, lend.price);
         if (response.transactionSuccess()) {
@@ -456,8 +491,8 @@ public class MachineService {
         }
     }
 
-    private void handleCashout(Player player, SlotEngine engine) {
-        SlotEngine.CashoutResult cashout = engine.tryCashOut();
+    private void handleCashout(Player player, SlotMachineEngine engine) {
+        CashoutResult cashout = engine.tryCashOut();
         if (cashout == null) return;
 
         long coins = cashout.coins();
@@ -475,8 +510,8 @@ public class MachineService {
     }
 
     private void handleWithdraw(Player player, ManagedMachine machine) {
-        SlotEngine engine = machine.engine();
-        if (machine.destroyed || engine.getStatus() != SlotStatus.IDLE || engine.getRamSnapshot().payOut > 0) return;
+        SlotMachineEngine engine = machine.engine();
+        if (machine.destroyed || engine.getStatus() != SlotStatus.IDLE || engine.getPayOut() > 0) return;
         long amount = config.lend.count;
         UUID playerUuid = player.getUniqueId();
         String playerName = player.getName();

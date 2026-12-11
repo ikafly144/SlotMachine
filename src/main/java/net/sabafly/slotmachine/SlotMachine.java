@@ -1,22 +1,24 @@
 package net.sabafly.slotmachine;
 
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
+import net.sabafly.slotmachine.command.SlotMachineCommand;
+import net.sabafly.slotmachine.config.MessageService;
+import net.sabafly.slotmachine.config.PluginConfig;
+import net.sabafly.slotmachine.database.DatabaseManager;
+import net.sabafly.slotmachine.database.H2MachineRepository;
+import net.sabafly.slotmachine.database.H2MedalRepository;
+import net.sabafly.slotmachine.listener.AdminToolListener;
+import net.sabafly.slotmachine.listener.MenuListener;
+import net.sabafly.slotmachine.menu.ConfigMenu;
+import net.sabafly.slotmachine.packet.VirtualScreenManager;
 import net.sabafly.slotmachine.service.AdminItemService;
+import net.sabafly.slotmachine.service.EconomyService;
 import net.sabafly.slotmachine.service.MachineService;
 import net.sabafly.slotmachine.service.MedalService;
 import net.sabafly.slotmachine.service.PrizeService;
 import net.sabafly.slotmachine.service.TicketService;
-import net.sabafly.slotmachine.config.MessageService;
-import net.sabafly.slotmachine.config.PluginConfig;
-import net.sabafly.slotmachine.service.EconomyService;
-import net.sabafly.slotmachine.packet.VirtualScreenManager;
-import net.sabafly.slotmachine.database.DatabaseManager;
-import net.sabafly.slotmachine.database.H2MachineRepository;
-import net.sabafly.slotmachine.database.H2MedalRepository;
-import net.sabafly.slotmachine.command.SlotMachineCommand;
-import net.sabafly.slotmachine.listener.AdminToolListener;
-import net.sabafly.slotmachine.listener.MenuListener;
-import net.sabafly.slotmachine.menu.ConfigMenu;
+import net.sabafly.slotmachine.slot.SlotMachineRegistry;
+import net.sabafly.slotmachine.slot.juggler.JugglerMachineType;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -37,6 +39,7 @@ public final class SlotMachine extends JavaPlugin {
     private MessageService messageService;
     private DatabaseManager databaseManager;
     private VirtualScreenManager screenManager;
+    private SlotMachineRegistry machineRegistry;
     private MachineService machineService;
     private MedalService medalService;
     private PrizeService prizeService;
@@ -77,13 +80,16 @@ public final class SlotMachine extends JavaPlugin {
             return;
         }
 
+        this.machineRegistry = new SlotMachineRegistry();
+        this.machineRegistry.register(new JugglerMachineType());
+
         var medalRepo = new H2MedalRepository(databaseManager);
         var machineRepo = new H2MachineRepository(databaseManager);
 
         this.medalService = new MedalService(medalRepo, config);
         this.ticketService = new TicketService(this, messageService);
         this.prizeService = new PrizeService(this, config, messageService);
-        this.adminItemService = new AdminItemService(this, messageService);
+        this.adminItemService = new AdminItemService(this, messageService, machineRegistry);
 
         this.screenManager = new VirtualScreenManager(this, (player, screen, px, py, isAttack) -> {
             if (machineService != null) {
@@ -100,7 +106,8 @@ public final class SlotMachine extends JavaPlugin {
                 medalService,
                 ticketService,
                 economyService,
-                adminItemService
+                adminItemService,
+                machineRegistry
         );
         this.machineService.setAdminInspectHandler((player, machine) ->
                 player.openInventory(new ConfigMenu(this, machine, messageService).getInventory()));
@@ -133,12 +140,17 @@ public final class SlotMachine extends JavaPlugin {
                 prizeService,
                 economyService,
                 messageService,
-                adminItemService
+                adminItemService,
+                machineRegistry
         );
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event ->
                 event.registrar().register(command.buildNode(), "SlotMachine main command", command.aliases()));
 
         getLogger().info("SlotMachine enabled (version " + getPluginMeta().getVersion() + ")");
+    }
+
+    public SlotMachineRegistry getMachineRegistry() {
+        return machineRegistry;
     }
 
     @Override

@@ -9,6 +9,7 @@ command:
   reload-failed: "<prefix><red>設定の再読み込みに失敗しました。</red>"
   give-success: "<prefix><white><player></white> に <item> <green>を付与しました。</green>"
   give-unknown-item: "<prefix><red>不明なアイテム種別です: <white><item></white> (admin_wand / setting_wand / placer)</red>"
+  give-unknown-type: "<prefix><red>未登録のスロット機種です: <white><type></white></red>"
   medal-list-header: "<prefix><yellow>貯メダル一覧</yellow>"
   medal-list-entry: " <gray>-</gray> <white><player></white>: <gold><amount></gold>枚"
   medal-added: "<prefix><white><player></white> に <gold><amount></gold>枚 追加しました。（残高: <gold><balance></gold>枚）"
@@ -16,7 +17,7 @@ command:
   medal-set: "<prefix><white><player></white> の貯メダルを <gold><amount></gold>枚 に設定しました。"
   medal-get: "<prefix><white><player></white> の貯メダル: <gold><amount></gold>枚"
   machine-list-header: "<prefix><yellow>設置済みスロット一覧 (<count>台)</yellow>"
-  machine-list-entry: " <gray>-</gray> <white><id></white> <gray>(<world> <x>,<y>,<z>) 設定:<setting></gray>"
+  machine-list-entry: " <gray>-</gray> <white><id></white> <aqua>[<type>]</aqua> <gray>(<world> <x>,<y>,<z>) 設定:<setting></gray>"
   machine-removed: "<prefix><green>スロット台 <white><id></white> を撤去しました。</green>"
   machine-not-found: "<prefix><red>指定されたスロット台が見つかりません。</red>"
 
@@ -29,6 +30,7 @@ slot:
   machine-created: "<prefix><green>スロット台を設置しました。</green>"
   machine-already-exists: "<prefix><red>この位置にはすでにスロット台が設置されています。</red>"
   placer-horizontal-only: "<prefix><red>スロット台はブロックの側面（東西南北）にのみ設置できます。</red>"
+  placer-type-cycled: "<prefix><green>設置機種を <white><type></white> <gray>(<type_id>)</gray> に切り替えました。</green>"
   machine-destroyed: "<prefix><yellow>スロット台を撤去しました。</yellow>"
   setting-wand-cycled: "<prefix><aqua>設定変更ステッキのモードを <yellow><setting></yellow> に切り替えました。</aqua>"
   setting-applied: "<prefix><green>このスロット台の設定を <yellow><setting></yellow> に変更しました。</green>"
@@ -44,10 +46,11 @@ item:
     - "<!italic><gray>Shift+右クリック: 設定切替 (1〜6 / ランダム)</gray>"
     - "<!italic><gray>スロット台を右クリック: 選択中の設定を適用</gray>"
   setting-wand-random-label: "ランダム"
-  placer-name: "<!italic><green><bold>スロット台設置アイテム (JUGGLER)</bold></green>"
+  placer-name: "<!italic><green><bold>スロット台設置アイテム</bold></green> <gray>[<white><type></white>]</gray>"
   placer-lore:
-    - "<!italic><gray>ブロックの側面を右クリックして</gray>"
-    - "<!italic><gray>スロット台を直接設置します</gray>"
+    - "<!italic><gray>機種ID: <white><type_id></white></gray>"
+    - "<!italic><gray>Shift+右クリック: 設置機種を切替</gray>"
+    - "<!italic><gray>ブロックの側面を右クリック: スロット台を設置</gray>"
   ticket-name: "<!italic><gold>引き換え用レシート</gold>"
   ticket-lore:
     - "<!italic><gray><date></gray>"
@@ -87,7 +90,7 @@ menu:
   config-flag-name: "<!italic><white>成立フラグ切替 (デバッグ用)</white>"
   config-flag-lore:
     - "<!italic><gray>flag: <white><flag></white></gray>"
-  config-setting-name: "<!italic><aqua>設定変更 (1〜6)</aqua>"
+  config-setting-name: "<!italic><aqua>設定変更</aqua>"
   config-setting-lore:
     - "<!italic><gray>setting: <white><setting></white></gray>"
   config-debug-name: "<!italic><yellow>デバッグ表示切替</yellow>"
@@ -99,6 +102,7 @@ menu:
   config-info-name: "<!italic><white>台情報</white>"
   config-info-lore:
     - "<!italic><gray>uuid: <white><uuid></white></gray>"
+    - "<!italic><gray>type: <white><type></white></gray>"
     - "<!italic><gray>setting: <white><setting></white></gray>"
     - "<!italic><gray>debug: <white><debug></white></gray>"
     - "<!italic><gray>status: <white><status></white></gray>"

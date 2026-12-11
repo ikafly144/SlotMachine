@@ -1,4 +1,4 @@
-package net.sabafly.slotmachine.slot;
+package net.sabafly.slotmachine.slot.juggler;
 
 public enum PayLine {
     TOP(2, 2, 2),
