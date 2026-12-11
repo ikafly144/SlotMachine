@@ -18,6 +18,12 @@ public class SlotSound {
     private static final Key NOTE_HAT = Key.key("block.note_block.hat");
     private static final Key NOTE_CHIME = Key.key("block.note_block.chime");
     private static final Key PISTON_CONTRACT = Key.key("block.piston.contract");
+    private static final Key WITHER_SPAWN = Key.key("entity.wither.spawn");
+    private static final Key WITHER_SHOOT = Key.key("entity.wither.shoot");
+    private static final Key WITHER_DEATH = Key.key("entity.wither.death");
+    private static final Key TOTEM_USE = Key.key("item.totem.use");
+    private static final Key PLAYER_HURT = Key.key("entity.player.hurt");
+    private static final Key BEACON_ACTIVATE = Key.key("block.beacon.activate");
 
     public record Note(Key soundKey, float pitch, int delayTicks, float volume) {}
 
@@ -240,6 +246,37 @@ public class SlotSound {
     public static final SlotSound PACHINKO_PUSH = new SlotSound(List.of(
             new Note(PISTON_CONTRACT, 1.2f, 0, 1.0f),
             new Note(NOTE_PLING, 1.781797f, 1, 1.2f)
+    ));
+
+    public static final SlotSound PACHINKO_WITHER_SPAWN = new SlotSound(List.of(
+            new Note(WITHER_SPAWN, 1.0f, 0, 0.7f)
+    ));
+
+    public static final SlotSound PACHINKO_WITHER_ATTACK = new SlotSound(List.of(
+            new Note(WITHER_SHOOT, 1.0f, 0, 0.85f),
+            new Note(WITHER_SHOOT, 1.15f, 4, 0.85f)
+    ));
+
+    public static final SlotSound PACHINKO_ALLY_JOIN = new SlotSound(List.of(
+            new Note(NOTE_CHIME, 1.334840f, 0, 1.0f),
+            new Note(NOTE_CHIME, 1.587401f, 2, 1.0f),
+            new Note(NOTE_CHIME, 2.0f, 2, 1.1f)
+    ));
+
+    public static final SlotSound PACHINKO_DEFEAT = new SlotSound(List.of(
+            new Note(PLAYER_HURT, 0.85f, 0, 1.0f),
+            new Note(NOTE_BASS, 0.529732f, 3, 1.0f)
+    ));
+
+    public static final SlotSound PACHINKO_TOTEM_REVIVE = new SlotSound(List.of(
+            new Note(TOTEM_USE, 1.0f, 0, 0.9f),
+            new Note(NOTE_PLING, 1.587401f, 4, 1.1f),
+            new Note(NOTE_PLING, 2.0f, 3, 1.2f)
+    ));
+
+    public static final SlotSound PACHINKO_WITHER_WIN = new SlotSound(List.of(
+            new Note(WITHER_DEATH, 1.0f, 0, 0.75f),
+            new Note(BEACON_ACTIVATE, 1.0f, 4, 0.9f)
     ));
 
     private final List<Note> notes;

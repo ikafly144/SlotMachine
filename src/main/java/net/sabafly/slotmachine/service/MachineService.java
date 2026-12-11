@@ -218,7 +218,7 @@ public class MachineService {
                     engine.useCompactTray()
             );
             screen.updateTray(engine.getTray());
-            screen.updateOverlay(engine.getOverlayLines(0L));
+            screen.updateOverlay(engine.getOverlayLines(0L), engine.getOverlayItems(0L));
             ManagedMachine managed = new ManagedMachine(rec.id(), type, engine, screen);
             machines.put(rec.id(), managed);
             screenManager.addScreen(screen);
@@ -275,7 +275,7 @@ public class MachineService {
                     this::formatTrayCount,
                     engine.useCompactTray()
             );
-            screen.updateOverlay(engine.getOverlayLines(0L));
+            screen.updateOverlay(engine.getOverlayLines(0L), engine.getOverlayItems(0L));
             ManagedMachine managed = new ManagedMachine(id, type, engine, screen);
             machines.put(id, managed);
             screenManager.addScreen(screen);
@@ -330,7 +330,7 @@ public class MachineService {
             if (recentlyActive || tick % 20 == 0) {
                 screenManager.updateViewersForScreen(machine.screen());
                 machine.screen().updateTray(engine.getTray());
-                machine.screen().updateOverlay(engine.getOverlayLines(tick));
+                machine.screen().updateOverlay(engine.getOverlayLines(tick), engine.getOverlayItems(tick));
                 if (!machine.screen().getViewers().isEmpty()) {
                     byte[] bytes = machine.type().renderer().render(engine, tick, machine.lastClickX, machine.lastClickY);
                     machine.screen().updateBytes(bytes);

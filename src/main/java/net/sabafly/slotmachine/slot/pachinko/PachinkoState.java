@@ -38,10 +38,13 @@ public class PachinkoState {
     public enum Phase {
         IDLE,
         SPINNING,
-        PSEUDO_NEXT,
-        REACH_PREVIEW,
-        SP_REACH,
+        SKULL_COLLECT,
+        WITHER_SUMMON,
+        BATTLE_EQUIP,
+        BATTLE_CLASH,
         PUSH_CHANCE,
+        BATTLE_DEFEAT,
+        REVIVAL,
         JACKPOT_INTRO,
         JACKPOT_ROUND,
         JACKPOT_END
@@ -57,6 +60,7 @@ public class PachinkoState {
     public ShootLane shootLane = ShootLane.LEFT;
     public Mode mode = Mode.NORMAL;
     public int stRemaining = 0;
+    public int rushStreak = 0;
 
     public List<PachinkoStaging.ReserveEntry> hesoReserves = new ArrayList<>();
     public List<PachinkoStaging.ReserveEntry> denchuReserves = new ArrayList<>();
@@ -65,14 +69,19 @@ public class PachinkoState {
     public int phaseTicks = 0;
     public int[] displayDigits = {7, 7, 7};
     public int[] targetDigits = {7, 7, 7};
-    public double[] reelOffset = {6.0, 6.0, 6.0}; // 0.0..8.999 -> digit (index + 1)
+    public double[] reelOffset = {6.0, 6.0, 6.0};
     public boolean[] reelStopped = {true, true, true};
 
     public @Nullable PachinkoStaging.ReserveEntry activeReserve = null;
-    public int pseudoStep = 1;
-    public int pseudoTarget = 1;
-    public PachinkoStaging.PreviewType previewType = PachinkoStaging.PreviewType.NONE;
+    public int skullStep = 1;
+    public int skullTarget = 1;
+    public PachinkoStaging.WeaponTier currentWeapon = PachinkoStaging.WeaponTier.IRON_SWORD;
+    public PachinkoStaging.WitherAttack currentWitherAttack = PachinkoStaging.WitherAttack.BLACK_SKULL;
+    public PachinkoStaging.AllyType currentAlly = PachinkoStaging.AllyType.NONE;
+    public boolean allyJoined = false;
     public boolean hasPushChance = false;
+    public boolean currentSpinRevival = false;
+    public boolean currentSpinRuleBreak = false;
     public int pushFlashTicks = 0;
 
     public boolean currentSpinJackpot = false;
@@ -97,6 +106,7 @@ public class PachinkoState {
         c.shootLane = shootLane;
         c.mode = mode;
         c.stRemaining = stRemaining;
+        c.rushStreak = rushStreak;
         c.hesoReserves = new ArrayList<>(hesoReserves);
         c.denchuReserves = new ArrayList<>(denchuReserves);
         c.phase = phase;
@@ -106,10 +116,15 @@ public class PachinkoState {
         c.reelOffset = reelOffset.clone();
         c.reelStopped = reelStopped.clone();
         c.activeReserve = activeReserve;
-        c.pseudoStep = pseudoStep;
-        c.pseudoTarget = pseudoTarget;
-        c.previewType = previewType;
+        c.skullStep = skullStep;
+        c.skullTarget = skullTarget;
+        c.currentWeapon = currentWeapon;
+        c.currentWitherAttack = currentWitherAttack;
+        c.currentAlly = currentAlly;
+        c.allyJoined = allyJoined;
         c.hasPushChance = hasPushChance;
+        c.currentSpinRevival = currentSpinRevival;
+        c.currentSpinRuleBreak = currentSpinRuleBreak;
         c.pushFlashTicks = pushFlashTicks;
         c.currentSpinJackpot = currentSpinJackpot;
         c.currentSpinReach = currentSpinReach;
@@ -128,6 +143,7 @@ public class PachinkoState {
                 shootLane.name(),
                 mode.name(),
                 stRemaining,
+                rushStreak,
                 new ArrayList<>(hesoReserves),
                 new ArrayList<>(denchuReserves),
                 jackpotTotalRounds,
@@ -163,8 +179,10 @@ public class PachinkoState {
             st.shootLane = parseShootLane(s.shootLane);
             st.mode = parseMode(s.mode);
             st.stRemaining = Math.max(0, s.stRemaining);
+            st.rushStreak = Math.max(0, s.rushStreak);
             if (st.mode == Mode.ST && st.stRemaining == 0) {
                 st.mode = Mode.NORMAL;
+                st.rushStreak = 0;
             }
             st.hesoReserves = sanitizeReserves(s.hesoReserves);
             st.denchuReserves = sanitizeReserves(s.denchuReserves);
@@ -192,17 +210,23 @@ public class PachinkoState {
         for (PachinkoStaging.ReserveEntry e : raw) {
             if (e == null) continue;
             PachinkoStaging.ReserveColor color = e.color() != null ? e.color() : PachinkoStaging.ReserveColor.WHITE;
-            PachinkoStaging.PreviewType preview = e.preview() != null ? e.preview() : PachinkoStaging.PreviewType.NONE;
-            int pseudo = Math.max(1, Math.min(3, e.pseudoCount()));
+            int skulls = Math.max(1, Math.min(3, e.skullCount()));
+            PachinkoStaging.WeaponTier weapon = e.weapon() != null ? e.weapon() : PachinkoStaging.WeaponTier.IRON_SWORD;
+            PachinkoStaging.WitherAttack attack = e.witherAttack() != null ? e.witherAttack() : PachinkoStaging.WitherAttack.BLACK_SKULL;
+            PachinkoStaging.AllyType ally = e.ally() != null ? e.ally() : PachinkoStaging.AllyType.NONE;
             clean.add(new PachinkoStaging.ReserveEntry(
                     e.jackpot(),
                     e.reach(),
                     Math.max(0, e.rounds()),
                     e.enterSt(),
                     color,
-                    pseudo,
-                    preview,
-                    e.hasPushChance()
+                    skulls,
+                    weapon,
+                    attack,
+                    ally,
+                    e.hasPushChance(),
+                    e.revival(),
+                    e.ruleBreak()
             ));
             if (clean.size() >= PachinkoSpec.MAX_RESERVES) {
                 break;
@@ -233,6 +257,7 @@ public class PachinkoState {
             String shootLane,
             String mode,
             int stRemaining,
+            int rushStreak,
             List<PachinkoStaging.ReserveEntry> hesoReserves,
             List<PachinkoStaging.ReserveEntry> denchuReserves,
             int jackpotTotalRounds,

@@ -7,8 +7,8 @@ import java.util.List;
 import java.util.random.RandomGenerator;
 
 /**
- * Scripted, natural-looking pachinko ball trajectory animator sized for a 128x128 (~55cm) board.
- * Replaces heavy physics simulation with curated nail-bounce waypoint animations for LEFT, CENTER, and RIGHT lanes.
+ * Scripted pachinko ball trajectory animator sized for a 128x128 (~55cm) board.
+ * Settings 1..6 visibly adjust Heso/Hakama/Yori nail placement and control Heso entry probability.
  */
 public class PachinkoBallAnimator {
     public static final int FIELD_LEFT = 3;
@@ -25,7 +25,10 @@ public class PachinkoBallAnimator {
 
     public static final int MAX_ACTIVE_BALLS = 24;
 
-    public record Nail(double x, double y) {
+    public record Nail(double x, double y, boolean isInochi) {
+        public Nail(double x, double y) {
+            this(x, y, false);
+        }
     }
 
     public record PocketRect(double x, double y, double width, double height) {
@@ -42,7 +45,8 @@ public class PachinkoBallAnimator {
     public static final PocketRect DENCHU_POCKET = new PocketRect(94, 68, 12, 8);
     public static final PocketRect ATTACKER_POCKET = new PocketRect(92, 95, 14, 9);
 
-    private static final List<Nail> NAILS = createNails();
+    @SuppressWarnings("unchecked")
+    private static final List<Nail>[] NAILS_BY_SETTING = buildNailsBySetting();
 
     private record TrajectoryPreset(double[][] waypoints, int durationTicks, HitType result) {
     }
@@ -148,7 +152,6 @@ public class PachinkoBallAnimator {
 
             double x = pts[idx][0] + (pts[idx + 1][0] - pts[idx][0]) * localT;
             double y = pts[idx][1] + (pts[idx + 1][1] - pts[idx][1]) * localT;
-            // Fade jitter out at launch rail and final pocket entry so pockets look crisp
             double jitterWeight = Math.sin(Math.PI * t);
             view.x = x + jitterX * jitterWeight;
             view.y = y + jitterY * jitterWeight;
@@ -159,29 +162,55 @@ public class PachinkoBallAnimator {
 
     private final List<AnimatedBall> activeBalls = new ArrayList<>();
 
-    private static List<Nail> createNails() {
-        // Real-scale (~55cm / 128px) fine nail layout framing the open center LCD
-        List<Nail> list = new ArrayList<>();
-        double[][] coords = {
-                // Upper crown (Ten-kugi)
-                {48, 10}, {56, 9}, {64, 10},
-                // Left approach (Yorikugi / Kazaguruma area)
-                {16, 30}, {22, 36}, {17, 46}, {24, 54},
-                {16, 66}, {23, 76}, {18, 88}, {28, 94},
-                // Heso funnel (Hakama & Heso)
-                {39, 97}, {47, 101}, {65, 101}, {73, 97},
-                // Right lane guide nails
-                {95, 30}, {102, 40}, {96, 52}, {103, 60},
-                {95, 84}, {103, 88}
-        };
-        for (double[] c : coords) {
-            list.add(new Nail(c[0], c[1]));
+    @SuppressWarnings("unchecked")
+    private static List<Nail>[] buildNailsBySetting() {
+        List<Nail>[] result = new List[PachinkoSpec.MAX_SETTING];
+        for (int s = 1; s <= PachinkoSpec.MAX_SETTING; s++) {
+            PachinkoSpec.NailSetting ns = PachinkoSpec.nailSetting(s);
+            List<Nail> list = new ArrayList<>();
+            // Upper crown (Ten-kugi)
+            list.add(new Nail(48, 10));
+            list.add(new Nail(56, 9));
+            list.add(new Nail(64, 10));
+
+            // Left approach (Yori-kugi: shifts inward toward Heso on higher settings)
+            double yori = ns.yoriBiasX();
+            list.add(new Nail(16, 30));
+            list.add(new Nail(22 + yori * 0.5, 36));
+            list.add(new Nail(17, 46));
+            list.add(new Nail(24 + yori * 0.7, 54));
+            list.add(new Nail(16, 66));
+            list.add(new Nail(23 + yori, 76));
+            list.add(new Nail(18, 88));
+            list.add(new Nail(28 + yori, 94));
+
+            // Hakama funnel pair (dramatically widens on high settings, pinches on low settings)
+            double spread = ns.hakamaSpread();
+            list.add(new Nail(38 - spread, 96));
+            list.add(new Nail(74 + spread, 96));
+            list.add(new Nail(41 - spread * 0.6, 104));
+            list.add(new Nail(71 + spread * 0.6, 104));
+
+            // Heso Inochi-kugi pair (primary visual tell for nail reading: 6px..22px gap!)
+            double gap = ns.inochiHalfGap();
+            list.add(new Nail(56.0 - gap, 101, true));
+            list.add(new Nail(56.0 + gap, 101, true));
+
+            // Right lane guide nails
+            list.add(new Nail(95, 30));
+            list.add(new Nail(102, 40));
+            list.add(new Nail(96, 52));
+            list.add(new Nail(103, 60));
+            list.add(new Nail(95, 84));
+            list.add(new Nail(103, 88));
+
+            result[s - 1] = Collections.unmodifiableList(list);
         }
-        return Collections.unmodifiableList(list);
+        return result;
     }
 
-    public static List<Nail> nails() {
-        return NAILS;
+    public static List<Nail> nailsForSetting(int settingId) {
+        return NAILS_BY_SETTING[PachinkoSpec.clampSetting(settingId) - 1];
     }
 
     public List<PachinkoBall> getBalls() {
@@ -202,6 +231,7 @@ public class PachinkoBallAnimator {
 
     public boolean launchBall(
             PachinkoState.ShootLane lane,
+            int settingId,
             boolean denchuOpen,
             boolean attackerOpen,
             RandomGenerator rng
@@ -209,7 +239,7 @@ public class PachinkoBallAnimator {
         if (activeBalls.size() >= MAX_ACTIVE_BALLS) {
             return false;
         }
-        TrajectoryPreset preset = choosePreset(lane, denchuOpen, attackerOpen, rng);
+        TrajectoryPreset preset = choosePreset(lane, settingId, denchuOpen, attackerOpen, rng);
         double jx = (rng.nextDouble() - 0.5) * 3.0;
         double jy = (rng.nextDouble() - 0.5) * 2.0;
         activeBalls.add(new AnimatedBall(preset, jx, jy));
@@ -231,16 +261,18 @@ public class PachinkoBallAnimator {
 
     private TrajectoryPreset choosePreset(
             PachinkoState.ShootLane lane,
+            int settingId,
             boolean denchuOpen,
             boolean attackerOpen,
             RandomGenerator rng
     ) {
+        PachinkoSpec.NailSetting ns = PachinkoSpec.nailSetting(settingId);
         int roll = rng.nextInt(100);
         return switch (lane) {
-            case LEFT -> roll < 5
+            case LEFT -> roll < ns.leftHesoPercent()
                     ? LEFT_HESO_PRESETS[rng.nextInt(LEFT_HESO_PRESETS.length)]
                     : LEFT_OUT_PRESETS[rng.nextInt(LEFT_OUT_PRESETS.length)];
-            case CENTER -> roll < 5
+            case CENTER -> roll < ns.centerHesoPercent()
                     ? CENTER_HESO_PRESETS[rng.nextInt(CENTER_HESO_PRESETS.length)]
                     : CENTER_OUT_PRESETS[rng.nextInt(CENTER_OUT_PRESETS.length)];
             case RIGHT -> {
