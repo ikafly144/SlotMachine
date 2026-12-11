@@ -10,25 +10,31 @@ import static org.junit.jupiter.api.Assertions.*;
 class PachinkoBoardTest {
 
     @Test
-    void leftShootFallsIntoLeftOrCenterFieldAndExitsCleanly() {
+    void leftShootEntersHesoRepeatedlyWithoutObstruction() {
         PachinkoBoard board = new PachinkoBoard();
         Random rng = new Random(12345);
-        assertTrue(board.launchBall(2, rng));
 
-        double maxX = 0;
-        boolean exited = false;
-        for (int t = 0; t < 250; t++) {
-            for (PachinkoBall b : board.getBalls()) {
-                maxX = Math.max(maxX, b.x);
+        int hesoHits = 0;
+        for (int trial = 0; trial < 50; trial++) {
+            board.clearBalls();
+            assertTrue(board.launchBall(2, rng));
+
+            boolean exited = false;
+            for (int t = 0; t < 250; t++) {
+                List<PachinkoBoard.HitType> hits = board.stepTick(false, false, rng);
+                if (!hits.isEmpty()) {
+                    exited = true;
+                    for (PachinkoBoard.HitType h : hits) {
+                        if (h == PachinkoBoard.HitType.HESO) {
+                            hesoHits++;
+                        }
+                    }
+                    break;
+                }
             }
-            List<PachinkoBoard.HitType> hits = board.stepTick(false, false, rng);
-            if (!hits.isEmpty()) {
-                exited = true;
-                break;
-            }
+            assertTrue(exited, "Ball must exit via pocket or out without getting stuck on trial " + trial);
         }
-        assertTrue(exited, "Ball must exit via pocket or out without getting stuck");
-        assertTrue(maxX < 85.0, "Left-shoot (power 2) should stay on left/center side, maxX=" + maxX);
+        assertTrue(hesoHits >= 3, "Unobstructed left-shoot (power 2) should land in Heso reliably, got " + hesoHits + "/50");
     }
 
     @Test

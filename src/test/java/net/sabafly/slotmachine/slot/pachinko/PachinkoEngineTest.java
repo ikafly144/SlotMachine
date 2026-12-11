@@ -6,7 +6,9 @@ import net.sabafly.slotmachine.slot.MachineSnapshot;
 import net.sabafly.slotmachine.slot.SlotStats;
 import org.junit.jupiter.api.Test;
 
+import java.util.EnumSet;
 import java.util.Random;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -50,40 +52,57 @@ class PachinkoEngineTest {
     }
 
     @Test
-    void debugForcedJackpotProgressesThroughRoundsAndEntersSt() {
+    void forcedJackpotRunsFullModernStagingWithInteractivePushButtonAndEntersSt() {
+        Random rng = new Random(99);
         PachinkoState st = new PachinkoState();
         st.coin = 200;
-        st.hesoReserves = 1;
+        st.hesoReserves.add(PachinkoStaging.createForcedJackpot(rng, PachinkoSpec.SMALL_ROUNDS, true));
         st.handlePower = 5;
         st.shooting = true;
+
         PachinkoEngine engine = new PachinkoEngine(
                 PachinkoMachineType.ID, 4, st, new SlotStats(), () -> 5
         );
-        engine.nextDebugFlag(); // JACKPOT_4R
-        assertEquals("JACKPOT_4R", engine.getDebugFlagName());
 
-        Random rng = new Random(99);
-        boolean sawJackpotRound = false;
+        Set<PachinkoState.Phase> visited = EnumSet.noneOf(PachinkoState.Phase.class);
+        boolean clickedPush = false;
         boolean enteredSt = false;
-        for (int t = 0; t < 1200; t++) {
+
+        for (int t = 0; t < 1500; t++) {
             engine.tickWithRandom(t, rng, MachineContext.NOOP);
             PachinkoState cur = engine.getStateSnapshot();
-            if (cur.phase == PachinkoState.Phase.JACKPOT_ROUND) {
-                sawJackpotRound = true;
+            visited.add(cur.phase);
+
+            if (cur.phase == PachinkoState.Phase.PUSH_CHANCE && !clickedPush) {
+                // Click inside PUSH_BUTTON (34..78, 58..80) for immediate reveal
+                engine.handleClick(50, 68, false, t * 50L, MachineContext.NOOP);
+                clickedPush = true;
+                PachinkoState afterPush = engine.getStateSnapshot();
+                assertEquals(PachinkoState.Phase.JACKPOT_INTRO, afterPush.phase,
+                        "Clicking PUSH! during PUSH_CHANCE must reveal jackpot immediately");
             }
-            if (sawJackpotRound && cur.mode == PachinkoState.Mode.ST && cur.stRemaining > 0) {
+
+            if (visited.contains(PachinkoState.Phase.JACKPOT_ROUND)
+                    && cur.mode == PachinkoState.Mode.ST
+                    && cur.stRemaining > 0) {
                 enteredSt = true;
                 break;
             }
         }
-        assertTrue(sawJackpotRound, "Forced jackpot should enter JACKPOT_ROUND");
+
+        assertTrue(visited.contains(PachinkoState.Phase.PSEUDO_NEXT), "Should play pseudo-continuous phase");
+        assertTrue(visited.contains(PachinkoState.Phase.REACH_PREVIEW), "Should play fish school/bubble preview");
+        assertTrue(visited.contains(PachinkoState.Phase.SP_REACH), "Should play SP reach");
+        assertTrue(clickedPush, "Should reach PUSH_CHANCE and accept click");
+        assertTrue(visited.contains(PachinkoState.Phase.JACKPOT_ROUND), "Should enter JACKPOT_ROUND");
         assertTrue(enteredSt, "Jackpot completion should enter ST mode");
         assertEquals(1, engine.getStatsSnapshot().totalBonusCount);
     }
 
     @Test
-    void snapshotAndStateJsonRoundTripPreserveModeReservesAndBallsInFlight() {
+    void snapshotAndStateJsonRoundTripPreserveReserveColorsAndBallsInFlight() {
         PachinkoMachineType type = new PachinkoMachineType(() -> 5);
+        Random rng = new Random(7);
         PachinkoState st = new PachinkoState();
         st.coin = 120;
         st.tray = 300;
@@ -92,17 +111,21 @@ class PachinkoEngineTest {
         st.handlePower = 4;
         st.mode = PachinkoState.Mode.ST;
         st.stRemaining = 19;
-        st.hesoReserves = 2;
-        st.denchuReserves = 3;
+        st.hesoReserves.add(new PachinkoStaging.ReserveEntry(
+                false, true, 0, false, PachinkoStaging.ReserveColor.RED, 2, PachinkoStaging.PreviewType.BUBBLES, true));
+        st.hesoReserves.add(new PachinkoStaging.ReserveEntry(
+                false, false, 0, false, PachinkoStaging.ReserveColor.BLUE, 1, PachinkoStaging.PreviewType.NONE, false));
+        st.denchuReserves.add(PachinkoStaging.createForcedJackpot(rng, 10, true));
+        st.denchuReserves.add(new PachinkoStaging.ReserveEntry(
+                false, true, 0, false, PachinkoStaging.ReserveColor.GREEN, 1, PachinkoStaging.PreviewType.FISH_SCHOOL, true));
 
         PachinkoEngine engine = new PachinkoEngine(
                 PachinkoMachineType.ID, 6, st, new SlotStats(), () -> 5
         );
-        // Launch 1 ball in flight
-        engine.tickWithRandom(0, new Random(7), MachineContext.NOOP);
+        // Tick 0 launches 1 ball and consumes 1 denchu reserve to start spin
+        engine.tickWithRandom(0, rng, MachineContext.NOOP);
 
         MachineSnapshot snap = engine.snapshot();
-        // Launched ball is accounted for in persisted coin
         assertEquals(120, snap.coin());
         assertEquals(300, snap.tray());
         assertEquals(6, snap.settingId());
@@ -124,15 +147,30 @@ class PachinkoEngineTest {
         assertEquals(4, r.handlePower);
         assertEquals(PachinkoState.Mode.ST, r.mode);
         assertEquals(19, r.stRemaining);
-        assertEquals(2, r.hesoReserves);
-        assertEquals(2, r.denchuReserves); // 1 denchu reserve consumed to start spin on tick 0
+        assertEquals(2, r.hesoReserves.size());
+        assertEquals(PachinkoStaging.ReserveColor.RED, r.hesoReserves.get(0).color());
+        assertEquals(PachinkoStaging.ReserveColor.BLUE, r.hesoReserves.get(1).color());
+        assertEquals(1, r.denchuReserves.size());
+        assertEquals(PachinkoStaging.ReserveColor.GREEN, r.denchuReserves.get(0).color());
     }
 
     @Test
-    void rendererProducesFull128x128MapBytes() {
+    void rendererProducesFull128x128MapBytesAcrossAllStagingPhases() {
         PachinkoMachineType type = new PachinkoMachineType(() -> 5);
-        PachinkoEngine engine = (PachinkoEngine) type.createNewEngine();
-        byte[] bytes = type.renderer().render(engine, 10L, 20, 110);
-        assertEquals(128 * 128, bytes.length);
+        for (PachinkoState.Phase phase : PachinkoState.Phase.values()) {
+            PachinkoState st = new PachinkoState();
+            st.phase = phase;
+            st.phaseTicks = 8;
+            st.pseudoStep = 3;
+            st.previewType = PachinkoStaging.PreviewType.FISH_SCHOOL;
+            st.hesoReserves.add(new PachinkoStaging.ReserveEntry(
+                    true, true, 10, true, PachinkoStaging.ReserveColor.RAINBOW, 3,
+                    PachinkoStaging.PreviewType.FISH_SCHOOL, true));
+            PachinkoEngine engine = new PachinkoEngine(
+                    PachinkoMachineType.ID, 1, st, new SlotStats(), () -> 5
+            );
+            byte[] bytes = type.renderer().render(engine, 12L, 50, 68);
+            assertEquals(128 * 128, bytes.length, "Render failed for phase " + phase);
+        }
     }
 }

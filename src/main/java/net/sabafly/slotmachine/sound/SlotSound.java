@@ -217,6 +217,31 @@ public class SlotSound {
             new Note(NOTE_BIT, 1.587401f, 2, 0.8f)
     ));
 
+
+    public static final SlotSound PACHINKO_RESERVE_HOT = new SlotSound(List.of(
+            new Note(NOTE_BELL, 1.414214f, 0, 1.0f),
+            new Note(NOTE_BELL, 1.781797f, 2, 1.1f),
+            new Note(NOTE_PLING, 2.0f, 2, 1.1f)
+    ));
+
+    public static final SlotSound PACHINKO_PSEUDO_NEXT = new SlotSound(List.of(
+            new Note(NOTE_PLING, 1.189207f, 0, 1.0f),
+            new Note(NOTE_PLING, 1.587401f, 2, 1.1f)
+    ));
+
+    public static final SlotSound PACHINKO_FISH_SCHOOL = new SlotSound(List.of(
+            new Note(NOTE_CHIME, 1.189207f, 0, 1.0f),
+            new Note(NOTE_CHIME, 1.414214f, 1, 1.0f),
+            new Note(NOTE_CHIME, 1.587401f, 1, 1.0f),
+            new Note(NOTE_CHIME, 1.781797f, 1, 1.1f),
+            new Note(NOTE_CHIME, 2.0f, 1, 1.1f)
+    ));
+
+    public static final SlotSound PACHINKO_PUSH = new SlotSound(List.of(
+            new Note(PISTON_CONTRACT, 1.2f, 0, 1.0f),
+            new Note(NOTE_PLING, 1.781797f, 1, 1.2f)
+    ));
+
     private final List<Note> notes;
     private final int totalDurationTicks;
 

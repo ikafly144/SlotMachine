@@ -4,6 +4,9 @@ import com.google.gson.Gson;
 import com.google.gson.JsonSyntaxException;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.List;
+
 public class PachinkoState {
     private static final Gson GSON = new Gson();
 
@@ -15,7 +18,10 @@ public class PachinkoState {
     public enum Phase {
         IDLE,
         SPINNING,
-        REACH,
+        PSEUDO_NEXT,
+        REACH_PREVIEW,
+        SP_REACH,
+        PUSH_CHANCE,
         JACKPOT_INTRO,
         JACKPOT_ROUND,
         JACKPOT_END
@@ -30,13 +36,22 @@ public class PachinkoState {
     public int handlePower = 2; // 1-2: left, 3: center, 4-5: right
     public Mode mode = Mode.NORMAL;
     public int stRemaining = 0;
-    public int hesoReserves = 0;
-    public int denchuReserves = 0;
+
+    public List<PachinkoStaging.ReserveEntry> hesoReserves = new ArrayList<>();
+    public List<PachinkoStaging.ReserveEntry> denchuReserves = new ArrayList<>();
 
     public Phase phase = Phase.IDLE;
     public int phaseTicks = 0;
     public int[] displayDigits = {7, 7, 7};
     public int[] targetDigits = {7, 7, 7};
+
+    public @Nullable PachinkoStaging.ReserveEntry activeReserve = null;
+    public int pseudoStep = 1;
+    public int pseudoTarget = 1;
+    public PachinkoStaging.PreviewType previewType = PachinkoStaging.PreviewType.NONE;
+    public boolean hasPushChance = false;
+    public int pushFlashTicks = 0;
+
     public boolean currentSpinJackpot = false;
     public boolean currentSpinReach = false;
     public int currentSpinRounds = 0;
@@ -58,12 +73,18 @@ public class PachinkoState {
         c.handlePower = handlePower;
         c.mode = mode;
         c.stRemaining = stRemaining;
-        c.hesoReserves = hesoReserves;
-        c.denchuReserves = denchuReserves;
+        c.hesoReserves = new ArrayList<>(hesoReserves);
+        c.denchuReserves = new ArrayList<>(denchuReserves);
         c.phase = phase;
         c.phaseTicks = phaseTicks;
         c.displayDigits = displayDigits.clone();
         c.targetDigits = targetDigits.clone();
+        c.activeReserve = activeReserve;
+        c.pseudoStep = pseudoStep;
+        c.pseudoTarget = pseudoTarget;
+        c.previewType = previewType;
+        c.hasPushChance = hasPushChance;
+        c.pushFlashTicks = pushFlashTicks;
         c.currentSpinJackpot = currentSpinJackpot;
         c.currentSpinReach = currentSpinReach;
         c.currentSpinRounds = currentSpinRounds;
@@ -82,8 +103,8 @@ public class PachinkoState {
                 handlePower,
                 mode.name(),
                 stRemaining,
-                hesoReserves,
-                denchuReserves,
+                new ArrayList<>(hesoReserves),
+                new ArrayList<>(denchuReserves),
                 jackpotTotalRounds,
                 jackpotCurrentRound,
                 jackpotRoundBalls,
@@ -121,8 +142,8 @@ public class PachinkoState {
             if (st.mode == Mode.ST && st.stRemaining == 0) {
                 st.mode = Mode.NORMAL;
             }
-            st.hesoReserves = Math.max(0, Math.min(PachinkoSpec.MAX_RESERVES, s.hesoReserves));
-            st.denchuReserves = Math.max(0, Math.min(PachinkoSpec.MAX_RESERVES, s.denchuReserves));
+            st.hesoReserves = sanitizeReserves(s.hesoReserves);
+            st.denchuReserves = sanitizeReserves(s.denchuReserves);
             if (s.inJackpot && s.jackpotTotalRounds > 0) {
                 st.phase = Phase.JACKPOT_ROUND;
                 st.jackpotTotalRounds = s.jackpotTotalRounds;
@@ -135,6 +156,35 @@ public class PachinkoState {
             // Fall back to clean defaults
         }
         return st;
+    }
+
+    private static List<PachinkoStaging.ReserveEntry> sanitizeReserves(
+            @Nullable List<PachinkoStaging.ReserveEntry> raw
+    ) {
+        List<PachinkoStaging.ReserveEntry> clean = new ArrayList<>();
+        if (raw == null) {
+            return clean;
+        }
+        for (PachinkoStaging.ReserveEntry e : raw) {
+            if (e == null) continue;
+            PachinkoStaging.ReserveColor color = e.color() != null ? e.color() : PachinkoStaging.ReserveColor.WHITE;
+            PachinkoStaging.PreviewType preview = e.preview() != null ? e.preview() : PachinkoStaging.PreviewType.NONE;
+            int pseudo = Math.max(1, Math.min(3, e.pseudoCount()));
+            clean.add(new PachinkoStaging.ReserveEntry(
+                    e.jackpot(),
+                    e.reach(),
+                    Math.max(0, e.rounds()),
+                    e.enterSt(),
+                    color,
+                    pseudo,
+                    preview,
+                    e.hasPushChance()
+            ));
+            if (clean.size() >= PachinkoSpec.MAX_RESERVES) {
+                break;
+            }
+        }
+        return clean;
     }
 
     private static Mode parseMode(@Nullable String raw) {
@@ -151,8 +201,8 @@ public class PachinkoState {
             int handlePower,
             String mode,
             int stRemaining,
-            int hesoReserves,
-            int denchuReserves,
+            List<PachinkoStaging.ReserveEntry> hesoReserves,
+            List<PachinkoStaging.ReserveEntry> denchuReserves,
             int jackpotTotalRounds,
             int jackpotCurrentRound,
             int jackpotRoundBalls,
