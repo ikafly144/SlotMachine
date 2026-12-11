@@ -22,7 +22,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * so players can sit ~1.3 blocks in front of a machine and control it via A/D/Space/Shift.
  */
 public class VirtualSeatManager {
-    public static final double SEAT_FORWARD_DISTANCE = 1.30;
+    public static final double SEAT_FORWARD_DISTANCE = 0.6;
     // Minecraft 1.20.5+ / 1.21+ / 26.x: Player eye height (1.62) minus Player VEHICLE attachment (0.60) on 0-height TextDisplay = +1.02
     public static final double PLAYER_RIDING_EYE_HEIGHT = 1.02;
     public static final double SEAT_SPAWN_Y_OFFSET = -PLAYER_RIDING_EYE_HEIGHT;
