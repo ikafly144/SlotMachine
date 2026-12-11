@@ -2,11 +2,11 @@ package net.sabafly.slotmachine.menu;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
-import net.sabafly.slotmachine.service.MachineService.ManagedMachine;
-import net.sabafly.slotmachine.slot.SlotRamData;
-import net.sabafly.slotmachine.slot.SlotStatus;
-import net.sabafly.slotmachine.slot.SlotStats;
 import net.sabafly.slotmachine.config.MessageService;
+import net.sabafly.slotmachine.service.MachineService.ManagedMachine;
+import net.sabafly.slotmachine.slot.SlotMachineEngine;
+import net.sabafly.slotmachine.slot.SlotStats;
+import net.sabafly.slotmachine.slot.SlotStatus;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.Inventory;
@@ -42,9 +42,9 @@ public class ConfigMenu extends BaseMenu {
 
     public void refresh() {
         Inventory inv = getInventory();
-        var engine = machine.engine();
-        SlotRamData ram = engine.getRamSnapshot();
+        SlotMachineEngine engine = machine.engine();
         SlotStats stats = engine.getStatsSnapshot();
+        String flagName = engine.getDebugFlagName();
 
         inv.setItem(0, button(
                 Material.REDSTONE_BLOCK,
@@ -59,7 +59,7 @@ public class ConfigMenu extends BaseMenu {
                 messages.get("menu.config-flag-name"),
                 "TOGGLE_FLAG",
                 messages.getList("menu.config-flag-lore",
-                        Placeholder.unparsed("flag", ram.estOutcome != null ? ram.estOutcome.flag().name() : "null"))
+                        Placeholder.unparsed("flag", flagName != null ? flagName : "null"))
         ));
 
         inv.setItem(2, button(
@@ -91,11 +91,12 @@ public class ConfigMenu extends BaseMenu {
                 "NONE",
                 messages.getList("menu.config-info-lore",
                         Placeholder.unparsed("uuid", machine.id().toString()),
+                        Placeholder.unparsed("type", machine.type().id().asString()),
                         Placeholder.unparsed("setting", String.valueOf(engine.getSettingId())),
                         Placeholder.unparsed("debug", String.valueOf(engine.isDebug())),
                         Placeholder.unparsed("status", engine.getStatus().name()),
-                        Placeholder.unparsed("credit", String.valueOf(ram.coin)),
-                        Placeholder.unparsed("tray", String.valueOf(ram.tray)),
+                        Placeholder.unparsed("credit", String.valueOf(engine.getCredit())),
+                        Placeholder.unparsed("tray", String.valueOf(engine.getTray())),
                         Placeholder.unparsed("total_pay_in", String.valueOf(stats.totalPayIn)),
                         Placeholder.unparsed("total_pay_out", String.valueOf(stats.totalPayOut)),
                         Placeholder.unparsed("total_bonus", String.valueOf(stats.totalBonusCount)),

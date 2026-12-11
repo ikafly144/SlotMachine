@@ -6,8 +6,6 @@ import net.sabafly.slotmachine.config.PluginConfig;
 
 import java.nio.file.Path;
 import java.sql.Connection;
-import java.sql.DatabaseMetaData;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 
@@ -82,20 +80,13 @@ public class DatabaseManager implements AutoCloseable {
                         facing VARCHAR(16) NOT NULL,
                         frame_visible BOOLEAN NOT NULL DEFAULT TRUE,
                         frame_glowing BOOLEAN NOT NULL DEFAULT FALSE,
-                        wheel_set VARCHAR(32) NOT NULL,
-                        setting_set VARCHAR(32) NOT NULL,
+                        machine_type VARCHAR(128) NOT NULL,
                         setting_id INT NOT NULL,
                         coin BIGINT NOT NULL DEFAULT 0,
                         tray BIGINT NOT NULL DEFAULT 0,
                         pay_out BIGINT NOT NULL DEFAULT 0,
-                        est_flag VARCHAR(32),
-                        est_cherry BOOLEAN NOT NULL DEFAULT FALSE,
-                        est_early BOOLEAN NOT NULL DEFAULT FALSE,
                         game_count BIGINT NOT NULL DEFAULT 0,
-                        bonus_coin_count INT NOT NULL DEFAULT 0,
-                        bonus_flag VARCHAR(32),
-                        bonus_announced BOOLEAN NOT NULL DEFAULT FALSE,
-                        replay BOOLEAN NOT NULL DEFAULT FALSE,
+                        state_json TEXT,
                         total_pay_in BIGINT NOT NULL DEFAULT 0,
                         total_pay_out BIGINT NOT NULL DEFAULT 0,
                         total_game_count BIGINT NOT NULL DEFAULT 0,
@@ -104,27 +95,7 @@ public class DatabaseManager implements AutoCloseable {
                         total_big_bonus_count INT NOT NULL DEFAULT 0
                     )
                     """);
-            if (!hasColumn(conn, "slot_machines", "tray")) {
-                stmt.execute("ALTER TABLE slot_machines ADD COLUMN tray BIGINT NOT NULL DEFAULT 0");
-            }
         }
-    }
-
-    private static boolean hasColumn(Connection conn, String tableName, String columnName) throws SQLException {
-        DatabaseMetaData meta = conn.getMetaData();
-        String catalog = conn.getCatalog();
-        String schema = conn.getSchema();
-        for (String tableCandidate : new String[]{tableName, tableName.toUpperCase()}) {
-            try (ResultSet rs = meta.getColumns(catalog, schema, tableCandidate, null)) {
-                while (rs.next()) {
-                    String found = rs.getString("COLUMN_NAME");
-                    if (columnName.equalsIgnoreCase(found)) {
-                        return true;
-                    }
-                }
-            }
-        }
-        return false;
     }
 
     public Connection getConnection() throws SQLException {
@@ -133,7 +104,7 @@ public class DatabaseManager implements AutoCloseable {
 
     @Override
     public void close() {
-        if (!dataSource.isClosed()) {
+        if (dataSource != null && !dataSource.isClosed()) {
             dataSource.close();
         }
     }

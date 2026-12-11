@@ -1,6 +1,8 @@
-package net.sabafly.slotmachine.packet;
+package net.sabafly.slotmachine.slot.juggler;
 
-import net.sabafly.slotmachine.slot.*;
+import net.sabafly.slotmachine.packet.MapCanvas;
+import net.sabafly.slotmachine.slot.SlotMachineEngine;
+import net.sabafly.slotmachine.slot.SlotMachineRenderer;
 
 import javax.imageio.ImageIO;
 import java.awt.*;
@@ -11,7 +13,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Objects;
 
-public class SlotScreenRenderer {
+public class JugglerScreenRenderer implements SlotMachineRenderer {
     public static final int REEL_ICON_WIDTH = 31;
     public static final int REEL_ICON_HEIGHT = 14;
 
@@ -36,7 +38,7 @@ public class SlotScreenRenderer {
     }
 
     private static BufferedImage loadImage(String path) {
-        try (InputStream stream = SlotScreenRenderer.class.getResourceAsStream(path)) {
+        try (InputStream stream = JugglerScreenRenderer.class.getResourceAsStream(path)) {
             Objects.requireNonNull(stream, "Missing asset: " + path);
             return ImageIO.read(stream);
         } catch (Exception e) {
@@ -79,13 +81,21 @@ public class SlotScreenRenderer {
         return null;
     }
 
-    public byte[] render(SlotEngine engine, long tick, int lastClickX, int lastClickY) {
+    @Override
+    public byte[] render(SlotMachineEngine engine, long tick, int lastClickX, int lastClickY) {
+        if (!(engine instanceof JugglerEngine juggler)) {
+            throw new IllegalArgumentException("Expected JugglerEngine, got: " + engine.getClass().getName());
+        }
+        return renderJuggler(juggler, tick, lastClickX, lastClickY);
+    }
+
+    public byte[] renderJuggler(JugglerEngine engine, long tick, int lastClickX, int lastClickY) {
         MapCanvas canvas = new MapCanvas();
         canvas.drawImage(BASE_IMG, 0, 0);
         canvas.drawImage(renderReels(engine, tick), 16, 16);
         canvas.drawImage(LIGHTING_IMG, 0, 0);
 
-        SlotRamData ram = engine.getRamSnapshot();
+        JugglerRamData ram = engine.getRamSnapshot();
         if (ram.bonusAnnounced) {
             canvas.drawImage(GOGO_IMG, 0, 47);
         }
@@ -116,7 +126,7 @@ public class SlotScreenRenderer {
         return canvas.toMapBytes();
     }
 
-    private BufferedImage renderReels(SlotEngine engine, long tick) {
+    private BufferedImage renderReels(JugglerEngine engine, long tick) {
         List<List<BufferedImage>> reelImages = new ArrayList<>(3);
         for (ReelPosition pos : ReelPosition.values()) {
             Reel reel = engine.getReel(pos);

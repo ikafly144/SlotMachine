@@ -1,9 +1,11 @@
 package net.sabafly.slotmachine.service;
 
+import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.sabafly.slotmachine.Permissions;
 import net.sabafly.slotmachine.config.MessageService;
-import net.sabafly.slotmachine.slot.SettingSet;
+import net.sabafly.slotmachine.slot.SlotMachineRegistry;
+import net.sabafly.slotmachine.slot.SlotMachineType;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.enchantments.Enchantment;
@@ -20,6 +22,7 @@ public class AdminItemService {
     public static final String PERM_SETTING_WAND = Permissions.SETTING;
     public static final String PERM_PLACER = Permissions.PLACE;
     public static final int SETTING_RANDOM = 0;
+    public static final int MAX_SETTING = 6;
 
     public enum AdminItemType {
         ADMIN_WAND("admin_wand", PERM_ADMIN_WAND),
@@ -55,12 +58,16 @@ public class AdminItemService {
 
     private final NamespacedKey itemTypeKey;
     private final NamespacedKey settingValueKey;
+    private final NamespacedKey machineTypeKey;
     private final MessageService messages;
+    private final SlotMachineRegistry registry;
 
-    public AdminItemService(Plugin plugin, MessageService messages) {
+    public AdminItemService(Plugin plugin, MessageService messages, SlotMachineRegistry registry) {
         this.itemTypeKey = new NamespacedKey(plugin, "admin_item_type");
         this.settingValueKey = new NamespacedKey(plugin, "setting_value");
+        this.machineTypeKey = new NamespacedKey(plugin, "machine_type");
         this.messages = messages;
+        this.registry = registry;
     }
 
     public ItemStack createItem(AdminItemType type) {
@@ -90,14 +97,12 @@ public class AdminItemService {
     }
 
     public ItemStack createPlacer() {
+        return createPlacer(registry.getDefault());
+    }
+
+    public ItemStack createPlacer(SlotMachineType machineType) {
         ItemStack item = new ItemStack(Material.JUKEBOX);
-        ItemMeta meta = item.getItemMeta();
-        meta.displayName(messages.get("item.placer-name"));
-        meta.lore(messages.getList("item.placer-lore"));
-        meta.addEnchant(Enchantment.INFINITY, 1, true);
-        meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
-        meta.getPersistentDataContainer().set(itemTypeKey, PersistentDataType.STRING, AdminItemType.PLACER.id());
-        item.setItemMeta(meta);
+        applyPlacerMeta(item, machineType);
         return item;
     }
 
@@ -107,6 +112,28 @@ public class AdminItemService {
         }
         String raw = item.getItemMeta().getPersistentDataContainer().get(itemTypeKey, PersistentDataType.STRING);
         return AdminItemType.fromId(raw);
+    }
+
+    public Key getPlacerMachineType(@Nullable ItemStack item) {
+        if (getItemType(item) != AdminItemType.PLACER) {
+            return registry.getDefault().id();
+        }
+        String raw = item.getItemMeta().getPersistentDataContainer().get(machineTypeKey, PersistentDataType.STRING);
+        Key parsed = SlotMachineRegistry.parseKey(raw);
+        if (parsed != null && registry.get(parsed) != null) {
+            return parsed;
+        }
+        return registry.getDefault().id();
+    }
+
+    public SlotMachineType cyclePlacerMachineType(ItemStack item) {
+        Key current = getPlacerMachineType(item);
+        SlotMachineType next = registry.nextType(current);
+        if (next == null) {
+            next = registry.getDefault();
+        }
+        applyPlacerMeta(item, next);
+        return next;
     }
 
     public int getSettingWandValue(@Nullable ItemStack item) {
@@ -131,21 +158,37 @@ public class AdminItemService {
     }
 
     public static int nextSettingMode(int current) {
-        if (current <= SETTING_RANDOM || current > SettingSet.MAX_SETTING) {
+        if (current <= SETTING_RANDOM || current > MAX_SETTING) {
             return 1;
         }
-        return current == SettingSet.MAX_SETTING ? SETTING_RANDOM : current + 1;
+        return current == MAX_SETTING ? SETTING_RANDOM : current + 1;
     }
 
     public static int normalizeSettingValue(int value) {
         if (value == SETTING_RANDOM) {
             return SETTING_RANDOM;
         }
-        return Math.max(1, Math.min(SettingSet.MAX_SETTING, value));
+        return Math.max(1, Math.min(MAX_SETTING, value));
     }
 
     public static String formatSettingLabel(int settingValue) {
         return settingValue == SETTING_RANDOM ? "RANDOM" : String.valueOf(settingValue);
+    }
+
+    private void applyPlacerMeta(ItemStack item, SlotMachineType machineType) {
+        ItemMeta meta = item.getItemMeta();
+        meta.displayName(messages.get("item.placer-name",
+                Placeholder.unparsed("type", machineType.displayName()),
+                Placeholder.unparsed("type_id", machineType.id().asString())));
+        meta.lore(messages.getList("item.placer-lore",
+                Placeholder.unparsed("type", machineType.displayName()),
+                Placeholder.unparsed("type_id", machineType.id().asString())));
+        meta.addEnchant(Enchantment.INFINITY, 1, true);
+        meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
+        PersistentDataContainer pdc = meta.getPersistentDataContainer();
+        pdc.set(itemTypeKey, PersistentDataType.STRING, AdminItemType.PLACER.id());
+        pdc.set(machineTypeKey, PersistentDataType.STRING, machineType.id().asString());
+        item.setItemMeta(meta);
     }
 
     private void applySettingWandMeta(ItemStack item, int settingValue) {

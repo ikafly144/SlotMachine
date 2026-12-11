@@ -1,24 +1,34 @@
-package net.sabafly.slotmachine.slot;
+package net.sabafly.slotmachine.slot.juggler;
 
+import net.kyori.adventure.key.Key;
+import net.sabafly.slotmachine.slot.CashoutResult;
+import net.sabafly.slotmachine.slot.MachineContext;
+import net.sabafly.slotmachine.slot.MachineSnapshot;
+import net.sabafly.slotmachine.slot.SlotMachineEngine;
+import net.sabafly.slotmachine.slot.SlotStats;
+import net.sabafly.slotmachine.slot.SlotStatus;
+import net.sabafly.slotmachine.sound.SlotSound;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.random.RandomGenerator;
 
-public class SlotEngine {
+public class JugglerEngine implements SlotMachineEngine {
 
     public static final int BIG_BONUS_MAX_COINS = 252;
     public static final int REGULAR_BONUS_MAX_COINS = 96;
     public static final long MAX_CREDIT = 50L;
     public static final long WAIT_MILLIS = 4100L;
 
+    private final Key typeId;
     private final WheelSet wheelSet;
     private final SettingSet settingSet;
     private final Reel[] reels;
-    private final SlotRamData ram;
+    private final JugglerRamData ram;
     private final SlotStats stats;
 
     private int settingId;
@@ -30,11 +40,19 @@ public class SlotEngine {
     private @Nullable PayLine highlightLine = null;
     private @Nullable Flag highlightFlag = null;
 
-    public SlotEngine(WheelSet wheelSet, SettingSet settingSet, int settingId) {
-        this(wheelSet, settingSet, settingId, new SlotRamData(), new SlotStats());
+    public JugglerEngine(WheelSet wheelSet, SettingSet settingSet, int settingId) {
+        this(JugglerMachineType.ID, wheelSet, settingSet, settingId, new JugglerRamData(), new SlotStats());
     }
 
-    public SlotEngine(WheelSet wheelSet, SettingSet settingSet, int settingId, SlotRamData ram, SlotStats stats) {
+    public JugglerEngine(
+            Key typeId,
+            WheelSet wheelSet,
+            SettingSet settingSet,
+            int settingId,
+            JugglerRamData ram,
+            SlotStats stats
+    ) {
+        this.typeId = typeId;
         this.wheelSet = wheelSet;
         this.settingSet = settingSet;
         this.settingId = Math.max(1, Math.min(settingSet.size(), settingId));
@@ -45,6 +63,118 @@ public class SlotEngine {
                 new Reel(wheelSet.getPatterns(ReelPosition.CENTER), ReelPosition.CENTER),
                 new Reel(wheelSet.getPatterns(ReelPosition.RIGHT), ReelPosition.RIGHT)
         };
+    }
+
+    @Override
+    public Key typeId() {
+        return typeId;
+    }
+
+    @Override
+    public void onLoad(MachineContext context) {
+        if (isBonusNow()) {
+            context.startBgmLoop(SlotSound.BIG_BGM, 6, this::isBonusNow, SlotSound.BIG_END);
+        }
+    }
+
+    @Override
+    public void tick(long tick, long nowMs, MachineContext context) {
+        if (getStatus() == SlotStatus.WAITING) {
+            StartResult waitResult = processWaitTick(ThreadLocalRandom.current(), nowMs);
+            if (waitResult == StartResult.STARTED) {
+                playStartSound(context);
+            }
+        }
+        stepReels(tick);
+        if (processPayoutTick(tick)) {
+            context.playSound(SlotSound.PAYOUT_TICK);
+        }
+    }
+
+    @Override
+    public void handleClick(int px, int py, boolean isAttack, long nowMs, MachineContext context) {
+        if (isAttack) return;
+
+        JugglerScreenRenderer.ButtonAction action = JugglerScreenRenderer.hitTest(px, py);
+        if (action == null) return;
+
+        switch (action) {
+            case STOP_LEFT -> handleStop(ReelPosition.LEFT, context);
+            case STOP_CENTER -> handleStop(ReelPosition.CENTER, context);
+            case STOP_RIGHT -> handleStop(ReelPosition.RIGHT, context);
+            case START_LEVER -> {
+                StartResult result = start(ThreadLocalRandom.current(), nowMs);
+                if (result == StartResult.STARTED) {
+                    playStartSound(context);
+                } else if (result == StartResult.INSUFFICIENT_COINS) {
+                    context.playPlayerSound(Key.key("block.note_block.didgeridoo"), 1f, 1f);
+                }
+            }
+            case LEND_COINS -> context.requestLend();
+            case CASHOUT -> context.requestCashout();
+            case WITHDRAW_MEDAL -> context.requestWithdraw();
+        }
+    }
+
+    private void playStartSound(MachineContext context) {
+        switch (getLastStartEffect()) {
+            case SILENT -> {
+                // Silent start cue
+            }
+            case DELAYED -> context.playSound(SlotSound.START, 4, null);
+            case NORMAL -> context.playSound(SlotSound.START);
+        }
+    }
+
+    private void handleStop(ReelPosition pos, MachineContext context) {
+        if (!getStatus().isPlaying() || !getReel(pos).isRunning()) return;
+        context.playSound(SlotSound.CLICK_CHORD);
+        StopResult result = stopReel(pos);
+        if (!result.allStopped()) {
+            if (result.bonusTenpai()) {
+                context.playSound(SlotSound.TENPAI);
+            }
+            return;
+        }
+
+        if (result.bonusAnnouncedNow()) {
+            context.playSound(SlotSound.BONUS_ANNOUNCE);
+        }
+        if (result.lost()) {
+            context.playSound(SlotSound.LOSE);
+            return;
+        }
+        if (result.matchedFlag() == Flag.F_REPLAY) {
+            context.playSound(SlotSound.REPLAY);
+        } else if (result.matchedFlag() == Flag.F_GRAPE) {
+            context.playSound(SlotSound.GRAPE);
+        }
+        if (result.bonusStarted()) {
+            if (result.matchedFlag() == Flag.F_BB) {
+                context.playSound(SlotSound.BIG_WIN, 0, () ->
+                        context.startBgmLoop(SlotSound.BIG_BGM, 6, this::isBonusNow, SlotSound.BIG_END));
+            } else {
+                context.startBgmLoop(SlotSound.BIG_BGM, 6, this::isBonusNow, SlotSound.BIG_END);
+            }
+        }
+    }
+
+    @Override
+    public synchronized String serializeState() {
+        return ram.toStateJson();
+    }
+
+    @Override
+    public synchronized MachineSnapshot snapshot() {
+        return new MachineSnapshot(
+                settingId,
+                ram.coin,
+                ram.tray,
+                ram.payOut,
+                ram.gameCount,
+                ram.toStateJson(),
+                stats.copy()
+        );
     }
 
     public synchronized boolean stepReels(long tick) {
@@ -248,11 +378,13 @@ public class SlotEngine {
         return false;
     }
 
+    @Override
     public synchronized void cancelPlay() {
         ram.bonusFlag = null;
         endPlay();
     }
 
+    @Override
     public synchronized @Nullable CashoutResult tryCashOut() {
         if ((status != SlotStatus.IDLE && status != SlotStatus.WAITING) || ram.payOut > 0) {
             return null;
@@ -279,6 +411,7 @@ public class SlotEngine {
         restoreCashedOutCoins(amount, 0L);
     }
 
+    @Override
     public synchronized void restoreCashedOutCoins(long creditAmount, long trayAmount) {
         long total = Math.max(0L, creditAmount) + Math.max(0L, trayAmount);
         if (creditAmount > 0) {
@@ -300,18 +433,21 @@ public class SlotEngine {
         this.status = SlotStatus.IDLE;
     }
 
+    @Override
     public synchronized void addPayout(long amount) {
         if (amount > 0) {
             ram.payOut += amount;
         }
     }
 
+    @Override
     public synchronized void addPayInStat(long amount) {
         if (amount > 0) {
             stats.totalPayIn += amount;
         }
     }
 
+    @Override
     public synchronized void nextSetting() {
         this.settingId++;
         if (this.settingId > settingSet.size()) {
@@ -319,17 +455,30 @@ public class SlotEngine {
         }
     }
 
+    @Override
     public synchronized int setSettingId(int settingId) {
         this.settingId = Math.max(1, Math.min(settingSet.size(), settingId));
         return this.settingId;
     }
 
+    @Override
+    public int getMaxSetting() {
+        return settingSet.size();
+    }
+
+    @Override
+    public synchronized @Nullable String getDebugFlagName() {
+        return ram.estOutcome != null ? ram.estOutcome.flag().name() : null;
+    }
+
+    @Override
     public synchronized void nextDebugFlag() {
         Flag[] flags = Flag.values();
         int nextIdx = ram.estOutcome == null ? 0 : (ram.estOutcome.flag().ordinal() + 1) % flags.length;
         ram.estOutcome = new SpinOutcome(flags[nextIdx], false, false);
     }
 
+    @Override
     public synchronized void resetRam() {
         ram.coin = 0;
         ram.tray = 0;
@@ -346,18 +495,17 @@ public class SlotEngine {
         endPlay();
     }
 
-    public synchronized void toggleDebug() {
-        this.debug = !this.debug;
-    }
-
+    @Override
     public synchronized void setDebug(boolean debug) {
         this.debug = debug;
     }
 
+    @Override
     public synchronized boolean isDebug() {
         return debug;
     }
 
+    @Override
     public synchronized SlotStatus getStatus() {
         return status;
     }
@@ -374,8 +522,29 @@ public class SlotEngine {
         return ram.bonusAnnounced;
     }
 
+    @Override
     public synchronized int getSettingId() {
         return settingId;
+    }
+
+    @Override
+    public synchronized long getCredit() {
+        return ram.coin;
+    }
+
+    @Override
+    public synchronized long getTray() {
+        return ram.tray;
+    }
+
+    @Override
+    public synchronized long getPayOut() {
+        return ram.payOut;
+    }
+
+    @Override
+    public synchronized long getGameCount() {
+        return ram.gameCount;
     }
 
     public synchronized Setting getSetting() {
@@ -394,10 +563,11 @@ public class SlotEngine {
         return reels[pos.getIndex()];
     }
 
-    public synchronized SlotRamData getRamSnapshot() {
+    public synchronized JugglerRamData getRamSnapshot() {
         return ram.copy();
     }
 
+    @Override
     public synchronized SlotStats getStatsSnapshot() {
         return stats.copy();
     }
@@ -561,8 +731,6 @@ public class SlotEngine {
         DELAYED,
         SILENT
     }
-
-    public record CashoutResult(long coins, long creditCoins, long trayCoins, long games) {}
 
     public record StopResult(
             boolean accepted,

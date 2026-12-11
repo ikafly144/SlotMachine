@@ -3,11 +3,10 @@ package net.sabafly.slotmachine.listener;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import net.sabafly.slotmachine.config.MessageService;
 import net.sabafly.slotmachine.service.AdminItemService;
 import net.sabafly.slotmachine.service.MachineService;
-import net.sabafly.slotmachine.slot.SettingSet;
-import net.sabafly.slotmachine.slot.WheelSet;
-import net.sabafly.slotmachine.config.MessageService;
+import net.sabafly.slotmachine.slot.SlotMachineType;
 import org.bukkit.GameMode;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
@@ -59,6 +58,19 @@ public class AdminToolListener implements Listener {
                         Placeholder.unparsed("setting", adminItemService.formatSettingLabelForDisplay(nextMode))));
             }
             case PLACER -> {
+                if (player.isSneaking()) {
+                    event.setCancelled(true);
+                    if (!player.hasPermission(AdminItemService.PERM_PLACER)) {
+                        player.sendMessage(messages.get("command.no-permission"));
+                        return;
+                    }
+                    SlotMachineType next = adminItemService.cyclePlacerMachineType(item);
+                    player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 1f, 1.2f));
+                    player.sendMessage(messages.get("slot.placer-type-cycled",
+                            Placeholder.unparsed("type", next.displayName()),
+                            Placeholder.unparsed("type_id", next.id().asString())));
+                    return;
+                }
                 if (action != Action.RIGHT_CLICK_BLOCK) return;
                 event.setCancelled(true);
                 if (!player.hasPermission(AdminItemService.PERM_PLACER)) {
@@ -73,14 +85,14 @@ public class AdminToolListener implements Listener {
                     return;
                 }
                 Block target = clicked.getRelative(face);
+                Key machineTypeId = adminItemService.getPlacerMachineType(item);
                 MachineService.ManagedMachine created = machineService.createAt(
                         target.getWorld().getName(),
                         target.getX(),
                         target.getY(),
                         target.getZ(),
                         face,
-                        WheelSet.JUGGLER,
-                        SettingSet.JUGGLER
+                        machineTypeId
                 );
                 if (created == null) {
                     player.sendMessage(messages.get("slot.machine-already-exists"));
