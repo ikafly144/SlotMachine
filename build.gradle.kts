@@ -89,24 +89,93 @@ paperPluginYaml {
             default = Permission.Default.TRUE
         }
         register("slotmachine.admin") {
-            description = "Manage slot machines and medals"
+            description = "All SlotMachine administrative permissions"
             default = Permission.Default.OP
             children = mapOf(
-                "slotmachine.admin.wand" to true,
-                "slotmachine.admin.setting" to true,
-                "slotmachine.admin.place" to true
+                "slotmachine.wand" to true,
+                "slotmachine.setting" to true,
+                "slotmachine.place" to true,
+                "slotmachine.reload" to true,
+                "slotmachine.give" to true,
+                "slotmachine.prize_menu.others" to true,
+                "slotmachine.exchange.others" to true,
+                "slotmachine.medal" to true,
+                "slotmachine.machine" to true
             )
         }
-        register("slotmachine.admin.wand") {
-            description = "Use the SlotMachine admin wand"
+        register("slotmachine.wand") {
+            description = "Use the SlotMachine admin wand and config menu"
             default = Permission.Default.OP
         }
-        register("slotmachine.admin.setting") {
+        register("slotmachine.setting") {
             description = "Use the SlotMachine setting wand"
             default = Permission.Default.OP
         }
-        register("slotmachine.admin.place") {
+        register("slotmachine.place") {
             description = "Use the SlotMachine placer item"
+            default = Permission.Default.OP
+        }
+        register("slotmachine.reload") {
+            description = "Reload SlotMachine configuration and messages"
+            default = Permission.Default.OP
+        }
+        register("slotmachine.give") {
+            description = "Give SlotMachine admin items"
+            default = Permission.Default.OP
+        }
+        register("slotmachine.prize_menu.others") {
+            description = "Open prize menu for other players"
+            default = Permission.Default.OP
+        }
+        register("slotmachine.exchange.others") {
+            description = "Open exchange menu for other players"
+            default = Permission.Default.OP
+        }
+        register("slotmachine.medal") {
+            description = "All SlotMachine medal management permissions"
+            default = Permission.Default.OP
+            children = mapOf(
+                "slotmachine.medal.list" to true,
+                "slotmachine.medal.get" to true,
+                "slotmachine.medal.add" to true,
+                "slotmachine.medal.remove" to true,
+                "slotmachine.medal.set" to true
+            )
+        }
+        register("slotmachine.medal.list") {
+            description = "List all stored medal balances"
+            default = Permission.Default.OP
+        }
+        register("slotmachine.medal.get") {
+            description = "View a player's stored medal balance"
+            default = Permission.Default.OP
+        }
+        register("slotmachine.medal.add") {
+            description = "Add stored medals to a player"
+            default = Permission.Default.OP
+        }
+        register("slotmachine.medal.remove") {
+            description = "Remove stored medals from a player"
+            default = Permission.Default.OP
+        }
+        register("slotmachine.medal.set") {
+            description = "Set a player's stored medal balance"
+            default = Permission.Default.OP
+        }
+        register("slotmachine.machine") {
+            description = "All SlotMachine machine management permissions"
+            default = Permission.Default.OP
+            children = mapOf(
+                "slotmachine.machine.list" to true,
+                "slotmachine.machine.remove" to true
+            )
+        }
+        register("slotmachine.machine.list") {
+            description = "List installed slot machines"
+            default = Permission.Default.OP
+        }
+        register("slotmachine.machine.remove") {
+            description = "Remove an installed slot machine"
             default = Permission.Default.OP
         }
     }

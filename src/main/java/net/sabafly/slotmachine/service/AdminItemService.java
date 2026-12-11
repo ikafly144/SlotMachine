@@ -1,8 +1,9 @@
 package net.sabafly.slotmachine.service;
 
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
-import net.sabafly.slotmachine.slot.SettingSet;
+import net.sabafly.slotmachine.Permissions;
 import net.sabafly.slotmachine.config.MessageService;
+import net.sabafly.slotmachine.slot.SettingSet;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.enchantments.Enchantment;
@@ -15,9 +16,9 @@ import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.Nullable;
 
 public class AdminItemService {
-    public static final String PERM_ADMIN_WAND = "slotmachine.admin.wand";
-    public static final String PERM_SETTING_WAND = "slotmachine.admin.setting";
-    public static final String PERM_PLACER = "slotmachine.admin.place";
+    public static final String PERM_ADMIN_WAND = Permissions.WAND;
+    public static final String PERM_SETTING_WAND = Permissions.SETTING;
+    public static final String PERM_PLACER = Permissions.PLACE;
     public static final int SETTING_RANDOM = 0;
 
     public enum AdminItemType {

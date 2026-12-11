@@ -43,8 +43,8 @@ class AdminItemServiceTest {
         assertNull(AdminItemService.AdminItemType.fromId("unknown"));
         assertNull(AdminItemService.AdminItemType.fromId(null));
 
-        assertEquals("slotmachine.admin.wand", AdminItemService.AdminItemType.ADMIN_WAND.permission());
-        assertEquals("slotmachine.admin.setting", AdminItemService.AdminItemType.SETTING_WAND.permission());
-        assertEquals("slotmachine.admin.place", AdminItemService.AdminItemType.PLACER.permission());
+        assertEquals("slotmachine.wand", AdminItemService.AdminItemType.ADMIN_WAND.permission());
+        assertEquals("slotmachine.setting", AdminItemService.AdminItemType.SETTING_WAND.permission());
+        assertEquals("slotmachine.place", AdminItemService.AdminItemType.PLACER.permission());
     }
 }
