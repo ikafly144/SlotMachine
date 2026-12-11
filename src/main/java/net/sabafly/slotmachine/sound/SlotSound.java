@@ -24,6 +24,9 @@ public class SlotSound {
     private static final Key TOTEM_USE = Key.key("item.totem.use");
     private static final Key PLAYER_HURT = Key.key("entity.player.hurt");
     private static final Key BEACON_ACTIVATE = Key.key("block.beacon.activate");
+    private static final Key CHEST_OPEN = Key.key("block.chest.open");
+    private static final Key FIREWORK_BLAST = Key.key("entity.firework_rocket.blast");
+    private static final Key PLAYER_ATTACK_CRIT = Key.key("entity.player.attack.crit");
 
     public record Note(Key soundKey, float pitch, int delayTicks, float volume) {}
 
@@ -277,6 +280,20 @@ public class SlotSound {
     public static final SlotSound PACHINKO_WITHER_WIN = new SlotSound(List.of(
             new Note(WITHER_DEATH, 1.0f, 0, 0.75f),
             new Note(BEACON_ACTIVATE, 1.0f, 4, 0.9f)
+    ));
+
+    public static final SlotSound PACHINKO_CHEST_OPEN = new SlotSound(List.of(
+            new Note(CHEST_OPEN, 1.0f, 0, 0.9f),
+            new Note(NOTE_PLING, 1.334840f, 4, 0.9f)
+    ));
+
+    public static final SlotSound PACHINKO_DAMAGE = new SlotSound(List.of(
+            new Note(PLAYER_HURT, 0.95f, 0, 0.95f)
+    ));
+
+    public static final SlotSound PACHINKO_FINISHER_STRIKE = new SlotSound(List.of(
+            new Note(PLAYER_ATTACK_CRIT, 1.1f, 0, 1.0f),
+            new Note(FIREWORK_BLAST, 1.0f, 3, 0.95f)
     ));
 
     private final List<Note> notes;

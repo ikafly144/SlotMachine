@@ -367,6 +367,8 @@ public class VirtualOverlayDisplay {
             case "wooden_hoe" -> ItemTypes.WOODEN_HOE;
             case "stone_pickaxe" -> ItemTypes.STONE_PICKAXE;
             case "bow" -> ItemTypes.BOW;
+            case "crossbow" -> ItemTypes.CROSSBOW;
+            case "chest" -> ItemTypes.CHEST;
             case "iron_sword" -> ItemTypes.IRON_SWORD;
             case "diamond_sword" -> ItemTypes.DIAMOND_SWORD;
             case "netherite_sword" -> ItemTypes.NETHERITE_SWORD;

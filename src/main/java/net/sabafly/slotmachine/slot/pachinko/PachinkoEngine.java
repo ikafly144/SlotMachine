@@ -23,20 +23,28 @@ import java.util.random.RandomGenerator;
 
 public class PachinkoEngine implements SlotMachineEngine {
     private static final int LAUNCH_INTERVAL_TICKS = 9;
-    private static final int SPIN_TICKS = 22;
-    private static final int SKULL_COLLECT_TICKS = 16;
-    private static final int WITHER_SUMMON_TICKS = 22;
-    private static final int BATTLE_EQUIP_TICKS = 24;
-    private static final int BATTLE_EQUIP_ST_TICKS = 16;
-    private static final int BATTLE_CLASH_TICKS = 32;
-    private static final int BATTLE_CLASH_ST_TICKS = 18;
-    private static final int PUSH_CHANCE_TICKS = 50;
-    private static final int BATTLE_DEFEAT_MISS_TICKS = 18;
-    private static final int BATTLE_DEFEAT_REVIVAL_TICKS = 22;
-    private static final int REVIVAL_TICKS = 28;
-    private static final int JACKPOT_INTRO_TICKS = 28;
+
+    // Readable, dramatic pacing (20 ticks = 1.0 second)
+    private static final int SPIN_NORMAL_TICKS = 54;       // ~2.7s
+    private static final int SPIN_ST_TICKS = 34;           // ~1.7s
+    private static final int RESULT_DWELL_TICKS = 18;      // ~0.9s pause after stop
+    private static final int RESULT_DWELL_ST_TICKS = 10;   // ~0.5s in ST
+    private static final int SKULL_COLLECT_TICKS = 34;     // ~1.7s
+    private static final int EQUIP_ACQUIRE_TICKS = 48;     // ~2.4s (chest -> weapon)
+    private static final int EQUIP_ACQUIRE_ST_TICKS = 30;  // ~1.5s
+    private static final int WITHER_SUMMON_TICKS = 44;     // ~2.2s
+    private static final int WITHER_SUMMON_ST_TICKS = 22;  // ~1.1s
+    private static final int BATTLE_CLASH_TICKS = 76;      // ~3.8s (attack+HP dmg -> ally)
+    private static final int BATTLE_CLASH_ST_TICKS = 48;   // ~2.4s
+    private static final int PUSH_CHANCE_TICKS = 70;       // ~3.5s
+    private static final int BATTLE_FINISHER_TICKS = 52;   // ~2.6s (post-PUSH clash)
+    private static final int BATTLE_FINISHER_ST_TICKS = 34;// ~1.7s
+    private static final int BATTLE_DEFEAT_MISS_TICKS = 34;// ~1.7s YOU DIED!
+    private static final int BATTLE_DEFEAT_REVIVAL_TICKS = 38; // ~1.9s fake YOU DIED!
+    private static final int REVIVAL_TICKS = 48;           // ~2.4s Totem pop
+    private static final int JACKPOT_INTRO_TICKS = 44;     // ~2.2s
     private static final int JACKPOT_ROUND_TIMEOUT_TICKS = 160;
-    private static final int JACKPOT_END_TICKS = 22;
+    private static final int JACKPOT_END_TICKS = 32;       // ~1.6s
 
     private final Key typeId;
     private final IntSupplier ballsPerMedalSupplier;
@@ -194,35 +202,41 @@ public class PachinkoEngine implements SlotMachineEngine {
                     NamedTextColor.WHITE, TextDecoration.BOLD);
             headerBg = 0x881F1218;
         }
-        lines.add(new OverlayLine("header", -0.05, 0.44, 0.035, 0.23f, headerBg, true, headerText));
+        lines.add(new OverlayLine("header", -0.05, 0.44, 0.035, 0.22f, headerBg, true, headerText));
 
-        // 2. Center battle callout
+        // 2. Center / lower-center story callout
         Component calloutText = null;
         int calloutBg = 0xAA000000;
-        float calloutScale = 0.29f;
+        float calloutScale = 0.27f;
+        double calloutUp = -0.14;
         switch (state.phase) {
             case SKULL_COLLECT -> {
                 calloutText = Component.text("ウィザースケルトンの頭 " + state.skullStep + "/3!",
                         NamedTextColor.GOLD, TextDecoration.BOLD);
                 calloutBg = 0xCC451A03;
             }
+            case EQUIP_ACQUIRE -> {
+                int half = (state.mode == PachinkoState.Mode.ST ? EQUIP_ACQUIRE_ST_TICKS : EQUIP_ACQUIRE_TICKS) / 2;
+                if (state.phaseTicks < half) {
+                    String reachTag = state.doubleReach
+                            ? " 【ダブルリーチ!!】"
+                            : PachinkoStaging.reachDigitTag(state.currentReachDigit);
+                    calloutText = Component.text("宝箱を開封中..." + reachTag,
+                            NamedTextColor.YELLOW, TextDecoration.BOLD);
+                    calloutBg = 0xCC3F2208;
+                } else {
+                    NamedTextColor col = weaponColor(state.currentWeapon);
+                    String suffix = state.currentWeapon.isGuaranteed() ? " 【濃厚!!】" : "";
+                    calloutText = Component.text("入手: " + state.currentWeapon.displayName() + suffix,
+                            col, TextDecoration.BOLD);
+                    calloutBg = 0xCC1E1B4B;
+                }
+            }
             case WITHER_SUMMON -> {
-                calloutText = Component.text("⚠ ウィザー召喚!! 討伐バトル開始!! ⚠",
+                String lineTag = state.doubleReach ? " [Wリーチ!]" : (" [" + state.currentPayLine.label() + "リーチ]");
+                calloutText = Component.text("⚠ ウィザー召喚!!" + lineTag + " ⚠",
                         NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD);
                 calloutBg = 0xCC2E1065;
-            }
-            case BATTLE_EQUIP -> {
-                NamedTextColor col = switch (state.currentWeapon.tierRank()) {
-                    case 5 -> NamedTextColor.LIGHT_PURPLE;
-                    case 4 -> NamedTextColor.RED;
-                    case 3 -> NamedTextColor.AQUA;
-                    case 2 -> NamedTextColor.WHITE;
-                    default -> NamedTextColor.GRAY;
-                };
-                String suffix = state.currentWeapon.isGuaranteed() ? " 【濃厚!!】" : "";
-                calloutText = Component.text("装備: " + state.currentWeapon.displayName() + suffix,
-                        col, TextDecoration.BOLD);
-                calloutBg = 0xCC1E1B4B;
             }
             case BATTLE_CLASH -> {
                 if (state.allyJoined && state.currentAlly != PachinkoStaging.AllyType.NONE) {
@@ -237,131 +251,185 @@ public class PachinkoEngine implements SlotMachineEngine {
                 } else {
                     NamedTextColor col = state.currentWitherAttack.isHighDanger()
                             ? NamedTextColor.RED : NamedTextColor.YELLOW;
-                    calloutText = Component.text("ウィザーの攻撃: " + state.currentWitherAttack.displayName(),
+                    String poison = state.witherEffectTicks > 0 ? " [衰弱!]" : "";
+                    calloutText = Component.text("ウィザーの攻撃: " + state.currentWitherAttack.displayName() + poison,
                             col, TextDecoration.BOLD);
                     calloutBg = 0xCC450A0A;
                 }
             }
             case PUSH_CHANCE -> {
                 NamedTextColor col = ((tick / 4) % 2 == 0) ? NamedTextColor.YELLOW : NamedTextColor.WHITE;
-                calloutText = Component.text("▶ 討伐PUSH! [SPACE / クリック] ◀", col, TextDecoration.BOLD);
+                calloutText = Component.text("▶ 決着PUSH! [SPACE / クリック] ◀", col, TextDecoration.BOLD);
                 calloutBg = 0xDDDC2626;
-                calloutScale = 0.32f;
+                calloutScale = 0.31f;
+                calloutUp = -0.10;
+            }
+            case BATTLE_FINISHER -> {
+                boolean win = state.currentSpinJackpot && !state.currentSpinRevival;
+                if (win) {
+                    String move = state.currentWeapon.isRanged() ? "必殺の一射!!" : "渾身のクリティカル斬撃!!";
+                    calloutText = Component.text("★ " + state.currentWeapon.displayName() + " " + move + " ★",
+                            NamedTextColor.GOLD, TextDecoration.BOLD);
+                    calloutBg = 0xCCB45309;
+                } else {
+                    calloutText = Component.text("ウィザーの猛反撃!! 耐えろ!!",
+                            NamedTextColor.RED, TextDecoration.BOLD);
+                    calloutBg = 0xCC7F1D1D;
+                }
             }
             case BATTLE_DEFEAT -> {
                 calloutText = Component.text("YOU DIED!", NamedTextColor.RED, TextDecoration.BOLD)
                         .append(Component.newline())
                         .append(Component.text("ウィザーに倒されてしまった...", NamedTextColor.GRAY));
                 calloutBg = 0xDD450A0A;
-                calloutScale = 0.34f;
+                calloutScale = 0.33f;
+                calloutUp = -0.05;
             }
             case REVIVAL -> {
                 calloutText = Component.text("★ 不死のトーテム発動!! ★", NamedTextColor.GOLD, TextDecoration.BOLD)
                         .append(Component.newline())
-                        .append(Component.text("逆転ウィザー討伐!!", NamedTextColor.YELLOW, TextDecoration.BOLD));
+                        .append(Component.text("HP全回復＆逆転討伐!!", NamedTextColor.YELLOW, TextDecoration.BOLD));
                 calloutBg = 0xCCB45309;
-                calloutScale = 0.33f;
+                calloutScale = 0.31f;
+                calloutUp = -0.12;
             }
             case JACKPOT_INTRO -> {
                 String prefix = state.currentSpinRuleBreak ? "★ 法則崩れ濃厚!! " : "★ ウィザー討伐成功!! ";
                 calloutText = Component.text(prefix + "右打ち >> ★", NamedTextColor.GOLD, TextDecoration.BOLD);
                 calloutBg = 0xCCB45309;
-                calloutScale = 0.31f;
+                calloutScale = 0.30f;
             }
             case JACKPOT_ROUND -> {
                 calloutText = Component.text("ビーコン発動中 >> R" + state.jackpotCurrentRound
                         + "/" + state.jackpotTotalRounds, NamedTextColor.YELLOW, TextDecoration.BOLD);
                 calloutBg = 0x997F1D1D;
-                calloutScale = 0.25f;
+                calloutScale = 0.24f;
             }
             default -> {
             }
         }
-        lines.add(new OverlayLine("callout", -0.05, -0.10, 0.055, calloutScale, calloutBg, true, calloutText));
+        lines.add(new OverlayLine("callout", -0.05, calloutUp, 0.055, calloutScale, calloutBg, true, calloutText));
 
         // 3. Bottom HUD
         String laneLabel = switch (state.shootLane) {
-            case LEFT -> "◀ 左打ち";
-            case CENTER -> "◆ 中打ち";
-            case RIGHT -> "右打ち ▶";
+            case LEFT -> "左打ち";
+            case CENTER -> "中打ち";
+            case RIGHT -> "右打ち";
         };
-        NamedTextColor laneColor = switch (state.shootLane) {
-            case LEFT -> NamedTextColor.AQUA;
-            case CENTER -> NamedTextColor.YELLOW;
-            case RIGHT -> NamedTextColor.RED;
-        };
-        Component hudLine1 = Component.text("玉:" + state.coin + " (下皿:" + state.tray + ")  ", NamedTextColor.GOLD)
-                .append(Component.text(laneLabel, laneColor, TextDecoration.BOLD))
+        NamedTextColor laneColor = state.shootLane == PachinkoState.ShootLane.RIGHT
+                ? NamedTextColor.RED
+                : (state.shootLane == PachinkoState.ShootLane.CENTER ? NamedTextColor.GOLD : NamedTextColor.AQUA);
+        long totalBalls = state.coin + state.tray;
+        Component hudLine1 = Component.text("玉:" + totalBalls + " ", NamedTextColor.WHITE, TextDecoration.BOLD)
+                .append(Component.text("[" + laneLabel + "]", laneColor, TextDecoration.BOLD))
                 .append(state.shooting
                         ? Component.text(" [発射中]", NamedTextColor.GREEN, TextDecoration.BOLD)
                         : Component.empty());
         Component hudLine2 = state.seated
                 ? Component.text("[A/D]打ち分け [SPACE]発射 [SHIFT]離席", NamedTextColor.GRAY)
                 : Component.text("台を右クリックで着席", NamedTextColor.GRAY);
-        lines.add(new OverlayLine("hud", -0.05, -0.43, 0.04, 0.19f, 0x990F172A, true,
+        lines.add(new OverlayLine("hud", -0.05, -0.44, 0.04, 0.18f, 0x990F172A, true,
                 hudLine1.append(Component.newline()).append(hudLine2)));
 
         return lines;
     }
 
+    private static NamedTextColor weaponColor(PachinkoStaging.WeaponTier weapon) {
+        return switch (weapon.tierRank()) {
+            case 5 -> NamedTextColor.LIGHT_PURPLE;
+            case 4 -> NamedTextColor.RED;
+            case 3 -> NamedTextColor.AQUA;
+            case 2 -> NamedTextColor.WHITE;
+            default -> NamedTextColor.GRAY;
+        };
+    }
+
     @Override
     public synchronized List<OverlayItem> getOverlayItems(long tick) {
         List<OverlayItem> items = new ArrayList<>();
-        float gentleSpin = (float) ((tick % 40) * (Math.PI * 2.0 / 40.0));
+        float gentleSpin = (float) ((tick % 50) * (Math.PI * 2.0 / 50.0));
 
         switch (state.phase) {
             case SKULL_COLLECT -> {
-                // Show 1..3 collected Wither Skeleton Skulls floating in a row
                 int count = Math.max(1, Math.min(3, state.skullStep));
                 for (int i = 0; i < count; i++) {
                     double rx = -0.20 + i * 0.15;
-                    items.add(new OverlayItem("skull_" + i, rx, 0.14, 0.08, 0.24f, 0f, "wither_skeleton_skull", false));
+                    items.add(new OverlayItem("skull_" + i, rx, 0.24, 0.07, 0.19f, 0f, "wither_skeleton_skull", false));
                 }
             }
-            case WITHER_SUMMON -> {
-                for (int i = 0; i < 3; i++) {
-                    double rx = -0.20 + i * 0.15;
-                    items.add(new OverlayItem("skull_" + i, rx, 0.16, 0.09, 0.26f, gentleSpin, "wither_skeleton_skull", true));
+            case EQUIP_ACQUIRE -> {
+                int half = (state.mode == PachinkoState.Mode.ST ? EQUIP_ACQUIRE_ST_TICKS : EQUIP_ACQUIRE_TICKS) / 2;
+                if (state.phaseTicks < half) {
+                    // Chest in center before opening
+                    items.add(new OverlayItem("chest", -0.05, 0.08, 0.10, 0.34f, 0f, "chest", false));
+                } else {
+                    // Newly acquired weapon pops prominently in center
+                    items.add(new OverlayItem(
+                            "weapon_acquire",
+                            -0.05,
+                            0.12,
+                            0.13,
+                            0.36f,
+                            gentleSpin,
+                            state.currentWeapon.itemKey(),
+                            state.currentWeapon.glint()
+                    ));
                 }
             }
-            case BATTLE_EQUIP, BATTLE_CLASH, PUSH_CHANCE -> {
-                // Display selected player weapon prominently as a 3D ItemDisplay
+            case WITHER_SUMMON, BATTLE_CLASH, PUSH_CHANCE, BATTLE_FINISHER -> {
+                // First-person right-hand held weapon at bottom-right: never blocks the Wither!
+                float sway = (state.phase == PachinkoState.Phase.BATTLE_FINISHER)
+                        ? (float) (Math.sin(tick * 0.7) * 0.55)
+                        : (float) (Math.sin(tick * 0.2) * 0.15);
+                double upBob = (state.phase == PachinkoState.Phase.BATTLE_FINISHER)
+                        ? -0.20 + Math.abs(Math.sin(tick * 0.6)) * 0.06
+                        : -0.22;
                 items.add(new OverlayItem(
-                        "weapon",
-                        -0.05,
-                        0.15,
+                        "weapon_hand",
+                        0.34,
+                        upBob,
                         0.10,
-                        0.36f,
-                        gentleSpin,
+                        0.21f,
+                        sway,
                         state.currentWeapon.itemKey(),
                         state.currentWeapon.glint()
                 ));
             }
             case REVIVAL -> {
-                // Totem of Undying pops forward toward the player!
-                float popScale = Math.min(0.55f, 0.28f + state.phaseTicks * 0.015f);
+                // Totem of Undying pops forward in center!
+                float popScale = Math.min(0.46f, 0.24f + state.phaseTicks * 0.010f);
                 items.add(new OverlayItem(
                         "totem",
                         -0.05,
-                        0.12,
+                        0.10,
                         0.16,
                         popScale,
-                        gentleSpin * 1.5f,
+                        gentleSpin * 1.4f,
                         "totem_of_undying",
                         true
                 ));
             }
-            case JACKPOT_INTRO, JACKPOT_ROUND -> {
-                // Nether Star & Beacon trophy
-                String key = state.phase == PachinkoState.Phase.JACKPOT_INTRO ? "nether_star" : "beacon";
+            case JACKPOT_INTRO -> {
                 items.add(new OverlayItem(
                         "trophy",
                         -0.05,
-                        0.16,
-                        0.10,
-                        0.34f,
+                        0.12,
+                        0.13,
+                        0.36f,
                         gentleSpin,
-                        key,
+                        "nether_star",
+                        true
+                ));
+            }
+            case JACKPOT_ROUND -> {
+                items.add(new OverlayItem(
+                        "beacon_hand",
+                        0.34,
+                        -0.22,
+                        0.09,
+                        0.21f,
+                        gentleSpin,
+                        "beacon",
                         true
                 ));
             }
@@ -515,13 +583,19 @@ public class PachinkoEngine implements SlotMachineEngine {
         state.phase = PachinkoState.Phase.IDLE;
         state.phaseTicks = 0;
         state.activeReserve = null;
+        state.digestingReserveColor = null;
         state.skullStep = 1;
         state.skullTarget = 1;
         state.allyJoined = false;
         state.hasPushChance = false;
         state.currentSpinRevival = false;
         state.currentSpinRuleBreak = false;
+        state.doubleReach = false;
         state.pushFlashTicks = 0;
+        state.playerHp = PachinkoState.MAX_PLAYER_HP;
+        state.witherHp = PachinkoState.MAX_WITHER_HP;
+        state.witherEffectTicks = 0;
+        state.damageFlashTicks = 0;
         state.reelStopped = new boolean[]{true, true, true};
         state.jackpotTotalRounds = 0;
         state.jackpotCurrentRound = 0;
@@ -545,15 +619,22 @@ public class PachinkoEngine implements SlotMachineEngine {
         state.phase = PachinkoState.Phase.IDLE;
         state.phaseTicks = 0;
         state.activeReserve = null;
+        state.digestingReserveColor = null;
         state.skullStep = 1;
         state.skullTarget = 1;
         state.allyJoined = false;
         state.hasPushChance = false;
         state.currentSpinRevival = false;
         state.currentSpinRuleBreak = false;
+        state.doubleReach = false;
         state.pushFlashTicks = 0;
+        state.playerHp = PachinkoState.MAX_PLAYER_HP;
+        state.witherHp = PachinkoState.MAX_WITHER_HP;
+        state.witherEffectTicks = 0;
+        state.damageFlashTicks = 0;
         state.displayDigits = new int[]{7, 7, 7};
-        state.reelOffset = new double[]{6.0, 6.0, 6.0};
+        state.targetIndices = new int[]{6, 6, 7};
+        state.reelOffset = new double[]{6.0, 6.0, 7.0};
         state.reelStopped = new boolean[]{true, true, true};
         state.jackpotTotalRounds = 0;
         state.jackpotCurrentRound = 0;
@@ -600,9 +681,9 @@ public class PachinkoEngine implements SlotMachineEngine {
     }
 
     public synchronized void tickWithRandom(long tick, RandomGenerator rng, MachineContext context) {
-        if (state.pushFlashTicks > 0) {
-            state.pushFlashTicks--;
-        }
+        if (state.pushFlashTicks > 0) state.pushFlashTicks--;
+        if (state.damageFlashTicks > 0) state.damageFlashTicks--;
+        if (state.witherEffectTicks > 0) state.witherEffectTicks--;
 
         if (state.payOut > 0) {
             long transfer = Math.min(state.payOut, 4L);
@@ -658,9 +739,15 @@ public class PachinkoEngine implements SlotMachineEngine {
     }
 
     private void triggerPushReveal(MachineContext context) {
-        state.pushFlashTicks = 8;
+        state.pushFlashTicks = 10;
         context.playSound(SlotSound.PACHINKO_PUSH);
-        resolveBattleOutcome(context);
+        startBattleFinisher(context);
+    }
+
+    private void startBattleFinisher(MachineContext context) {
+        state.phase = PachinkoState.Phase.BATTLE_FINISHER;
+        state.phaseTicks = 0;
+        context.playSound(SlotSound.PACHINKO_FINISHER_STRIKE);
     }
 
     private boolean consumeOneBall() {
@@ -741,46 +828,53 @@ public class PachinkoEngine implements SlotMachineEngine {
             }
             case SPINNING -> {
                 state.phaseTicks++;
-                if (state.phaseTicks < 8) {
-                    scrollColumn(0, 0.58);
-                    scrollColumn(1, 0.72);
-                    scrollColumn(2, 0.64);
-                } else if (state.phaseTicks == 8) {
-                    int stop0 = (state.skullStep < state.skullTarget)
-                            ? nextDigit(state.targetDigits[0], 1)
-                            : state.targetDigits[0];
-                    snapColumn(0, stop0);
-                    scrollColumn(1, 0.72);
-                    scrollColumn(2, 0.64);
-                } else if (state.phaseTicks < 15) {
-                    scrollColumn(1, 0.72);
-                    scrollColumn(2, 0.64);
-                } else if (state.phaseTicks == 15) {
+                int totalTicks = inSt ? SPIN_ST_TICKS : SPIN_NORMAL_TICKS;
+                int stop0Tick = inSt ? 12 : 18;
+                int stop2Tick = inSt ? 22 : 34;
+
+                if (state.phaseTicks < stop0Tick) {
+                    scrollColumn(0, 0.42);
+                    scrollColumn(1, 0.54);
+                    scrollColumn(2, 0.48);
+                } else if (state.phaseTicks == stop0Tick) {
+                    int stop0Idx = (state.skullStep < state.skullTarget)
+                            ? PachinkoStaging.wrapIndex(state.targetIndices[0] + 2)
+                            : state.targetIndices[0];
+                    snapColumnIndex(0, stop0Idx);
+                    scrollColumn(1, 0.54);
+                    scrollColumn(2, 0.48);
+                } else if (state.phaseTicks < stop2Tick) {
+                    scrollColumn(1, 0.54);
+                    scrollColumn(2, 0.48);
+                } else if (state.phaseTicks == stop2Tick) {
                     if (state.skullStep < state.skullTarget) {
-                        snapColumn(1, 7);
-                        snapColumn(2, nextDigit(state.displayDigits[0], 2));
+                        snapColumnIndex(1, PachinkoStaging.indexOfDigit(1, 7));
+                        snapColumnIndex(2, PachinkoStaging.wrapIndex(state.targetIndices[2] + 3));
                         state.skullStep++;
                         state.phase = PachinkoState.Phase.SKULL_COLLECT;
                         state.phaseTicks = 0;
                         context.playSound(SlotSound.PACHINKO_PSEUDO_NEXT);
                         return;
                     }
-                    snapColumn(2, state.targetDigits[2]);
+                    snapColumnIndex(2, state.targetIndices[2]);
                     if (state.currentSpinReach) {
-                        if (inSt) {
-                            state.phase = PachinkoState.Phase.BATTLE_EQUIP;
-                            state.phaseTicks = 0;
-                            context.playSound(SlotSound.PACHINKO_REACH);
-                        } else {
-                            state.phase = PachinkoState.Phase.WITHER_SUMMON;
-                            state.phaseTicks = 0;
-                            context.playSound(SlotSound.PACHINKO_WITHER_SPAWN);
-                        }
+                        state.phase = PachinkoState.Phase.EQUIP_ACQUIRE;
+                        state.phaseTicks = 0;
+                        context.playSound(SlotSound.PACHINKO_REACH);
                         return;
                     }
-                } else if (state.phaseTicks < SPIN_TICKS) {
-                    scrollColumn(1, 0.55);
+                } else if (state.phaseTicks < totalTicks) {
+                    scrollColumn(1, 0.36);
                 } else {
+                    snapColumnIndex(1, state.targetIndices[1]);
+                    state.phase = PachinkoState.Phase.RESULT_DWELL;
+                    state.phaseTicks = 0;
+                }
+            }
+            case RESULT_DWELL -> {
+                state.phaseTicks++;
+                int limit = inSt ? RESULT_DWELL_ST_TICKS : RESULT_DWELL_TICKS;
+                if (state.phaseTicks >= limit) {
                     finishMiss();
                 }
             }
@@ -792,20 +886,28 @@ public class PachinkoEngine implements SlotMachineEngine {
                     state.reelStopped = new boolean[]{false, false, false};
                 }
             }
-            case WITHER_SUMMON -> {
+            case EQUIP_ACQUIRE -> {
                 state.phaseTicks++;
-                scrollColumn(1, 0.30);
-                if (state.phaseTicks >= WITHER_SUMMON_TICKS) {
-                    state.phase = PachinkoState.Phase.BATTLE_EQUIP;
+                scrollColumn(1, 0.14); // Slow corner spin during story
+                int limit = inSt ? EQUIP_ACQUIRE_ST_TICKS : EQUIP_ACQUIRE_TICKS;
+                if (state.phaseTicks == limit / 2) {
+                    context.playSound(SlotSound.PACHINKO_CHEST_OPEN);
+                }
+                if (state.phaseTicks >= limit) {
+                    state.phase = PachinkoState.Phase.WITHER_SUMMON;
                     state.phaseTicks = 0;
-                    context.playSound(SlotSound.PACHINKO_REACH);
+                    state.witherHp = 10;
+                    context.playSound(SlotSound.PACHINKO_WITHER_SPAWN);
                 }
             }
-            case BATTLE_EQUIP -> {
+            case WITHER_SUMMON -> {
                 state.phaseTicks++;
-                scrollColumn(1, 0.24);
-                int limit = inSt ? BATTLE_EQUIP_ST_TICKS : BATTLE_EQUIP_TICKS;
+                scrollColumn(1, 0.12);
+                int limit = inSt ? WITHER_SUMMON_ST_TICKS : WITHER_SUMMON_TICKS;
+                state.witherHp = Math.min(PachinkoState.MAX_WITHER_HP,
+                        (state.phaseTicks * PachinkoState.MAX_WITHER_HP) / Math.max(1, limit));
                 if (state.phaseTicks >= limit) {
+                    state.witherHp = PachinkoState.MAX_WITHER_HP;
                     state.phase = PachinkoState.Phase.BATTLE_CLASH;
                     state.phaseTicks = 0;
                     state.allyJoined = false;
@@ -814,27 +916,71 @@ public class PachinkoEngine implements SlotMachineEngine {
             }
             case BATTLE_CLASH -> {
                 state.phaseTicks++;
-                scrollColumn(1, 0.16);
+                scrollColumn(1, 0.10);
                 int limit = inSt ? BATTLE_CLASH_ST_TICKS : BATTLE_CLASH_TICKS;
-                int allyTick = limit / 2;
+                int damageTick = limit / 3;
+                int allyTick = (limit * 5) / 9;
+
+                if (state.phaseTicks == damageTick) {
+                    int dmg = state.currentWitherAttack.damageHp();
+                    state.playerHp = Math.max(2, state.playerHp - dmg);
+                    state.damageFlashTicks = 8;
+                    if (state.currentWitherAttack.appliesWitherEffect()) {
+                        state.witherEffectTicks = 40;
+                    }
+                    context.playSound(SlotSound.PACHINKO_DAMAGE);
+                }
                 if (state.phaseTicks == allyTick && state.currentAlly != PachinkoStaging.AllyType.NONE) {
                     state.allyJoined = true;
                     context.playSound(SlotSound.PACHINKO_ALLY_JOIN);
                 }
+                // Counterattack chips Wither HP down smoothly in second half
+                if (state.phaseTicks > allyTick && state.phaseTicks % 4 == 0) {
+                    int chip = state.allyJoined ? 7 : 4;
+                    state.witherHp = Math.max(30, state.witherHp - chip);
+                }
+
                 if (state.phaseTicks >= limit) {
                     if (state.hasPushChance) {
                         state.phase = PachinkoState.Phase.PUSH_CHANCE;
                         state.phaseTicks = 0;
                     } else {
-                        resolveBattleOutcome(context);
+                        startBattleFinisher(context);
                     }
                 }
             }
             case PUSH_CHANCE -> {
                 state.phaseTicks++;
-                scrollColumn(1, 0.36);
+                scrollColumn(1, 0.14);
                 if (state.phaseTicks >= PUSH_CHANCE_TICKS) {
-                    state.pushFlashTicks = 6;
+                    state.pushFlashTicks = 8;
+                    startBattleFinisher(context);
+                }
+            }
+            case BATTLE_FINISHER -> {
+                state.phaseTicks++;
+                scrollColumn(1, 0.12);
+                int limit = inSt ? BATTLE_FINISHER_ST_TICKS : BATTLE_FINISHER_TICKS;
+                boolean directWin = state.currentSpinJackpot && !state.currentSpinRevival;
+
+                if (directWin) {
+                    int targetHp = Math.max(0, 35 - (state.phaseTicks * 45) / Math.max(1, limit - 8));
+                    state.witherHp = Math.min(state.witherHp, targetHp);
+                    if (state.phaseTicks == limit / 2) {
+                        context.playSound(SlotSound.PACHINKO_FINISHER_STRIKE);
+                        state.pushFlashTicks = 6;
+                    }
+                } else {
+                    if (state.phaseTicks < limit / 2 && state.phaseTicks % 5 == 0) {
+                        state.witherHp = Math.max(14, state.witherHp - 4);
+                    } else if (state.phaseTicks == limit / 2) {
+                        state.playerHp = 0;
+                        state.damageFlashTicks = 12;
+                        context.playSound(SlotSound.PACHINKO_DAMAGE);
+                    }
+                }
+
+                if (state.phaseTicks >= limit) {
                     resolveBattleOutcome(context);
                 }
             }
@@ -845,7 +991,10 @@ public class PachinkoEngine implements SlotMachineEngine {
                     if (state.currentSpinRevival) {
                         state.phase = PachinkoState.Phase.REVIVAL;
                         state.phaseTicks = 0;
-                        state.pushFlashTicks = 10;
+                        state.pushFlashTicks = 12;
+                        state.playerHp = PachinkoState.MAX_PLAYER_HP;
+                        state.witherEffectTicks = 0;
+                        state.witherHp = 0;
                         context.playSound(SlotSound.PACHINKO_TOTEM_REVIVE);
                     } else {
                         finishMiss();
@@ -897,12 +1046,12 @@ public class PachinkoEngine implements SlotMachineEngine {
 
     private void resolveBattleOutcome(MachineContext context) {
         if (state.currentSpinJackpot && !state.currentSpinRevival) {
+            state.witherHp = 0;
             enterJackpot(context);
             return;
         }
-        // Show YOU DIED! screen (either true defeat, or fake-out leading into Totem of Undying revival)
-        int d = state.displayDigits[0];
-        snapColumn(1, nextDigit(d, 1));
+        snapColumnIndex(1, state.targetIndices[1]);
+        state.playerHp = 0;
         state.phase = PachinkoState.Phase.BATTLE_DEFEAT;
         state.phaseTicks = 0;
         context.playSound(SlotSound.PACHINKO_DEFEAT);
@@ -910,12 +1059,14 @@ public class PachinkoEngine implements SlotMachineEngine {
 
     private void enterJackpot(MachineContext context) {
         for (int i = 0; i < 3; i++) {
-            snapColumn(i, state.targetDigits[i]);
+            snapColumnIndex(i, state.targetIndices[i]);
         }
         state.activeReserve = null;
+        state.digestingReserveColor = null;
         state.hasPushChance = false;
         state.allyJoined = false;
         state.currentSpinRevival = false;
+        state.witherEffectTicks = 0;
 
         stats.totalBonusCount++;
         if (state.currentSpinRounds >= PachinkoSpec.BIG_ROUNDS) {
@@ -935,13 +1086,18 @@ public class PachinkoEngine implements SlotMachineEngine {
 
     private void finishMiss() {
         for (int i = 0; i < 3; i++) {
-            snapColumn(i, state.targetDigits[i]);
+            snapColumnIndex(i, state.targetIndices[i]);
         }
         state.activeReserve = null;
+        state.digestingReserveColor = null;
         state.hasPushChance = false;
         state.allyJoined = false;
         state.currentSpinRevival = false;
         state.currentSpinRuleBreak = false;
+        state.doubleReach = false;
+        state.witherEffectTicks = 0;
+        state.playerHp = PachinkoState.MAX_PLAYER_HP;
+        state.witherHp = PachinkoState.MAX_WITHER_HP;
 
         if (state.mode == PachinkoState.Mode.ST) {
             state.stRemaining--;
@@ -960,19 +1116,15 @@ public class PachinkoEngine implements SlotMachineEngine {
         double next = (state.reelOffset[col] + speed) % 9.0;
         if (next < 0) next += 9.0;
         state.reelOffset[col] = next;
-        state.displayDigits[col] = ((int) Math.floor(next) % 9) + 1;
+        int idx = ((int) Math.floor(next)) % 9;
+        state.displayDigits[col] = PachinkoStaging.digitAt(col, idx);
     }
 
-    private void snapColumn(int col, int digit) {
-        int clamped = Math.max(1, Math.min(9, digit));
+    private void snapColumnIndex(int col, int stripIndex) {
+        int idx = PachinkoStaging.wrapIndex(stripIndex);
         state.reelStopped[col] = true;
-        state.displayDigits[col] = clamped;
-        state.reelOffset[col] = clamped - 1.0;
-    }
-
-    private static int nextDigit(int current, int step) {
-        int normalized = Math.max(1, Math.min(9, current));
-        return ((normalized - 1 + step) % 9) + 1;
+        state.reelOffset[col] = idx;
+        state.displayDigits[col] = PachinkoStaging.digitAt(col, idx);
     }
 
     private void startDigitalSpin(PachinkoStaging.ReserveEntry entry, RandomGenerator rng) {
@@ -992,6 +1144,7 @@ public class PachinkoEngine implements SlotMachineEngine {
         }
 
         state.activeReserve = active;
+        state.digestingReserveColor = active.color();
         state.skullStep = 1;
         state.skullTarget = Math.max(1, Math.min(3, active.skullCount()));
         state.currentWeapon = active.weapon();
@@ -1001,34 +1154,30 @@ public class PachinkoEngine implements SlotMachineEngine {
         state.hasPushChance = active.hasPushChance();
         state.currentSpinRevival = active.revival();
         state.currentSpinRuleBreak = active.ruleBreak();
+        state.currentReachDigit = active.reachDigit();
+        state.currentPayLine = active.payLine();
+
+        state.playerHp = PachinkoState.MAX_PLAYER_HP;
+        state.witherHp = PachinkoState.MAX_WITHER_HP;
+        state.witherEffectTicks = 0;
+        state.damageFlashTicks = 0;
 
         state.currentSpinJackpot = active.jackpot();
         state.currentSpinReach = active.reach();
         state.currentSpinRounds = active.rounds();
         state.currentSpinEnterSt = active.enterSt();
 
-        if (active.jackpot()) {
-            int d;
-            if (active.rounds() >= PachinkoSpec.BIG_ROUNDS) {
-                d = 7;
-            } else if (active.enterSt()) {
-                int[] odds = {1, 3, 5, 9};
-                d = odds[rng.nextInt(odds.length)];
-            } else {
-                int[] evens = {2, 4, 6, 8};
-                d = evens[rng.nextInt(evens.length)];
-            }
-            state.targetDigits = new int[]{d, d, d};
-        } else if (active.reach()) {
-            int d = 1 + rng.nextInt(9);
-            int miss = nextDigit(d, 1 + rng.nextInt(8));
-            state.targetDigits = new int[]{d, miss, d};
-        } else {
-            int d0 = 1 + rng.nextInt(9);
-            int d2 = nextDigit(d0, 1 + rng.nextInt(8));
-            int d1 = 1 + rng.nextInt(9);
-            state.targetDigits = new int[]{d0, d1, d2};
-        }
+        state.targetIndices = PachinkoStaging.computeTargetIndices(
+                rng,
+                active.jackpot(),
+                active.reach(),
+                active.reachDigit(),
+                active.payLine()
+        );
+        List<PachinkoStaging.PayLine> reachLines = PachinkoStaging.evaluateReachLines(
+                state.targetIndices[0], state.targetIndices[2]
+        );
+        state.doubleReach = reachLines.size() >= 2;
 
         state.reelStopped = new boolean[]{false, false, false};
         state.phase = PachinkoState.Phase.SPINNING;

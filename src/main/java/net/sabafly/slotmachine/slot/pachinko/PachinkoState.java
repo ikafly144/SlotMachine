@@ -10,6 +10,9 @@ import java.util.List;
 public class PachinkoState {
     private static final Gson GSON = new Gson();
 
+    public static final int MAX_PLAYER_HP = 20; // 10 Minecraft hearts
+    public static final int MAX_WITHER_HP = 100;
+
     public enum Mode {
         NORMAL,
         ST
@@ -38,11 +41,13 @@ public class PachinkoState {
     public enum Phase {
         IDLE,
         SPINNING,
+        RESULT_DWELL,
         SKULL_COLLECT,
+        EQUIP_ACQUIRE,
         WITHER_SUMMON,
-        BATTLE_EQUIP,
         BATTLE_CLASH,
         PUSH_CHANCE,
+        BATTLE_FINISHER,
         BATTLE_DEFEAT,
         REVIVAL,
         JACKPOT_INTRO,
@@ -68,11 +73,12 @@ public class PachinkoState {
     public Phase phase = Phase.IDLE;
     public int phaseTicks = 0;
     public int[] displayDigits = {7, 7, 7};
-    public int[] targetDigits = {7, 7, 7};
-    public double[] reelOffset = {6.0, 6.0, 6.0};
+    public int[] targetIndices = {6, 6, 7}; // 0..8 indices on STRIP_STD / STRIP_RIGHT
+    public double[] reelOffset = {6.0, 6.0, 7.0};
     public boolean[] reelStopped = {true, true, true};
 
     public @Nullable PachinkoStaging.ReserveEntry activeReserve = null;
+    public @Nullable PachinkoStaging.ReserveColor digestingReserveColor = null;
     public int skullStep = 1;
     public int skullTarget = 1;
     public PachinkoStaging.WeaponTier currentWeapon = PachinkoStaging.WeaponTier.IRON_SWORD;
@@ -82,7 +88,16 @@ public class PachinkoState {
     public boolean hasPushChance = false;
     public boolean currentSpinRevival = false;
     public boolean currentSpinRuleBreak = false;
+    public int currentReachDigit = 7;
+    public PachinkoStaging.PayLine currentPayLine = PachinkoStaging.PayLine.CENTER;
+    public boolean doubleReach = false;
     public int pushFlashTicks = 0;
+
+    // Minecraft-style battle HUD state
+    public int playerHp = MAX_PLAYER_HP;
+    public int witherHp = MAX_WITHER_HP;
+    public int witherEffectTicks = 0;
+    public int damageFlashTicks = 0;
 
     public boolean currentSpinJackpot = false;
     public boolean currentSpinReach = false;
@@ -94,6 +109,16 @@ public class PachinkoState {
     public int jackpotRoundBalls = 0;
     public int jackpotTotalPayout = 0;
     public boolean jackpotEnterSt = false;
+
+    public boolean isStoryBattlePhase() {
+        return phase == Phase.EQUIP_ACQUIRE
+                || phase == Phase.WITHER_SUMMON
+                || phase == Phase.BATTLE_CLASH
+                || phase == Phase.PUSH_CHANCE
+                || phase == Phase.BATTLE_FINISHER
+                || phase == Phase.BATTLE_DEFEAT
+                || phase == Phase.REVIVAL;
+    }
 
     public PachinkoState copy() {
         PachinkoState c = new PachinkoState();
@@ -112,10 +137,11 @@ public class PachinkoState {
         c.phase = phase;
         c.phaseTicks = phaseTicks;
         c.displayDigits = displayDigits.clone();
-        c.targetDigits = targetDigits.clone();
+        c.targetIndices = targetIndices.clone();
         c.reelOffset = reelOffset.clone();
         c.reelStopped = reelStopped.clone();
         c.activeReserve = activeReserve;
+        c.digestingReserveColor = digestingReserveColor;
         c.skullStep = skullStep;
         c.skullTarget = skullTarget;
         c.currentWeapon = currentWeapon;
@@ -125,7 +151,14 @@ public class PachinkoState {
         c.hasPushChance = hasPushChance;
         c.currentSpinRevival = currentSpinRevival;
         c.currentSpinRuleBreak = currentSpinRuleBreak;
+        c.currentReachDigit = currentReachDigit;
+        c.currentPayLine = currentPayLine;
+        c.doubleReach = doubleReach;
         c.pushFlashTicks = pushFlashTicks;
+        c.playerHp = playerHp;
+        c.witherHp = witherHp;
+        c.witherEffectTicks = witherEffectTicks;
+        c.damageFlashTicks = damageFlashTicks;
         c.currentSpinJackpot = currentSpinJackpot;
         c.currentSpinReach = currentSpinReach;
         c.currentSpinRounds = currentSpinRounds;
@@ -138,134 +171,96 @@ public class PachinkoState {
         return c;
     }
 
+    public String toJson() {
+        return GSON.toJson(this);
+    }
+
     public String toStateJson() {
-        SerializedState s = new SerializedState(
-                shootLane.name(),
-                mode.name(),
-                stRemaining,
-                rushStreak,
-                new ArrayList<>(hesoReserves),
-                new ArrayList<>(denchuReserves),
-                jackpotTotalRounds,
-                jackpotCurrentRound,
-                jackpotRoundBalls,
-                jackpotTotalPayout,
-                jackpotEnterSt,
-                phase == Phase.JACKPOT_INTRO || phase == Phase.JACKPOT_ROUND || phase == Phase.JACKPOT_END
+        return toJson();
+    }
+
+    public static PachinkoState fromState(long coin, long tray, long payOut, long gameCount, @Nullable String stateJson) {
+        PachinkoState parsed = fromJson(stateJson);
+        parsed.coin = Math.max(0L, coin);
+        parsed.tray = Math.max(0L, tray);
+        parsed.payOut = Math.max(0L, payOut);
+        parsed.gameCount = Math.max(0L, gameCount);
+        parsed.sanitize();
+        return parsed;
+    }
+
+    public static PachinkoState fromJson(@Nullable String json) {
+        if (json == null || json.isBlank()) {
+            return new PachinkoState();
+        }
+        try {
+            PachinkoState parsed = GSON.fromJson(json, PachinkoState.class);
+            if (parsed == null) {
+                return new PachinkoState();
+            }
+            parsed.sanitize();
+            return parsed;
+        } catch (JsonSyntaxException e) {
+            return new PachinkoState();
+        }
+    }
+
+    public void sanitize() {
+        if (shootLane == null) shootLane = ShootLane.LEFT;
+        if (mode == null) mode = Mode.NORMAL;
+        if (phase == null) phase = Phase.IDLE;
+        if (hesoReserves == null) hesoReserves = new ArrayList<>();
+        if (denchuReserves == null) denchuReserves = new ArrayList<>();
+        hesoReserves = sanitizeReserveList(hesoReserves);
+        denchuReserves = sanitizeReserveList(denchuReserves);
+        if (displayDigits == null || displayDigits.length != 3) displayDigits = new int[]{7, 7, 7};
+        if (targetIndices == null || targetIndices.length != 3) targetIndices = new int[]{6, 6, 7};
+        if (reelOffset == null || reelOffset.length != 3) reelOffset = new double[]{6.0, 6.0, 7.0};
+        if (reelStopped == null || reelStopped.length != 3) reelStopped = new boolean[]{true, true, true};
+        if (currentWeapon == null) currentWeapon = PachinkoStaging.WeaponTier.IRON_SWORD;
+        if (currentWitherAttack == null) currentWitherAttack = PachinkoStaging.WitherAttack.BLACK_SKULL;
+        if (currentAlly == null) currentAlly = PachinkoStaging.AllyType.NONE;
+        if (currentPayLine == null) currentPayLine = PachinkoStaging.PayLine.CENTER;
+        if (currentReachDigit < 1 || currentReachDigit > 9) currentReachDigit = 7;
+        if (skullStep < 1) skullStep = 1;
+        if (skullTarget < 1) skullTarget = 1;
+        if (rushStreak < 0) rushStreak = 0;
+        if (stRemaining < 0) stRemaining = 0;
+        if (playerHp < 0 || playerHp > MAX_PLAYER_HP) playerHp = MAX_PLAYER_HP;
+        if (witherHp < 0 || witherHp > MAX_WITHER_HP) witherHp = MAX_WITHER_HP;
+        if (witherEffectTicks < 0) witherEffectTicks = 0;
+        if (damageFlashTicks < 0) damageFlashTicks = 0;
+        if (coin < 0) coin = 0;
+        if (tray < 0) tray = 0;
+        if (payOut < 0) payOut = 0;
+        if (gameCount < 0) gameCount = 0;
+        if (activeReserve != null) {
+            activeReserve = sanitizeReserve(activeReserve);
+        }
+    }
+
+    private static List<PachinkoStaging.ReserveEntry> sanitizeReserveList(List<PachinkoStaging.ReserveEntry> list) {
+        List<PachinkoStaging.ReserveEntry> cleaned = new ArrayList<>(Math.min(list.size(), PachinkoSpec.MAX_RESERVES));
+        for (PachinkoStaging.ReserveEntry entry : list) {
+            if (entry != null && cleaned.size() < PachinkoSpec.MAX_RESERVES) {
+                cleaned.add(sanitizeReserve(entry));
+            }
+        }
+        return cleaned;
+    }
+
+    private static PachinkoStaging.ReserveEntry sanitizeReserve(PachinkoStaging.ReserveEntry e) {
+        PachinkoStaging.ReserveColor col = e.color() != null ? e.color() : PachinkoStaging.ReserveColor.WHITE;
+        PachinkoStaging.WeaponTier wp = e.weapon() != null ? e.weapon() : PachinkoStaging.WeaponTier.IRON_SWORD;
+        PachinkoStaging.WitherAttack atk = e.witherAttack() != null ? e.witherAttack() : PachinkoStaging.WitherAttack.BLACK_SKULL;
+        PachinkoStaging.AllyType ally = e.ally() != null ? e.ally() : PachinkoStaging.AllyType.NONE;
+        PachinkoStaging.PayLine line = e.payLine() != null ? e.payLine() : PachinkoStaging.PayLine.CENTER;
+        int digit = (e.reachDigit() >= 1 && e.reachDigit() <= 9) ? e.reachDigit() : 7;
+        int skulls = Math.max(1, Math.min(3, e.skullCount()));
+        return new PachinkoStaging.ReserveEntry(
+                e.jackpot(), e.reach(), e.rounds(), e.enterSt(),
+                col, skulls, wp, atk, ally, e.hasPushChance(), e.revival(), e.ruleBreak(),
+                digit, line
         );
-        return GSON.toJson(s);
-    }
-
-    public static PachinkoState fromState(
-            long coin,
-            long tray,
-            long payOut,
-            long gameCount,
-            @Nullable String stateJson
-    ) {
-        PachinkoState st = new PachinkoState();
-        st.coin = Math.max(0L, coin);
-        st.tray = Math.max(0L, tray);
-        st.payOut = Math.max(0L, payOut);
-        st.gameCount = Math.max(0L, gameCount);
-        if (stateJson == null || stateJson.isBlank()) {
-            return st;
-        }
-        try {
-            SerializedState s = GSON.fromJson(stateJson, SerializedState.class);
-            if (s == null) {
-                return st;
-            }
-            st.shootLane = parseShootLane(s.shootLane);
-            st.mode = parseMode(s.mode);
-            st.stRemaining = Math.max(0, s.stRemaining);
-            st.rushStreak = Math.max(0, s.rushStreak);
-            if (st.mode == Mode.ST && st.stRemaining == 0) {
-                st.mode = Mode.NORMAL;
-                st.rushStreak = 0;
-            }
-            st.hesoReserves = sanitizeReserves(s.hesoReserves);
-            st.denchuReserves = sanitizeReserves(s.denchuReserves);
-            if (s.inJackpot && s.jackpotTotalRounds > 0) {
-                st.phase = Phase.JACKPOT_ROUND;
-                st.jackpotTotalRounds = s.jackpotTotalRounds;
-                st.jackpotCurrentRound = Math.max(1, Math.min(s.jackpotTotalRounds, s.jackpotCurrentRound));
-                st.jackpotRoundBalls = Math.max(0, s.jackpotRoundBalls);
-                st.jackpotTotalPayout = Math.max(0, s.jackpotTotalPayout);
-                st.jackpotEnterSt = s.jackpotEnterSt;
-            }
-        } catch (JsonSyntaxException ignored) {
-            // Fall back to clean defaults
-        }
-        return st;
-    }
-
-    private static List<PachinkoStaging.ReserveEntry> sanitizeReserves(
-            @Nullable List<PachinkoStaging.ReserveEntry> raw
-    ) {
-        List<PachinkoStaging.ReserveEntry> clean = new ArrayList<>();
-        if (raw == null) {
-            return clean;
-        }
-        for (PachinkoStaging.ReserveEntry e : raw) {
-            if (e == null) continue;
-            PachinkoStaging.ReserveColor color = e.color() != null ? e.color() : PachinkoStaging.ReserveColor.WHITE;
-            int skulls = Math.max(1, Math.min(3, e.skullCount()));
-            PachinkoStaging.WeaponTier weapon = e.weapon() != null ? e.weapon() : PachinkoStaging.WeaponTier.IRON_SWORD;
-            PachinkoStaging.WitherAttack attack = e.witherAttack() != null ? e.witherAttack() : PachinkoStaging.WitherAttack.BLACK_SKULL;
-            PachinkoStaging.AllyType ally = e.ally() != null ? e.ally() : PachinkoStaging.AllyType.NONE;
-            clean.add(new PachinkoStaging.ReserveEntry(
-                    e.jackpot(),
-                    e.reach(),
-                    Math.max(0, e.rounds()),
-                    e.enterSt(),
-                    color,
-                    skulls,
-                    weapon,
-                    attack,
-                    ally,
-                    e.hasPushChance(),
-                    e.revival(),
-                    e.ruleBreak()
-            ));
-            if (clean.size() >= PachinkoSpec.MAX_RESERVES) {
-                break;
-            }
-        }
-        return clean;
-    }
-
-    private static Mode parseMode(@Nullable String raw) {
-        if (raw == null) return Mode.NORMAL;
-        try {
-            return Mode.valueOf(raw);
-        } catch (IllegalArgumentException ignored) {
-            return Mode.NORMAL;
-        }
-    }
-
-    private static ShootLane parseShootLane(@Nullable String raw) {
-        if (raw == null) return ShootLane.LEFT;
-        try {
-            return ShootLane.valueOf(raw);
-        } catch (IllegalArgumentException ignored) {
-            return ShootLane.LEFT;
-        }
-    }
-
-    private record SerializedState(
-            String shootLane,
-            String mode,
-            int stRemaining,
-            int rushStreak,
-            List<PachinkoStaging.ReserveEntry> hesoReserves,
-            List<PachinkoStaging.ReserveEntry> denchuReserves,
-            int jackpotTotalRounds,
-            int jackpotCurrentRound,
-            int jackpotRoundBalls,
-            int jackpotTotalPayout,
-            boolean jackpotEnterSt,
-            boolean inJackpot
-    ) {
     }
 }
