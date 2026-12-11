@@ -237,10 +237,10 @@ public class PachinkoBallAnimator {
     ) {
         int roll = rng.nextInt(100);
         return switch (lane) {
-            case LEFT -> roll < 28
+            case LEFT -> roll < 5
                     ? LEFT_HESO_PRESETS[rng.nextInt(LEFT_HESO_PRESETS.length)]
                     : LEFT_OUT_PRESETS[rng.nextInt(LEFT_OUT_PRESETS.length)];
-            case CENTER -> roll < 20
+            case CENTER -> roll < 5
                     ? CENTER_HESO_PRESETS[rng.nextInt(CENTER_HESO_PRESETS.length)]
                     : CENTER_OUT_PRESETS[rng.nextInt(CENTER_OUT_PRESETS.length)];
             case RIGHT -> {
