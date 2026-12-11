@@ -1,173 +1,220 @@
 package net.sabafly.slotmachine.sound;
 
+import net.kyori.adventure.key.Key;
+import net.kyori.adventure.sound.Sound;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
-import org.bukkit.Sound;
-import org.bukkit.SoundCategory;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 
 import java.util.List;
 
 public class SlotSound {
-    public record Note(Sound sound, float pitch, int delayTicks, float volume) {}
+    private static final Key NOTE_BIT = Key.key("block.note_block.bit");
+    private static final Key NOTE_PLING = Key.key("block.note_block.pling");
+    private static final Key NOTE_BELL = Key.key("block.note_block.bell");
+    private static final Key NOTE_DIDGERIDOO = Key.key("block.note_block.didgeridoo");
+    private static final Key NOTE_BASS = Key.key("block.note_block.bass");
+    private static final Key NOTE_HAT = Key.key("block.note_block.hat");
+    private static final Key NOTE_CHIME = Key.key("block.note_block.chime");
+    private static final Key PISTON_CONTRACT = Key.key("block.piston.contract");
+
+    public record Note(Key soundKey, float pitch, int delayTicks, float volume) {}
 
     public static final SlotSound PAYOUT_TICK = new SlotSound(List.of(
-            new Note(Sound.BLOCK_NOTE_BLOCK_BIT, 0.529732f, 0, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_BIT, 0.529732f, 1, 1f)
+            new Note(NOTE_BIT, 0.529732f, 0, 1f),
+            new Note(NOTE_BIT, 0.529732f, 1, 1f)
     ));
 
     public static final SlotSound BONUS_ANNOUNCE = new SlotSound(List.of(
-            new Note(Sound.BLOCK_PISTON_CONTRACT, 1f, 0, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 1.781797f, 1, 1.2f)
+            new Note(PISTON_CONTRACT, 1f, 0, 1f),
+            new Note(NOTE_PLING, 1.781797f, 1, 1.2f)
     ));
 
     public static final SlotSound TENPAI = new SlotSound(List.of(
-            new Note(Sound.BLOCK_NOTE_BLOCK_BELL, 1.587401f, 0, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_BELL, 1.887749f, 2, 1f)
+            new Note(NOTE_BELL, 1.587401f, 0, 1f),
+            new Note(NOTE_BELL, 1.887749f, 2, 1f)
     ));
 
     public static final SlotSound CLICK_CHORD = new SlotSound(List.of(
-            new Note(Sound.BLOCK_NOTE_BLOCK_DIDGERIDOO, 1f, 0, 1.2f)
+            new Note(NOTE_DIDGERIDOO, 1f, 0, 1.2f)
     ));
 
     public static final SlotSound START = new SlotSound(List.of(
-            new Note(Sound.BLOCK_NOTE_BLOCK_DIDGERIDOO, 1.059463f, 4, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_DIDGERIDOO, 1.059463f, 4, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_DIDGERIDOO, 1.059463f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_DIDGERIDOO, 1.414214f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_DIDGERIDOO, 1.587401f, 4, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_DIDGERIDOO, 1.781797f, 4, 1f)
+            new Note(NOTE_DIDGERIDOO, 1.059463f, 4, 1f),
+            new Note(NOTE_DIDGERIDOO, 1.059463f, 4, 1f),
+            new Note(NOTE_DIDGERIDOO, 1.059463f, 2, 1f),
+            new Note(NOTE_DIDGERIDOO, 1.414214f, 2, 1f),
+            new Note(NOTE_DIDGERIDOO, 1.587401f, 4, 1f),
+            new Note(NOTE_DIDGERIDOO, 1.781797f, 4, 1f)
     ));
 
     public static final SlotSound GRAPE = new SlotSound(List.of(
-            new Note(Sound.BLOCK_NOTE_BLOCK_BIT, 1.059463f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_BIT, 0.890899f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_BIT, 0.707107f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_BIT, 1.059463f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_BIT, 0.890899f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_BIT, 0.707107f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_BIT, 1.059463f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_BIT, 0.890899f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_BIT, 0.707107f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_BIT, 1.059463f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_BIT, 0.890899f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_BIT, 0.707107f, 2, 1f)
+            new Note(NOTE_BIT, 1.059463f, 2, 1f),
+            new Note(NOTE_BIT, 0.890899f, 2, 1f),
+            new Note(NOTE_BIT, 0.707107f, 2, 1f),
+            new Note(NOTE_BIT, 1.059463f, 2, 1f),
+            new Note(NOTE_BIT, 0.890899f, 2, 1f),
+            new Note(NOTE_BIT, 0.707107f, 2, 1f),
+            new Note(NOTE_BIT, 1.059463f, 2, 1f),
+            new Note(NOTE_BIT, 0.890899f, 2, 1f),
+            new Note(NOTE_BIT, 0.707107f, 2, 1f),
+            new Note(NOTE_BIT, 1.059463f, 2, 1f),
+            new Note(NOTE_BIT, 0.890899f, 2, 1f),
+            new Note(NOTE_BIT, 0.707107f, 2, 1f)
     ));
 
     public static final SlotSound REPLAY = new SlotSound(List.of(
-            new Note(Sound.BLOCK_NOTE_BLOCK_BIT, 1.414214f, 4, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_BIT, 1.334840f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_BIT, 1.189207f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_BIT, 1.059463f, 2, 1f)
+            new Note(NOTE_BIT, 1.414214f, 4, 1f),
+            new Note(NOTE_BIT, 1.334840f, 2, 1f),
+            new Note(NOTE_BIT, 1.189207f, 2, 1f),
+            new Note(NOTE_BIT, 1.059463f, 2, 1f)
     ));
 
     public static final SlotSound BIG_WIN = new SlotSound(List.of(
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.793701f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.793701f, 4, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 1.059463f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 1.189207f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 1.334840f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.890899f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.890899f, 4, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 1.189207f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 1.334840f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.890899f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.943874f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.943874f, 4, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 1.334840f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 1.587401f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 1.887749f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 1.059463f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 1.059463f, 4, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 1.414214f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 1.781797f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 1.059463f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 1.414214f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 1.414214f, 4, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 1.334840f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 1.189207f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 1.334840f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 1.059463f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 1.059463f, 4, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.943874f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.890899f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 1.059463f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.793701f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.793701f, 4, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 1.059463f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 1.189207f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 1.334840f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 1.414214f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 1.414214f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 1.414214f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 1.414214f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 1.414214f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 1.414214f, 2, 1f)
+            new Note(NOTE_PLING, 0.793701f, 2, 1f),
+            new Note(NOTE_PLING, 0.793701f, 4, 1f),
+            new Note(NOTE_PLING, 1.059463f, 2, 1f),
+            new Note(NOTE_PLING, 1.189207f, 2, 1f),
+            new Note(NOTE_PLING, 1.334840f, 2, 1f),
+            new Note(NOTE_PLING, 0.890899f, 2, 1f),
+            new Note(NOTE_PLING, 0.890899f, 4, 1f),
+            new Note(NOTE_PLING, 1.189207f, 2, 1f),
+            new Note(NOTE_PLING, 1.334840f, 2, 1f),
+            new Note(NOTE_PLING, 0.890899f, 2, 1f),
+            new Note(NOTE_PLING, 0.943874f, 2, 1f),
+            new Note(NOTE_PLING, 0.943874f, 4, 1f),
+            new Note(NOTE_PLING, 1.334840f, 2, 1f),
+            new Note(NOTE_PLING, 1.587401f, 2, 1f),
+            new Note(NOTE_PLING, 1.887749f, 2, 1f),
+            new Note(NOTE_PLING, 1.059463f, 2, 1f),
+            new Note(NOTE_PLING, 1.059463f, 4, 1f),
+            new Note(NOTE_PLING, 1.414214f, 2, 1f),
+            new Note(NOTE_PLING, 1.781797f, 2, 1f),
+            new Note(NOTE_PLING, 1.059463f, 2, 1f),
+            new Note(NOTE_PLING, 1.414214f, 2, 1f),
+            new Note(NOTE_PLING, 1.414214f, 4, 1f),
+            new Note(NOTE_PLING, 1.334840f, 2, 1f),
+            new Note(NOTE_PLING, 1.189207f, 2, 1f),
+            new Note(NOTE_PLING, 1.334840f, 2, 1f),
+            new Note(NOTE_PLING, 1.059463f, 2, 1f),
+            new Note(NOTE_PLING, 1.059463f, 4, 1f),
+            new Note(NOTE_PLING, 0.943874f, 2, 1f),
+            new Note(NOTE_PLING, 0.890899f, 2, 1f),
+            new Note(NOTE_PLING, 1.059463f, 2, 1f),
+            new Note(NOTE_PLING, 0.793701f, 2, 1f),
+            new Note(NOTE_PLING, 0.793701f, 4, 1f),
+            new Note(NOTE_PLING, 1.059463f, 2, 1f),
+            new Note(NOTE_PLING, 1.189207f, 2, 1f),
+            new Note(NOTE_PLING, 1.334840f, 2, 1f),
+            new Note(NOTE_PLING, 1.414214f, 2, 1f),
+            new Note(NOTE_PLING, 1.414214f, 2, 1f),
+            new Note(NOTE_PLING, 1.414214f, 2, 1f),
+            new Note(NOTE_PLING, 1.414214f, 2, 1f),
+            new Note(NOTE_PLING, 1.414214f, 2, 1f),
+            new Note(NOTE_PLING, 1.414214f, 2, 1f)
     ));
 
     public static final SlotSound BIG_BGM = new SlotSound(List.of(
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.666649f, 1, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.666649f, 3, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.706290f, 1, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.792784f, 1, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 1.058240f, 3, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.998845f, 3, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.889870f, 3, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.998845f, 3, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.792784f, 3, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 1.058240f, 3, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.998845f, 3, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.889870f, 1, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.792784f, 1, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.706290f, 3, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.666649f, 3, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.706290f, 3, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.792784f, 3, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.666649f, 6, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.666649f, 3, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.706290f, 1, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.792784f, 1, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 1.058240f, 3, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.998845f, 3, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.889870f, 3, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.998845f, 3, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.792784f, 3, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 1.058240f, 3, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.998845f, 3, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.889870f, 1, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.792784f, 1, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.706290f, 3, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.666649f, 3, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.593917f, 3, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.529120f, 3, 1f)
+            new Note(NOTE_PLING, 0.666649f, 1, 1f),
+            new Note(NOTE_PLING, 0.666649f, 3, 1f),
+            new Note(NOTE_PLING, 0.706290f, 1, 1f),
+            new Note(NOTE_PLING, 0.792784f, 1, 1f),
+            new Note(NOTE_PLING, 1.058240f, 3, 1f),
+            new Note(NOTE_PLING, 0.998845f, 3, 1f),
+            new Note(NOTE_PLING, 0.889870f, 3, 1f),
+            new Note(NOTE_PLING, 0.998845f, 3, 1f),
+            new Note(NOTE_PLING, 0.792784f, 3, 1f),
+            new Note(NOTE_PLING, 1.058240f, 3, 1f),
+            new Note(NOTE_PLING, 0.998845f, 3, 1f),
+            new Note(NOTE_PLING, 0.889870f, 1, 1f),
+            new Note(NOTE_PLING, 0.792784f, 1, 1f),
+            new Note(NOTE_PLING, 0.706290f, 3, 1f),
+            new Note(NOTE_PLING, 0.666649f, 3, 1f),
+            new Note(NOTE_PLING, 0.706290f, 3, 1f),
+            new Note(NOTE_PLING, 0.792784f, 3, 1f),
+            new Note(NOTE_PLING, 0.666649f, 6, 1f),
+            new Note(NOTE_PLING, 0.666649f, 3, 1f),
+            new Note(NOTE_PLING, 0.706290f, 1, 1f),
+            new Note(NOTE_PLING, 0.792784f, 1, 1f),
+            new Note(NOTE_PLING, 1.058240f, 3, 1f),
+            new Note(NOTE_PLING, 0.998845f, 3, 1f),
+            new Note(NOTE_PLING, 0.889870f, 3, 1f),
+            new Note(NOTE_PLING, 0.998845f, 3, 1f),
+            new Note(NOTE_PLING, 0.792784f, 3, 1f),
+            new Note(NOTE_PLING, 1.058240f, 3, 1f),
+            new Note(NOTE_PLING, 0.998845f, 3, 1f),
+            new Note(NOTE_PLING, 0.889870f, 1, 1f),
+            new Note(NOTE_PLING, 0.792784f, 1, 1f),
+            new Note(NOTE_PLING, 0.706290f, 3, 1f),
+            new Note(NOTE_PLING, 0.666649f, 3, 1f),
+            new Note(NOTE_PLING, 0.593917f, 3, 1f),
+            new Note(NOTE_PLING, 0.529120f, 3, 1f)
     ));
 
     public static final SlotSound BIG_END = new SlotSound(List.of(
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.594604f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.667420f, 4, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.707107f, 4, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.594604f, 4, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.667420f, 4, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.707107f, 4, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.529732f, 4, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.529732f, 4, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.529732f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.707107f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.890899f, 4, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.793701f, 4, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.667420f, 4, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.707107f, 4, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_PLING, 0.707107f, 4, 1f)
+            new Note(NOTE_PLING, 0.594604f, 2, 1f),
+            new Note(NOTE_PLING, 0.667420f, 4, 1f),
+            new Note(NOTE_PLING, 0.707107f, 4, 1f),
+            new Note(NOTE_PLING, 0.594604f, 4, 1f),
+            new Note(NOTE_PLING, 0.667420f, 4, 1f),
+            new Note(NOTE_PLING, 0.707107f, 4, 1f),
+            new Note(NOTE_PLING, 0.529732f, 4, 1f),
+            new Note(NOTE_PLING, 0.529732f, 4, 1f),
+            new Note(NOTE_PLING, 0.529732f, 2, 1f),
+            new Note(NOTE_PLING, 0.707107f, 2, 1f),
+            new Note(NOTE_PLING, 0.890899f, 4, 1f),
+            new Note(NOTE_PLING, 0.793701f, 4, 1f),
+            new Note(NOTE_PLING, 0.667420f, 4, 1f),
+            new Note(NOTE_PLING, 0.707107f, 4, 1f),
+            new Note(NOTE_PLING, 0.707107f, 4, 1f)
     ));
 
     public static final SlotSound LOSE = new SlotSound(List.of(
-            new Note(Sound.BLOCK_NOTE_BLOCK_BASS, 0.707107f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_BASS, 0.707107f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_BASS, 0.707107f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_BASS, 0.707107f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_BASS, 0.707107f, 2, 1f),
-            new Note(Sound.BLOCK_NOTE_BLOCK_BASS, 0.707107f, 2, 1f)
+            new Note(NOTE_BASS, 0.707107f, 2, 1f),
+            new Note(NOTE_BASS, 0.707107f, 2, 1f),
+            new Note(NOTE_BASS, 0.707107f, 2, 1f),
+            new Note(NOTE_BASS, 0.707107f, 2, 1f),
+            new Note(NOTE_BASS, 0.707107f, 2, 1f),
+            new Note(NOTE_BASS, 0.707107f, 2, 1f)
+    ));
+
+    public static final SlotSound PACHINKO_LAUNCH = new SlotSound(List.of(
+            new Note(NOTE_HAT, 1.4f, 0, 0.55f)
+    ));
+
+    public static final SlotSound PACHINKO_POCKET = new SlotSound(List.of(
+            new Note(NOTE_CHIME, 1.414214f, 0, 0.9f),
+            new Note(NOTE_CHIME, 1.781797f, 2, 0.9f)
+    ));
+
+    public static final SlotSound PACHINKO_ATTACKER = new SlotSound(List.of(
+            new Note(NOTE_BELL, 1.587401f, 0, 0.9f)
+    ));
+
+    public static final SlotSound PACHINKO_REACH = new SlotSound(List.of(
+            new Note(NOTE_PLING, 1.189207f, 0, 1f),
+            new Note(NOTE_PLING, 1.414214f, 2, 1f),
+            new Note(NOTE_PLING, 1.781797f, 2, 1.1f)
+    ));
+
+    public static final SlotSound PACHINKO_JACKPOT = new SlotSound(List.of(
+            new Note(NOTE_PLING, 1.059463f, 0, 1.1f),
+            new Note(NOTE_PLING, 1.334840f, 2, 1.1f),
+            new Note(NOTE_PLING, 1.587401f, 2, 1.1f),
+            new Note(NOTE_PLING, 2.0f, 3, 1.2f),
+            new Note(NOTE_BELL, 2.0f, 2, 1.2f)
+    ));
+
+    public static final SlotSound PACHINKO_RUSH_BGM = new SlotSound(List.of(
+            new Note(NOTE_BIT, 1.059463f, 2, 0.8f),
+            new Note(NOTE_BIT, 1.189207f, 2, 0.8f),
+            new Note(NOTE_BIT, 1.414214f, 2, 0.8f),
+            new Note(NOTE_BIT, 1.587401f, 2, 0.8f),
+            new Note(NOTE_BIT, 1.414214f, 2, 0.8f),
+            new Note(NOTE_BIT, 1.189207f, 2, 0.8f),
+            new Note(NOTE_BIT, 1.334840f, 2, 0.8f),
+            new Note(NOTE_BIT, 1.587401f, 2, 0.8f)
     ));
 
     private final List<Note> notes;
@@ -192,10 +239,11 @@ public class SlotSound {
         for (Note note : notes) {
             cumulative += note.delayTicks();
             int scheduledTick = Math.max(1, cumulative);
+            Sound adventureSound = Sound.sound(note.soundKey(), Sound.Source.AMBIENT, note.volume(), note.pitch());
             Bukkit.getRegionScheduler().runDelayed(plugin, location, task -> {
                 for (Player player : location.getWorld().getPlayers()) {
                     if (player.getLocation().distanceSquared(location) <= 48.0 * 48.0) {
-                        player.playSound(location, note.sound(), SoundCategory.AMBIENT, note.volume(), note.pitch());
+                        player.playSound(adventureSound, location.getX(), location.getY(), location.getZ());
                     }
                 }
             }, scheduledTick);

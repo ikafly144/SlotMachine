@@ -478,11 +478,11 @@ public class MachineService {
     }
 
     private void handleLend(Player player, SlotMachineEngine engine) {
-        if (engine.getStatus() != SlotStatus.IDLE || engine.getPayOut() > 0) return;
+        if (!engine.canAcceptMedals()) return;
         PluginConfig.Lend lend = config.lend;
         EconomyResponse response = economy.withdraw(player, lend.price);
         if (response.transactionSuccess()) {
-            engine.addPayout(lend.count);
+            engine.addMedals(lend.count);
             engine.addPayInStat(lend.count);
             player.sendMessage(messages.get("slot.lend-success",
                     Placeholder.unparsed("count", String.valueOf(lend.count)),
@@ -513,7 +513,7 @@ public class MachineService {
 
     private void handleWithdraw(Player player, ManagedMachine machine) {
         SlotMachineEngine engine = machine.engine();
-        if (machine.destroyed || engine.getStatus() != SlotStatus.IDLE || engine.getPayOut() > 0) return;
+        if (machine.destroyed || !engine.canAcceptMedals()) return;
         long amount = config.lend.count;
         UUID playerUuid = player.getUniqueId();
         String playerName = player.getName();
@@ -528,7 +528,7 @@ public class MachineService {
                         medalService.refundDailyWithdraw(playerUuid, playerName, amount);
                         return;
                     }
-                    engine.addPayout(amount);
+                    engine.addMedals(amount);
                     engine.addPayInStat(amount);
                 }
                 player.sendMessage(messages.get("slot.withdraw-success",

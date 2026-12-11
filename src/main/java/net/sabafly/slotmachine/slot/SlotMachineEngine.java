@@ -36,6 +36,14 @@ public interface SlotMachineEngine {
 
     void addPayout(long amount);
 
+    default void addMedals(long medals) {
+        addPayout(medals);
+    }
+
+    default boolean canAcceptMedals() {
+        return getStatus() == SlotStatus.IDLE && getPayOut() == 0;
+    }
+
     void addPayInStat(long amount);
 
     @Nullable CashoutResult tryCashOut();

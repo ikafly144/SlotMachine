@@ -19,6 +19,7 @@ import net.sabafly.slotmachine.service.PrizeService;
 import net.sabafly.slotmachine.service.TicketService;
 import net.sabafly.slotmachine.slot.SlotMachineRegistry;
 import net.sabafly.slotmachine.slot.juggler.JugglerMachineType;
+import net.sabafly.slotmachine.slot.pachinko.PachinkoMachineType;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -82,6 +83,7 @@ public final class SlotMachine extends JavaPlugin {
 
         this.machineRegistry = new SlotMachineRegistry();
         this.machineRegistry.register(new JugglerMachineType());
+        this.machineRegistry.register(new PachinkoMachineType(() -> config.pachinko.ballsPerMedal));
 
         var medalRepo = new H2MedalRepository(databaseManager);
         var machineRepo = new H2MachineRepository(databaseManager);
@@ -208,6 +210,7 @@ public final class SlotMachine extends JavaPlugin {
                 this.config.database = loaded.database;
                 this.config.lend = loaded.lend;
                 this.config.prize = loaded.prize;
+                this.config.pachinko = loaded.pachinko;
             }
             node.set(PluginConfig.class, this.config);
             loader.save(node);

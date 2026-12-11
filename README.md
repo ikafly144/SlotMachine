@@ -9,6 +9,7 @@ Minecraft Paper / Folia (26.x) 向けの仮想マップスクリーン型スロ�
 - **トレイメダルの Display 演出**: 50 枚クレジット上限を超えたメダルをパケットベースの `ItemDisplay`（金塊の山）と `TextDisplay`（枚数表示）で下皿に演出
 - **Folia 完全対応**: `AsyncScheduler` / `RegionScheduler` / `EntityScheduler` を用いたリージョンスレッド安全な設計
 - **ジャグラー風ゲームロジック (`slotmachine:juggler`)**: 3リール・5ライン判定・設定1〜6・GOGOランプ告知・BIG/REGボーナス・4.1秒ウェイト・音ブロックBGM/SE
+- **2D物理ぱちんこ (`slotmachine:pachinko`)**: 釘・ヘソ・電チュー・アタッカー上の2D物理玉挙動、設定1〜6付き甘デジ/ライトST（右打ち4R/10R大当たり＋ST30回転）、メダル⇔玉レート換算（デフォルト1メダル=5玉）
 - **貯メダル & 景品交換**: H2 / MySQL データベースによる永続化、日次引き出し上限、ページネーション対応の景品交換所、特殊景品の換金所
 - **外部化されたメッセージ**: `messages.yml` (MiniMessage) で全メッセージをカスタマイズ可能
 

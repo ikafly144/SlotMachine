@@ -15,6 +15,7 @@ public class PluginConfig {
     public volatile Database database = new Database();
     public volatile Lend lend = new Lend();
     public volatile Prize prize = new Prize();
+    public volatile Pachinko pachinko = new Pachinko();
 
     @ConfigSerializable
     public static class Database {
@@ -56,5 +57,10 @@ public class PluginConfig {
             public int price = 10000;
             public String playerName = "";
         }
+    }
+
+    @ConfigSerializable
+    public static class Pachinko {
+        public int ballsPerMedal = 5;
     }
 }
