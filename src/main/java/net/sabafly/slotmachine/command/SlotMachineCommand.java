@@ -9,16 +9,17 @@ import io.papermc.paper.command.brigadier.Commands;
 import io.papermc.paper.command.brigadier.argument.ArgumentTypes;
 import io.papermc.paper.command.brigadier.argument.resolvers.selector.PlayerSelectorArgumentResolver;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import net.sabafly.slotmachine.Permissions;
 import net.sabafly.slotmachine.SlotMachine;
-import net.sabafly.slotmachine.service.AdminItemService;
-import net.sabafly.slotmachine.service.MachineService;
-import net.sabafly.slotmachine.service.MedalService;
-import net.sabafly.slotmachine.service.PrizeService;
 import net.sabafly.slotmachine.config.MessageService;
-import net.sabafly.slotmachine.service.EconomyService;
 import net.sabafly.slotmachine.database.MedalRepository;
 import net.sabafly.slotmachine.menu.ExchangeMenu;
 import net.sabafly.slotmachine.menu.PrizeMenu;
+import net.sabafly.slotmachine.service.AdminItemService;
+import net.sabafly.slotmachine.service.EconomyService;
+import net.sabafly.slotmachine.service.MachineService;
+import net.sabafly.slotmachine.service.MedalService;
+import net.sabafly.slotmachine.service.PrizeService;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
@@ -58,7 +59,7 @@ public class SlotMachineCommand {
     public LiteralCommandNode<CommandSourceStack> buildNode() {
         return Commands.literal("slotmachine")
                 .then(Commands.literal("reload")
-                        .requires(src -> src.getSender().hasPermission("slotmachine.admin"))
+                        .requires(src -> src.getSender().hasPermission(Permissions.RELOAD))
                         .executes(ctx -> {
                             CommandSender sender = ctx.getSource().getSender();
                             if (plugin.reloadAllConfigs()) {
@@ -69,7 +70,7 @@ public class SlotMachineCommand {
                             return 1;
                         }))
                 .then(Commands.literal("give")
-                        .requires(src -> src.getSender().hasPermission("slotmachine.admin"))
+                        .requires(src -> src.getSender().hasPermission(Permissions.GIVE))
                         .then(Commands.argument("item", StringArgumentType.word())
                                 .suggests((ctx, builder) -> {
                                     for (AdminItemService.AdminItemType type : AdminItemService.AdminItemType.values()) {
@@ -93,17 +94,23 @@ public class SlotMachineCommand {
                                             return executeGive(sender, target, StringArgumentType.getString(ctx, "item"));
                                         }))))
                 .then(Commands.literal("prize_menu")
-                        .requires(src -> src.getSender().hasPermission("slotmachine.purchase"))
+                        .requires(src -> src.getSender().hasPermission(Permissions.PURCHASE)
+                                || src.getSender().hasPermission(Permissions.PRIZE_MENU_OTHERS))
                         .executes(ctx -> {
-                            if (!(ctx.getSource().getSender() instanceof Player player)) {
-                                ctx.getSource().getSender().sendMessage(messages.get("command.player-only"));
+                            CommandSender sender = ctx.getSource().getSender();
+                            if (!sender.hasPermission(Permissions.PURCHASE)) {
+                                sender.sendMessage(messages.get("command.no-permission"));
+                                return 0;
+                            }
+                            if (!(sender instanceof Player player)) {
+                                sender.sendMessage(messages.get("command.player-only"));
                                 return 0;
                             }
                             openPrizeMenu(player);
                             return 1;
                         })
                         .then(Commands.argument("target", ArgumentTypes.player())
-                                .requires(src -> src.getSender().hasPermission("slotmachine.admin"))
+                                .requires(src -> src.getSender().hasPermission(Permissions.PRIZE_MENU_OTHERS))
                                 .executes(ctx -> {
                                     Player target = ctx.getArgument("target", PlayerSelectorArgumentResolver.class)
                                             .resolve(ctx.getSource()).getFirst();
@@ -111,17 +118,23 @@ public class SlotMachineCommand {
                                     return 1;
                                 })))
                 .then(Commands.literal("exchange")
-                        .requires(src -> src.getSender().hasPermission("slotmachine.purchase"))
+                        .requires(src -> src.getSender().hasPermission(Permissions.PURCHASE)
+                                || src.getSender().hasPermission(Permissions.EXCHANGE_OTHERS))
                         .executes(ctx -> {
-                            if (!(ctx.getSource().getSender() instanceof Player player)) {
-                                ctx.getSource().getSender().sendMessage(messages.get("command.player-only"));
+                            CommandSender sender = ctx.getSource().getSender();
+                            if (!sender.hasPermission(Permissions.PURCHASE)) {
+                                sender.sendMessage(messages.get("command.no-permission"));
+                                return 0;
+                            }
+                            if (!(sender instanceof Player player)) {
+                                sender.sendMessage(messages.get("command.player-only"));
                                 return 0;
                             }
                             openExchangeMenu(player);
                             return 1;
                         })
                         .then(Commands.argument("target", ArgumentTypes.player())
-                                .requires(src -> src.getSender().hasPermission("slotmachine.admin"))
+                                .requires(src -> src.getSender().hasPermission(Permissions.EXCHANGE_OTHERS))
                                 .executes(ctx -> {
                                     Player target = ctx.getArgument("target", PlayerSelectorArgumentResolver.class)
                                             .resolve(ctx.getSource()).getFirst();
@@ -129,8 +142,9 @@ public class SlotMachineCommand {
                                     return 1;
                                 })))
                 .then(Commands.literal("medal")
-                        .requires(src -> src.getSender().hasPermission("slotmachine.admin"))
+                        .requires(src -> Permissions.hasAnyMedalPermission(src.getSender()))
                         .then(Commands.literal("list")
+                                .requires(src -> src.getSender().hasPermission(Permissions.MEDAL_LIST))
                                 .executes(ctx -> {
                                     CommandSender sender = ctx.getSource().getSender();
                                     sender.sendMessage(messages.get("command.medal-list-header"));
@@ -143,6 +157,7 @@ public class SlotMachineCommand {
                                     return 1;
                                 }))
                         .then(Commands.literal("get")
+                                .requires(src -> src.getSender().hasPermission(Permissions.MEDAL_GET))
                                 .then(Commands.argument("player", StringArgumentType.word())
                                         .suggests((ctx, builder) -> {
                                             Bukkit.getOnlinePlayers().forEach(p -> builder.suggest(p.getName()));
@@ -150,6 +165,7 @@ public class SlotMachineCommand {
                                         })
                                         .executes(this::executeMedalGet)))
                         .then(Commands.literal("add")
+                                .requires(src -> src.getSender().hasPermission(Permissions.MEDAL_ADD))
                                 .then(Commands.argument("player", StringArgumentType.word())
                                         .suggests((ctx, builder) -> {
                                             Bukkit.getOnlinePlayers().forEach(p -> builder.suggest(p.getName()));
@@ -158,6 +174,7 @@ public class SlotMachineCommand {
                                         .then(Commands.argument("amount", LongArgumentType.longArg(1))
                                                 .executes(ctx -> executeMedalModify(ctx, MedalOp.ADD)))))
                         .then(Commands.literal("remove")
+                                .requires(src -> src.getSender().hasPermission(Permissions.MEDAL_REMOVE))
                                 .then(Commands.argument("player", StringArgumentType.word())
                                         .suggests((ctx, builder) -> {
                                             Bukkit.getOnlinePlayers().forEach(p -> builder.suggest(p.getName()));
@@ -166,6 +183,7 @@ public class SlotMachineCommand {
                                         .then(Commands.argument("amount", LongArgumentType.longArg(1))
                                                 .executes(ctx -> executeMedalModify(ctx, MedalOp.REMOVE)))))
                         .then(Commands.literal("set")
+                                .requires(src -> src.getSender().hasPermission(Permissions.MEDAL_SET))
                                 .then(Commands.argument("player", StringArgumentType.word())
                                         .suggests((ctx, builder) -> {
                                             Bukkit.getOnlinePlayers().forEach(p -> builder.suggest(p.getName()));
@@ -174,8 +192,9 @@ public class SlotMachineCommand {
                                         .then(Commands.argument("amount", LongArgumentType.longArg(0))
                                                 .executes(ctx -> executeMedalModify(ctx, MedalOp.SET))))))
                 .then(Commands.literal("machine")
-                        .requires(src -> src.getSender().hasPermission("slotmachine.admin"))
+                        .requires(src -> Permissions.hasAnyMachinePermission(src.getSender()))
                         .then(Commands.literal("list")
+                                .requires(src -> src.getSender().hasPermission(Permissions.MACHINE_LIST))
                                 .executes(ctx -> {
                                     CommandSender sender = ctx.getSource().getSender();
                                     var all = machineService.getAllMachines();
@@ -193,6 +212,7 @@ public class SlotMachineCommand {
                                     return 1;
                                 }))
                         .then(Commands.literal("remove")
+                                .requires(src -> src.getSender().hasPermission(Permissions.MACHINE_REMOVE))
                                 .then(Commands.argument("uuid", StringArgumentType.word())
                                         .suggests((ctx, builder) -> {
                                             machineService.getAllMachines().forEach(m -> builder.suggest(m.id().toString()));

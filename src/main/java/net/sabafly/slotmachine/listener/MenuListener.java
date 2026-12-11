@@ -3,15 +3,15 @@ package net.sabafly.slotmachine.listener;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
-import net.sabafly.slotmachine.service.AdminItemService;
-import net.sabafly.slotmachine.service.MachineService;
-import net.sabafly.slotmachine.service.MedalService;
-import net.sabafly.slotmachine.service.PrizeService;
-import net.sabafly.slotmachine.service.TicketService;
+import net.sabafly.slotmachine.Permissions;
 import net.sabafly.slotmachine.config.MessageService;
 import net.sabafly.slotmachine.menu.ConfigMenu;
 import net.sabafly.slotmachine.menu.ExchangeMenu;
 import net.sabafly.slotmachine.menu.PrizeMenu;
+import net.sabafly.slotmachine.service.MachineService;
+import net.sabafly.slotmachine.service.MedalService;
+import net.sabafly.slotmachine.service.PrizeService;
+import net.sabafly.slotmachine.service.TicketService;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -78,7 +78,7 @@ public class MenuListener implements Listener {
 
     private void handleConfigClick(InventoryClickEvent event, Player player, ConfigMenu configMenu) {
         event.setCancelled(true);
-        if (!player.hasPermission(AdminItemService.PERM_ADMIN_WAND)) return;
+        if (!player.hasPermission(Permissions.WAND)) return;
 
         Inventory clickedInv = event.getClickedInventory();
         if (clickedInv == null || !(clickedInv.getHolder(false) instanceof ConfigMenu)) return;
@@ -120,7 +120,7 @@ public class MenuListener implements Listener {
         if (!isPlayerInv) {
             event.setCancelled(true);
         }
-        if (isPlayerInv || !player.hasPermission("slotmachine.purchase")) return;
+        if (isPlayerInv || !player.hasPermission(Permissions.PURCHASE)) return;
 
         ItemStack clicked = event.getCurrentItem();
         if (clicked == null || !clicked.hasItemMeta()) return;

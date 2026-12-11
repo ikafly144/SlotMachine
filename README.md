@@ -22,23 +22,27 @@ Minecraft Paper / Folia (26.x) 向けの仮想マップスクリーン型スロ�
 
 | コマンド | 説明 | 権限 |
 | :--- | :--- | :--- |
-| `/sm prize_menu [player]` | 景品交換所を開く | `slotmachine.purchase` (`admin` で他者指定可) |
-| `/sm exchange [player]` | 特殊景品換金所を開く | `slotmachine.purchase` (`admin` で他者指定可) |
-| `/sm give <admin_wand\|setting_wand\|placer> [player]` | 管理者用専用アイテムを付与 | `slotmachine.admin` |
-| `/sm medal list` | 貯メダル一覧を表示 | `slotmachine.admin` |
-| `/sm medal get <player>` | 貯メダル残高を確認 | `slotmachine.admin` |
-| `/sm medal add\|remove\|set <player> <amount>` | 貯メダル残高を変更 | `slotmachine.admin` |
-| `/sm machine list` | 設置済みスロット台一覧を表示 | `slotmachine.admin` |
-| `/sm machine remove <uuid>` | スロット台を撤去 | `slotmachine.admin` |
-| `/sm reload` | `config.yml` と `messages.yml` を再読み込み | `slotmachine.admin` |
+| `/sm prize_menu [player]` | 景品交換所を開く | `slotmachine.purchase`（他者指定: `slotmachine.prize_menu.others`） |
+| `/sm exchange [player]` | 特殊景品換金所を開く | `slotmachine.purchase`（他者指定: `slotmachine.exchange.others`） |
+| `/sm give <admin_wand\|setting_wand\|placer> [player]` | 管理者用専用アイテムを付与 | `slotmachine.give` |
+| `/sm medal list` | 貯メダル一覧を表示 | `slotmachine.medal.list` |
+| `/sm medal get <player>` | 貯メダル残高を確認 | `slotmachine.medal.get` |
+| `/sm medal add <player> <amount>` | 貯メダル残高を加算 | `slotmachine.medal.add` |
+| `/sm medal remove <player> <amount>` | 貯メダル残高を減算 | `slotmachine.medal.remove` |
+| `/sm medal set <player> <amount>` | 貯メダル残高を設定 | `slotmachine.medal.set` |
+| `/sm machine list` | 設置済みスロット台一覧を表示 | `slotmachine.machine.list` |
+| `/sm machine remove <uuid>` | スロット台を撤去 | `slotmachine.machine.remove` |
+| `/sm reload` | `config.yml` と `messages.yml` を再読み込み | `slotmachine.reload` |
 
-### 管理者アイテム用サブ権限
+### その他の権限・親権限
 
-いずれもデフォルトは `op` で、`slotmachine.admin` の子権限として自動的に付与されます。
-
-- `slotmachine.admin.wand`: 管理ステッキ（`admin_wand`）で管理メニューを開く権限
-- `slotmachine.admin.setting`: 設定変更ステッキ（`setting_wand`）で設定を切り替える権限
-- `slotmachine.admin.place`: スロット台設置アイテム（`placer`）で台を設置する権限
+- `slotmachine.play`（デフォルト `true`）: スロット台のプレイ
+- `slotmachine.wand`（デフォルト `op`）: 管理ステッキ（`admin_wand`）で管理メニューを開く・操作する権限
+- `slotmachine.setting`（デフォルト `op`）: 設定変更ステッキ（`setting_wand`）で設定を切り替える権限
+- `slotmachine.place`（デフォルト `op`）: スロット台設置アイテム（`placer`）で台を設置する権限
+- `slotmachine.medal`（デフォルト `op`）: `slotmachine.medal.*` を一括付与する親権限
+- `slotmachine.machine`（デフォルト `op`）: `slotmachine.machine.*` を一括付与する親権限
+- `slotmachine.admin`（デフォルト `op`）: 上記すべての管理用権限を子権限として一括付与する親権限
 
 ## 設置・管理方法
 

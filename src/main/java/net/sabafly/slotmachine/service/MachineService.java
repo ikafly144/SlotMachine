@@ -6,6 +6,7 @@ import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.milkbowl.vault.economy.EconomyResponse;
+import net.sabafly.slotmachine.Permissions;
 import net.sabafly.slotmachine.slot.MachineRecord;
 import net.sabafly.slotmachine.slot.*;
 import net.sabafly.slotmachine.config.MessageService;
@@ -343,7 +344,7 @@ public class MachineService {
             return;
         }
 
-        if (!player.hasPermission("slotmachine.play")) return;
+        if (!player.hasPermission(Permissions.PLAY)) return;
 
         machine.markActive(px, py);
         if (machine.engine().isDebug()) {
