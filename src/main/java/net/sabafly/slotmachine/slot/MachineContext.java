@@ -21,6 +21,17 @@ public interface MachineContext {
 
     void requestWithdraw();
 
+    default void spawnParticle(
+            String particleKey,
+            double rightOffset,
+            double upOffset,
+            double forwardOffset,
+            int count,
+            double spread,
+            double speed
+    ) {
+    }
+
     MachineContext NOOP = new MachineContext() {
         @Override
         public void playSound(SlotSound sound) {

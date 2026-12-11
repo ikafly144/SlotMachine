@@ -6,10 +6,10 @@ import java.util.random.RandomGenerator;
 
 /**
  * Wither Subjugation staging model:
- * - 3-line reel strip evaluation (Center horizontal + 2 diagonals, supporting double-reach)
+ * - 3-line payline evaluation (Center horizontal + 2 diagonals, supporting double-reach)
+ * - Strict 5-line (all 3 horizontals + 2 diagonals) non-reach / non-win validation for misses
  * - Reach digit reliability tiers (7 > 3 > odd > even)
- * - Vanilla-faithful 10-tier weapons (no Diamond Bow; Bow -> Crossbow -> Enchanted Bow -> Firework Crossbow)
- * - Reserve pre-reads, Wither attack patterns, ally reinforcements, Totem revivals, and rule-break guarantees.
+ * - Vanilla-faithful 10-tier weapons, cut-in colors, blackout (プチュン) freeze, Totem revivals, and rule-break 10R.
  */
 public final class PachinkoStaging {
 
@@ -42,6 +42,13 @@ public final class PachinkoStaging {
         public boolean isHot() {
             return this == RED || this == RAINBOW;
         }
+    }
+
+    public enum CutInColor {
+        BLUE,
+        RED,
+        GOLD,
+        RAINBOW
     }
 
     public enum WeaponTier {
@@ -106,7 +113,7 @@ public final class PachinkoStaging {
         WITHER_ARMOR("ウィザーアーマー展開!!", 8, true);
 
         private final String displayName;
-        private final int damageHp; // out of 20 HP (10 hearts)
+        private final int damageHp;
         private final boolean appliesWitherEffect;
 
         WitherAttack(String displayName, int damageHp, boolean appliesWitherEffect) {
@@ -161,7 +168,7 @@ public final class PachinkoStaging {
             int rounds,
             boolean enterSt,
             ReserveColor color,
-            int skullCount, // 1..3 Wither Skeleton Skulls collected
+            int skullCount,
             WeaponTier weapon,
             WitherAttack witherAttack,
             AllyType ally,
@@ -169,7 +176,9 @@ public final class PachinkoStaging {
             boolean revival,
             boolean ruleBreak,
             int reachDigit,
-            PayLine payLine
+            PayLine payLine,
+            CutInColor cutIn,
+            boolean blackout
     ) {
     }
 
@@ -197,7 +206,7 @@ public final class PachinkoStaging {
     }
 
     /**
-     * Evaluates which of the 3 paylines (CENTER, DIAG_DOWN, DIAG_UP) have matching col0 and col2 digits.
+     * Evaluates active paylines (CENTER, DIAG_DOWN, DIAG_UP) with matching col0 and col2 digits.
      */
     public static List<PayLine> evaluateReachLines(int col0Idx, int col2Idx) {
         List<PayLine> lines = new ArrayList<>(3);
@@ -214,7 +223,7 @@ public final class PachinkoStaging {
     }
 
     /**
-     * Evaluates which of the 3 paylines have all 3 columns matching.
+     * Evaluates active paylines (CENTER, DIAG_DOWN, DIAG_UP) with all 3 columns matching.
      */
     public static List<PayLine> evaluateWinningLines(int col0Idx, int col1Idx, int col2Idx) {
         List<PayLine> lines = new ArrayList<>(3);
@@ -231,33 +240,44 @@ public final class PachinkoStaging {
         return lines;
     }
 
-    public static int reachDigitOnLine(int col0Idx, PayLine line) {
-        return switch (line) {
-            case CENTER -> digitAt(0, col0Idx);
-            case DIAG_DOWN -> digitAt(0, col0Idx - 1);
-            case DIAG_UP -> digitAt(0, col0Idx + 1);
-        };
-    }
-
-    public static int digitTier(int digit) {
-        if (digit == 7) return 4; // Super Hot / 10R+ST guaranteed on win
-        if (digit == 3) return 3; // Strong chance
-        if (digit % 2 == 1) return 2; // Odd chance
-        return 1; // Even normal
-    }
-
-    public static String reachDigitTag(int digit) {
-        return switch (digitTier(digit)) {
-            case 4 -> "【7テンパイ激熱!!】";
-            case 3 -> "【3テンパイ強チャンス!】";
-            case 2 -> "【奇数テンパイ】";
-            default -> "";
-        };
+    /**
+     * Returns true if col0 and col2 match on ANY of the 5 visual lines (top/mid/bot horizontal + 2 diagonals).
+     */
+    public static boolean hasAnyFiveLineReach(int col0Idx, int col2Idx) {
+        if (digitAt(0, col0Idx - 1) == digitAt(2, col2Idx - 1)) return true; // Top horizontal
+        if (digitAt(0, col0Idx) == digitAt(2, col2Idx)) return true;         // Mid horizontal
+        if (digitAt(0, col0Idx + 1) == digitAt(2, col2Idx + 1)) return true; // Bot horizontal
+        if (digitAt(0, col0Idx - 1) == digitAt(2, col2Idx + 1)) return true; // Diag down
+        if (digitAt(0, col0Idx + 1) == digitAt(2, col2Idx - 1)) return true; // Diag up
+        return false;
     }
 
     /**
-     * Computes exact 0..8 strip indices for columns 0, 1, 2 that honor jackpot/reach/miss
-     * across all 3 paylines without accidental false wins.
+     * Returns true if all 3 columns match on ANY of the 5 visual lines (top/mid/bot horizontal + 2 diagonals).
+     */
+    public static boolean hasAnyFiveLineWin(int col0Idx, int col1Idx, int col2Idx) {
+        int t0 = digitAt(0, col0Idx - 1), m0 = digitAt(0, col0Idx), b0 = digitAt(0, col0Idx + 1);
+        int t1 = digitAt(1, col1Idx - 1), m1 = digitAt(1, col1Idx), b1 = digitAt(1, col1Idx + 1);
+        int t2 = digitAt(2, col2Idx - 1), m2 = digitAt(2, col2Idx), b2 = digitAt(2, col2Idx + 1);
+        return (t0 == t1 && t1 == t2)
+                || (m0 == m1 && m1 == m2)
+                || (b0 == b1 && b1 == b2)
+                || (t0 == m1 && m1 == b2)
+                || (b0 == m1 && m1 == t2);
+    }
+
+    public static int digitTier(int digit) {
+        if (digit == 7) return 4;
+        if (digit == 3) return 3;
+        if (digit % 2 == 1) return 2;
+        return 1;
+    }
+
+    /**
+     * Computes exact 0..8 strip indices for columns 0, 1, 2:
+     * - Non-reach miss: GUARANTEES zero matches across ALL 5 visual lines (no false reach, no false 3-in-a-row)
+     * - Reach miss: aligns col0 & col2 on preferredLine, GUARANTEES col1 does NOT complete ANY of the 5 visual lines
+     * - Jackpot: aligns all 3 columns on preferredLine with reachDigit
      */
     public static int[] computeTargetIndices(
             RandomGenerator rng,
@@ -270,12 +290,21 @@ public final class PachinkoStaging {
         PayLine line = payLine != null ? payLine : PayLine.CENTER;
 
         if (!reach && !jackpot) {
-            for (int attempt = 0; attempt < 40; attempt++) {
-                int c0 = rng.nextInt(9);
-                int c2 = rng.nextInt(9);
-                if (evaluateReachLines(c0, c2).isEmpty()) {
-                    int c1 = rng.nextInt(9);
-                    return new int[]{c0, c1, c2};
+            int startC0 = rng.nextInt(9);
+            int startC2 = rng.nextInt(9);
+            int startC1 = rng.nextInt(9);
+            for (int i = 0; i < 9; i++) {
+                int c0 = (startC0 + i) % 9;
+                for (int j = 0; j < 9; j++) {
+                    int c2 = (startC2 + j) % 9;
+                    if (!hasAnyFiveLineReach(c0, c2)) {
+                        for (int k = 0; k < 9; k++) {
+                            int c1 = (startC1 + k) % 9;
+                            if (!hasAnyFiveLineWin(c0, c1, c2)) {
+                                return new int[]{c0, c1, c2};
+                            }
+                        }
+                    }
                 }
             }
             return new int[]{0, 4, 2};
@@ -298,11 +327,11 @@ public final class PachinkoStaging {
             return new int[]{c0, winC1, c2};
         }
 
-        // Miss reach: stop col1 near winC1 (+/-1 or +/-2) without winning on ANY of the 3 paylines
-        int[] offsets = {1, -1, 2, -2, 3, -3};
+        // Reach miss: stop col1 near winC1 without completing ANY of the 5 visual lines!
+        int[] offsets = {1, -1, 2, -2, 3, -3, 4, -4};
         for (int off : offsets) {
             int candidate = wrapIndex(winC1 + off);
-            if (evaluateWinningLines(c0, candidate, c2).isEmpty()) {
+            if (!hasAnyFiveLineWin(c0, candidate, c2)) {
                 return new int[]{c0, candidate, c2};
             }
         }
@@ -325,7 +354,7 @@ public final class PachinkoStaging {
                     ReserveColor.RED, 3,
                     WeaponTier.WOOD_HOE, WitherAttack.BLUE_SKULL, AllyType.PLAYER,
                     true, revival, true,
-                    7, PayLine.DIAG_DOWN
+                    7, PayLine.DIAG_DOWN, CutInColor.RAINBOW, false
             );
         }
         int digit = rounds >= PachinkoSpec.BIG_ROUNDS ? 7 : 3;
@@ -336,7 +365,17 @@ public final class PachinkoStaging {
                 revival ? WitherAttack.BLUE_SKULL : WitherAttack.BLACK_SKULL,
                 revival ? AllyType.IRON_GOLEM : AllyType.PLAYER,
                 true, revival, false,
-                digit, PayLine.CENTER
+                digit, PayLine.CENTER, revival ? CutInColor.RED : CutInColor.GOLD, false
+        );
+    }
+
+    public static ReserveEntry createForcedBlackout() {
+        return new ReserveEntry(
+                true, true, PachinkoSpec.BIG_ROUNDS, true,
+                ReserveColor.RAINBOW, 1,
+                WeaponTier.ENCHANTED_NETHERITE_SWORD, WitherAttack.BLACK_SKULL, AllyType.PLAYER,
+                false, false, false,
+                7, PayLine.CENTER, CutInColor.RAINBOW, true
         );
     }
 
@@ -346,7 +385,7 @@ public final class PachinkoStaging {
                 ReserveColor.BLUE, 2,
                 WeaponTier.STONE_PICKAXE, WitherAttack.BLUE_SKULL, AllyType.AXOLOTL,
                 true, false, false,
-                4, PayLine.DIAG_UP
+                4, PayLine.DIAG_UP, CutInColor.BLUE, false
         );
     }
 
@@ -360,6 +399,17 @@ public final class PachinkoStaging {
     ) {
         PayLine line = pickPayLine(rng, jackpot);
         if (jackpot) {
+            // Premium Blackout (プチュン) freeze (~15% of jackpots -> guaranteed 10R + ST!)
+            if (rng.nextInt(100) < 15) {
+                return new ReserveEntry(
+                        true, true, PachinkoSpec.BIG_ROUNDS, true,
+                        rng.nextInt(100) < 50 ? ReserveColor.RED : ReserveColor.WHITE,
+                        1, WeaponTier.ENCHANTED_NETHERITE_SWORD, WitherAttack.BLACK_SKULL, AllyType.PLAYER,
+                        false, false, false,
+                        7, PayLine.CENTER, CutInColor.RAINBOW, true
+                );
+            }
+
             boolean ruleBreak = !stMode && rng.nextInt(100) < 12;
             if (ruleBreak) {
                 WeaponTier lowWeapon = rng.nextBoolean() ? WeaponTier.WOOD_HOE : WeaponTier.STONE_PICKAXE;
@@ -370,7 +420,7 @@ public final class PachinkoStaging {
                         true, true, PachinkoSpec.BIG_ROUNDS, true,
                         rng.nextInt(100) < 55 ? ReserveColor.RED : ReserveColor.GREEN,
                         3, lowWeapon, atk, strongAlly, true, false, true,
-                        digit, line
+                        digit, line, CutInColor.RAINBOW, false
                 );
             }
 
@@ -384,11 +434,12 @@ public final class PachinkoStaging {
             WeaponTier weapon = pickJackpotWeapon(rng, revival);
             WitherAttack attack = pickJackpotAttack(rng, revival);
             AllyType ally = pickJackpotAlly(rng, revival);
+            CutInColor cutIn = pickJackpotCutIn(rng, revival);
 
             return new ReserveEntry(
                     true, true, finalRounds, finalEnterSt,
                     color, skullCount, weapon, attack, ally, true, revival, false,
-                    digit, line
+                    digit, line, cutIn, false
             );
         }
 
@@ -400,10 +451,11 @@ public final class PachinkoStaging {
             WitherAttack attack = pickMissAttack(rng);
             AllyType ally = pickMissAlly(rng);
             boolean hasPush = rng.nextInt(100) < 65;
+            CutInColor cutIn = rng.nextInt(100) < 75 ? CutInColor.BLUE : CutInColor.RED;
             return new ReserveEntry(
                     false, true, 0, false,
                     color, skullCount, weapon, attack, ally, hasPush, false, false,
-                    digit, line
+                    digit, line, cutIn, false
             );
         }
 
@@ -412,8 +464,18 @@ public final class PachinkoStaging {
         return new ReserveEntry(
                 false, false, 0, false,
                 color, 1, WeaponTier.IRON_SWORD, WitherAttack.BLACK_SKULL, AllyType.NONE, false, false, false,
-                2, PayLine.CENTER
+                2, PayLine.CENTER, CutInColor.BLUE, false
         );
+    }
+
+    private static CutInColor pickJackpotCutIn(RandomGenerator rng, boolean revival) {
+        int r = rng.nextInt(100);
+        if (revival) {
+            return r < 50 ? CutInColor.BLUE : CutInColor.RED;
+        }
+        if (r < 20) return CutInColor.RAINBOW;
+        if (r < 68) return CutInColor.GOLD;
+        return CutInColor.RED;
     }
 
     private static PayLine pickPayLine(RandomGenerator rng, boolean jackpot) {
@@ -452,7 +514,7 @@ public final class PachinkoStaging {
             return odds[rng.nextInt(odds.length)];
         }
         if (r < 97) return 3;
-        return 7; // Rare exciting 7 miss
+        return 7;
     }
 
     private static ReserveColor pickJackpotColor(RandomGenerator rng, boolean revival) {

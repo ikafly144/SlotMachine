@@ -22,6 +22,7 @@ import net.sabafly.slotmachine.slot.SlotMachineType;
 import net.sabafly.slotmachine.sound.SlotSound;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.Particle;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -475,6 +476,55 @@ public class MachineService {
                     handleWithdraw(player, machine);
                 }
             }
+
+            @Override
+            public void spawnParticle(
+                    String particleKey,
+                    double rightOffset,
+                    double upOffset,
+                    double forwardOffset,
+                    int count,
+                    double spread,
+                    double speed
+            ) {
+                Location base = machine.screen().getBukkitLocation();
+                if (base == null || base.getWorld() == null) return;
+                Particle particle = resolveParticle(particleKey);
+                if (particle == null) return;
+                BlockFace face = machine.screen().getFacing();
+                double fx = face.getModX();
+                double fz = face.getModZ();
+                double rx = -fz;
+                double rz = fx;
+                Location target = base.clone().add(
+                        0.5 + fx * forwardOffset + rx * rightOffset,
+                        0.5 + upOffset,
+                        0.5 + fz * forwardOffset + rz * rightOffset
+                );
+                Bukkit.getRegionScheduler().execute(plugin, target, () ->
+                        target.getWorld().spawnParticle(particle, target, Math.max(1, count), spread, spread, spread, speed)
+                );
+            }
+        };
+    }
+
+
+    private static @Nullable Particle resolveParticle(String key) {
+        if (key == null) return null;
+        return switch (key) {
+            case "flame" -> Particle.FLAME;
+            case "soul_fire_flame" -> Particle.SOUL_FIRE_FLAME;
+            case "smoke" -> Particle.SMOKE;
+            case "large_smoke" -> Particle.LARGE_SMOKE;
+            case "end_rod" -> Particle.END_ROD;
+            case "totem_of_undying" -> Particle.TOTEM_OF_UNDYING;
+            case "firework" -> Particle.FIREWORK;
+            case "crit" -> Particle.CRIT;
+            case "damage_indicator" -> Particle.DAMAGE_INDICATOR;
+            case "enchant" -> Particle.ENCHANT;
+            case "electric_spark" -> Particle.ELECTRIC_SPARK;
+            case "explosion" -> Particle.EXPLOSION;
+            default -> null;
         };
     }
 

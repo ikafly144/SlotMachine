@@ -10,7 +10,7 @@ import java.util.List;
 public class PachinkoState {
     private static final Gson GSON = new Gson();
 
-    public static final int MAX_PLAYER_HP = 20; // 10 Minecraft hearts
+    public static final int MAX_PLAYER_HP = 20;
     public static final int MAX_WITHER_HP = 100;
 
     public enum Mode {
@@ -42,10 +42,12 @@ public class PachinkoState {
         IDLE,
         SPINNING,
         RESULT_DWELL,
+        BLACKOUT,
         SKULL_COLLECT,
         EQUIP_ACQUIRE,
         WITHER_SUMMON,
         BATTLE_CLASH,
+        CUT_IN,
         PUSH_CHANCE,
         BATTLE_FINISHER,
         BATTLE_DEFEAT,
@@ -73,7 +75,7 @@ public class PachinkoState {
     public Phase phase = Phase.IDLE;
     public int phaseTicks = 0;
     public int[] displayDigits = {7, 7, 7};
-    public int[] targetIndices = {6, 6, 7}; // 0..8 indices on STRIP_STD / STRIP_RIGHT
+    public int[] targetIndices = {6, 6, 7};
     public double[] reelOffset = {6.0, 6.0, 7.0};
     public boolean[] reelStopped = {true, true, true};
 
@@ -84,16 +86,18 @@ public class PachinkoState {
     public PachinkoStaging.WeaponTier currentWeapon = PachinkoStaging.WeaponTier.IRON_SWORD;
     public PachinkoStaging.WitherAttack currentWitherAttack = PachinkoStaging.WitherAttack.BLACK_SKULL;
     public PachinkoStaging.AllyType currentAlly = PachinkoStaging.AllyType.NONE;
+    public PachinkoStaging.CutInColor currentCutIn = PachinkoStaging.CutInColor.BLUE;
     public boolean allyJoined = false;
     public boolean hasPushChance = false;
     public boolean currentSpinRevival = false;
     public boolean currentSpinRuleBreak = false;
+    public boolean currentSpinBlackout = false;
     public int currentReachDigit = 7;
     public PachinkoStaging.PayLine currentPayLine = PachinkoStaging.PayLine.CENTER;
     public boolean doubleReach = false;
     public int pushFlashTicks = 0;
+    public int leftShootWarningTicks = 0;
 
-    // Minecraft-style battle HUD state
     public int playerHp = MAX_PLAYER_HP;
     public int witherHp = MAX_WITHER_HP;
     public int witherEffectTicks = 0;
@@ -114,6 +118,7 @@ public class PachinkoState {
         return phase == Phase.EQUIP_ACQUIRE
                 || phase == Phase.WITHER_SUMMON
                 || phase == Phase.BATTLE_CLASH
+                || phase == Phase.CUT_IN
                 || phase == Phase.PUSH_CHANCE
                 || phase == Phase.BATTLE_FINISHER
                 || phase == Phase.BATTLE_DEFEAT
@@ -147,14 +152,17 @@ public class PachinkoState {
         c.currentWeapon = currentWeapon;
         c.currentWitherAttack = currentWitherAttack;
         c.currentAlly = currentAlly;
+        c.currentCutIn = currentCutIn;
         c.allyJoined = allyJoined;
         c.hasPushChance = hasPushChance;
         c.currentSpinRevival = currentSpinRevival;
         c.currentSpinRuleBreak = currentSpinRuleBreak;
+        c.currentSpinBlackout = currentSpinBlackout;
         c.currentReachDigit = currentReachDigit;
         c.currentPayLine = currentPayLine;
         c.doubleReach = doubleReach;
         c.pushFlashTicks = pushFlashTicks;
+        c.leftShootWarningTicks = leftShootWarningTicks;
         c.playerHp = playerHp;
         c.witherHp = witherHp;
         c.witherEffectTicks = witherEffectTicks;
@@ -220,6 +228,7 @@ public class PachinkoState {
         if (currentWeapon == null) currentWeapon = PachinkoStaging.WeaponTier.IRON_SWORD;
         if (currentWitherAttack == null) currentWitherAttack = PachinkoStaging.WitherAttack.BLACK_SKULL;
         if (currentAlly == null) currentAlly = PachinkoStaging.AllyType.NONE;
+        if (currentCutIn == null) currentCutIn = PachinkoStaging.CutInColor.BLUE;
         if (currentPayLine == null) currentPayLine = PachinkoStaging.PayLine.CENTER;
         if (currentReachDigit < 1 || currentReachDigit > 9) currentReachDigit = 7;
         if (skullStep < 1) skullStep = 1;
@@ -230,6 +239,7 @@ public class PachinkoState {
         if (witherHp < 0 || witherHp > MAX_WITHER_HP) witherHp = MAX_WITHER_HP;
         if (witherEffectTicks < 0) witherEffectTicks = 0;
         if (damageFlashTicks < 0) damageFlashTicks = 0;
+        if (leftShootWarningTicks < 0) leftShootWarningTicks = 0;
         if (coin < 0) coin = 0;
         if (tray < 0) tray = 0;
         if (payOut < 0) payOut = 0;
@@ -255,12 +265,13 @@ public class PachinkoState {
         PachinkoStaging.WitherAttack atk = e.witherAttack() != null ? e.witherAttack() : PachinkoStaging.WitherAttack.BLACK_SKULL;
         PachinkoStaging.AllyType ally = e.ally() != null ? e.ally() : PachinkoStaging.AllyType.NONE;
         PachinkoStaging.PayLine line = e.payLine() != null ? e.payLine() : PachinkoStaging.PayLine.CENTER;
+        PachinkoStaging.CutInColor cutIn = e.cutIn() != null ? e.cutIn() : PachinkoStaging.CutInColor.BLUE;
         int digit = (e.reachDigit() >= 1 && e.reachDigit() <= 9) ? e.reachDigit() : 7;
         int skulls = Math.max(1, Math.min(3, e.skullCount()));
         return new PachinkoStaging.ReserveEntry(
                 e.jackpot(), e.reach(), e.rounds(), e.enterSt(),
                 col, skulls, wp, atk, ally, e.hasPushChance(), e.revival(), e.ruleBreak(),
-                digit, line
+                digit, line, cutIn, e.blackout()
         );
     }
 }
