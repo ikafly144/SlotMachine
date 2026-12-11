@@ -228,13 +228,20 @@ public class SlotMachineCommand {
             return 0;
         }
         ItemStack stack = adminItemService.createItem(type);
-        target.getScheduler().run(plugin, task -> {
+        String targetName = target.getName();
+        var scheduled = target.getScheduler().run(plugin, task -> {
             var leftovers = target.getInventory().addItem(stack);
             leftovers.values().forEach(drop -> target.getWorld().dropItemNaturally(target.getLocation(), drop));
-        }, null);
-        sender.sendMessage(messages.get("command.give-success",
-                Placeholder.unparsed("player", target.getName()),
-                Placeholder.component("item", stack.displayName())));
+            sender.sendMessage(messages.get("command.give-success",
+                    Placeholder.unparsed("player", targetName),
+                    Placeholder.component("item", stack.displayName())));
+        }, () -> sender.sendMessage(messages.get("command.player-not-found",
+                Placeholder.unparsed("player", targetName))));
+        if (scheduled == null) {
+            sender.sendMessage(messages.get("command.player-not-found",
+                    Placeholder.unparsed("player", targetName)));
+            return 0;
+        }
         return 1;
     }
 
