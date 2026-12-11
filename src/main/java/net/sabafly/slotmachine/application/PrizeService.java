@@ -1,6 +1,8 @@
 package net.sabafly.slotmachine.application;
 
+import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
+import net.sabafly.slotmachine.infrastructure.config.MessageService;
 import net.sabafly.slotmachine.infrastructure.config.PluginConfig;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -24,9 +26,11 @@ public class PrizeService {
     public final NamespacedKey priceKey;
 
     private final PluginConfig config;
+    private final MessageService messages;
 
-    public PrizeService(Plugin plugin, PluginConfig config) {
+    public PrizeService(Plugin plugin, PluginConfig config, MessageService messages) {
         this.config = config;
+        this.messages = messages;
         this.typeKey = new NamespacedKey(plugin, "type");
         this.sizeKey = new NamespacedKey(plugin, "size");
         this.actionKey = new NamespacedKey(plugin, "action");
@@ -35,9 +39,9 @@ public class PrizeService {
 
     public List<PrizeEntry> getAllPrizes() {
         List<PrizeEntry> list = new ArrayList<>();
-        list.add(new PrizeEntry(createSpecialPrize(config.prize.largeItem, "<gold>特殊景品（大）</gold>", "LARGE"), config.prize.largePrice));
-        list.add(new PrizeEntry(createSpecialPrize(config.prize.mediumItem, "<yellow>特殊景品（中）</yellow>", "MEDIUM"), config.prize.mediumPrice));
-        list.add(new PrizeEntry(createSpecialPrize(config.prize.smallItem, "<white>特殊景品（小）</white>", "SMALL"), config.prize.smallPrice));
+        list.add(new PrizeEntry(createSpecialPrize(config.prize.largeItem, messages.get("item.special-prize-large"), "LARGE"), config.prize.largePrice));
+        list.add(new PrizeEntry(createSpecialPrize(config.prize.mediumItem, messages.get("item.special-prize-medium"), "MEDIUM"), config.prize.mediumPrice));
+        list.add(new PrizeEntry(createSpecialPrize(config.prize.smallItem, messages.get("item.special-prize-small"), "SMALL"), config.prize.smallPrice));
 
         for (PluginConfig.Prize.CustomPrize cp : config.prize.customPrizes) {
             ItemStack item = new ItemStack(cp.item);
@@ -62,10 +66,10 @@ public class PrizeService {
         return list;
     }
 
-    private ItemStack createSpecialPrize(Material material, String displayName, String size) {
+    private ItemStack createSpecialPrize(Material material, Component displayName, String size) {
         ItemStack item = new ItemStack(material);
         ItemMeta meta = item.getItemMeta();
-        meta.displayName(MiniMessage.miniMessage().deserialize(displayName));
+        meta.displayName(displayName);
         meta.getPersistentDataContainer().set(typeKey, PersistentDataType.STRING, "PAY_OUT");
         meta.getPersistentDataContainer().set(sizeKey, PersistentDataType.STRING, size);
         meta.addEnchant(Enchantment.INFINITY, 1, true);

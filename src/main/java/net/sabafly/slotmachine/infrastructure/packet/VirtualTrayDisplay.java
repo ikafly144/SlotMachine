@@ -13,13 +13,13 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDe
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Bukkit;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Player;
 
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.LongFunction;
 
 /**
  * Renders medals stored in the machine's lower tray using packet-based
@@ -29,7 +29,7 @@ public class VirtualTrayDisplay {
     public static final int MAX_PILE_ITEMS = 5;
 
     private static final AtomicInteger NEXT_DISPLAY_ENTITY_ID = new AtomicInteger(1_600_000_000);
-    private static final MiniMessage MM = MiniMessage.miniMessage();
+    private static final LongFunction<Component> DEFAULT_TEXT_FORMATTER = coins -> Component.text(coins);
 
     // Local (right, up, forward) offsets for up to 5 stacked medal piles in the tray
     private static final double[][] PILE_OFFSETS = {
@@ -44,6 +44,7 @@ public class VirtualTrayDisplay {
     private final int y;
     private final int z;
     private final BlockFace facing;
+    private final LongFunction<Component> textFormatter;
 
     private final int[] itemEntityIds = new int[MAX_PILE_ITEMS];
     private final UUID[] itemEntityUuids = new UUID[MAX_PILE_ITEMS];
@@ -54,10 +55,15 @@ public class VirtualTrayDisplay {
     private long lastTrayCoins = 0L;
 
     public VirtualTrayDisplay(int x, int y, int z, BlockFace facing) {
+        this(x, y, z, facing, DEFAULT_TEXT_FORMATTER);
+    }
+
+    public VirtualTrayDisplay(int x, int y, int z, BlockFace facing, LongFunction<Component> textFormatter) {
         this.x = x;
         this.y = y;
         this.z = z;
         this.facing = facing;
+        this.textFormatter = textFormatter != null ? textFormatter : DEFAULT_TEXT_FORMATTER;
         for (int i = 0; i < MAX_PILE_ITEMS; i++) {
             this.itemEntityIds[i] = NEXT_DISPLAY_ENTITY_ID.incrementAndGet();
             this.itemEntityUuids[i] = UUID.randomUUID();
@@ -273,7 +279,7 @@ public class VirtualTrayDisplay {
     }
 
     private WrapperPlayServerEntityMetadata buildTextMetaPacket(long trayCoins) {
-        Component text = MM.deserialize("<gold><bold>" + trayCoins + "枚</bold></gold>");
+        Component text = textFormatter.apply(trayCoins);
         List<EntityData<?>> metadata = List.of(
                 new EntityData<>(12, EntityDataTypes.VECTOR3F, new Vector3f(0.32f, 0.32f, 0.32f)),
                 new EntityData<>(15, EntityDataTypes.BYTE, (byte) 0), // FIXED billboard

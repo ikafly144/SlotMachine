@@ -81,9 +81,9 @@ public final class SlotMachine extends JavaPlugin {
         var machineRepo = new H2MachineRepository(databaseManager);
 
         this.medalService = new MedalService(medalRepo, config);
-        this.ticketService = new TicketService(this);
-        this.prizeService = new PrizeService(this, config);
-        this.adminItemService = new AdminItemService(this);
+        this.ticketService = new TicketService(this, messageService);
+        this.prizeService = new PrizeService(this, config, messageService);
+        this.adminItemService = new AdminItemService(this, messageService);
 
         this.screenManager = new VirtualScreenManager(this, (player, screen, px, py, isAttack) -> {
             if (machineService != null) {

@@ -34,8 +34,43 @@ slot:
   setting-applied: "<prefix><green>このスロット台の設定を <yellow><setting></yellow> に変更しました。</green>"
   setting-random-applied: "<prefix><green>このスロット台の設定をランダムで <yellow><setting></yellow> に変更しました。</green>"
 
+item:
+  admin-wand-name: "<!italic><gold><bold>SlotMachine 管理ステッキ</bold></gold>"
+  admin-wand-lore:
+    - "<!italic><gray>スロット台を右クリックして</gray>"
+    - "<!italic><gray>管理メニューを開きます</gray>"
+  setting-wand-name: "<!italic><aqua><bold>設定変更ステッキ</bold></aqua> <gray>[設定: <yellow><setting></yellow>]</gray>"
+  setting-wand-lore:
+    - "<!italic><gray>Shift+右クリック: 設定切替 (1〜6 / ランダム)</gray>"
+    - "<!italic><gray>スロット台を右クリック: 選択中の設定を適用</gray>"
+  setting-wand-random-label: "ランダム"
+  placer-name: "<!italic><green><bold>スロット台設置アイテム (JUGGLER)</bold></green>"
+  placer-lore:
+    - "<!italic><gray>ブロックの側面を右クリックして</gray>"
+    - "<!italic><gray>スロット台を直接設置します</gray>"
+  ticket-name: "<!italic><gold>引き換え用レシート</gold>"
+  ticket-lore:
+    - "<!italic><gray><date></gray>"
+    - "<!italic><gray>メダル <white><bold><coins></bold></white>枚</gray>"
+    - ""
+    - "<!italic><gray>景品交換所で利用できます</gray>"
+    - "<!italic><gray>当日または発行から3時間有効</gray>"
+  special-prize-large: "<!italic><gold>特殊景品（大）</gold>"
+  special-prize-medium: "<!italic><yellow>特殊景品（中）</yellow>"
+  special-prize-small: "<!italic><white>特殊景品（小）</white>"
+
+display:
+  tray-count: "<gold><bold><count>枚</bold></gold>"
+
 menu:
   prize-title: "<dark_gray>景品交換所 (ページ <page>/<max_page>)</dark_gray>"
+  prize-ticket-slot-name: "<!italic><gold>レシートをここに投入（クリック）</gold>"
+  prize-ticket-slot-lore:
+    - "<!italic><gray>所持貯メダル: <white><balance>枚</white></gray>"
+  prize-prev-page: "<!italic><yellow>前のページ (<page>/<max_page>)</yellow>"
+  prize-next-page: "<!italic><yellow>次のページ (<page>/<max_page>)</yellow>"
+  prize-item-price: "<!italic><gray>値段: <white><price>枚</white></gray>"
+  prize-item-balance: "<!italic><gray>所持メダル: <white><balance>枚</white></gray>"
   prize-purchased: "<prefix><white><item></white> <green>を購入しました。</green>"
   prize-not-enough-medals: "<prefix><red>貯メダルが不足しています。</red>"
   prize-ticket-added: "<prefix><green>レシートから <gold><amount></gold>枚 を加算しました。（残高: <gold><balance></gold>枚）</green>"
@@ -46,3 +81,34 @@ menu:
   exchange-failed: "<prefix><red>換金処理（入金）に失敗したためアイテムを返却しました。</red>"
   exchange-remaining-items: "<prefix><yellow>換金対象外のアイテムを取り出してください。</yellow>"
   config-manage-title: "<dark_gray>スロット台設定</dark_gray>"
+  config-cancel-name: "<!italic><red>ゲーム強制終了</red>"
+  config-cancel-lore:
+    - "<!italic><gray>status: <white><status></white></gray>"
+  config-flag-name: "<!italic><white>成立フラグ切替 (デバッグ用)</white>"
+  config-flag-lore:
+    - "<!italic><gray>flag: <white><flag></white></gray>"
+  config-setting-name: "<!italic><aqua>設定変更 (1〜6)</aqua>"
+  config-setting-lore:
+    - "<!italic><gray>setting: <white><setting></white></gray>"
+  config-debug-name: "<!italic><yellow>デバッグ表示切替</yellow>"
+  config-debug-lore:
+    - "<!italic><gray>debug: <white><debug></white></gray>"
+  config-reset-name: "<!italic><red>RAMリセット</red>"
+  config-reset-lore:
+    - "<!italic><gray>クレジット・ゲーム数を初期化</gray>"
+  config-info-name: "<!italic><white>台情報</white>"
+  config-info-lore:
+    - "<!italic><gray>uuid: <white><uuid></white></gray>"
+    - "<!italic><gray>setting: <white><setting></white></gray>"
+    - "<!italic><gray>debug: <white><debug></white></gray>"
+    - "<!italic><gray>status: <white><status></white></gray>"
+    - "<!italic><gray>credit: <white><credit></white></gray>"
+    - "<!italic><gray>tray: <white><tray></white></gray>"
+    - "<!italic><gray>totalPayIn: <white><total_pay_in></white></gray>"
+    - "<!italic><gray>totalPayOut: <white><total_pay_out></white></gray>"
+    - "<!italic><gray>totalBonus: <white><total_bonus></white></gray>"
+    - "<!italic><gray>totalBigBonus: <white><total_big_bonus></white></gray>"
+    - "<!italic><gray>totalGameCount: <white><total_game_count></white></gray>"
+  config-destroy-name: "<!italic><dark_red>台を撤去</dark_red>"
+  config-destroy-lore:
+    - "<!italic><gray>このスロット台を完全に削除します</gray>"

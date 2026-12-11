@@ -14,6 +14,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDe
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerMapData;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -25,6 +26,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.LongFunction;
 
 public class VirtualScreen {
     private static final AtomicInteger NEXT_ENTITY_ID = new AtomicInteger(1_500_000_000);
@@ -56,7 +58,8 @@ public class VirtualScreen {
             int z,
             BlockFace facing,
             boolean visible,
-            boolean glowing
+            boolean glowing,
+            LongFunction<Component> trayTextFormatter
     ) {
         this.machineId = machineId;
         this.entityId = NEXT_ENTITY_ID.incrementAndGet();
@@ -69,7 +72,7 @@ public class VirtualScreen {
         this.facing = facing;
         this.visible = visible;
         this.glowing = glowing;
-        this.trayDisplay = new VirtualTrayDisplay(x, y, z, facing);
+        this.trayDisplay = new VirtualTrayDisplay(x, y, z, facing, trayTextFormatter);
     }
 
     public UUID getMachineId() {

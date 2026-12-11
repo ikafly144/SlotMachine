@@ -56,7 +56,7 @@ public class AdminToolListener implements Listener {
                 int nextMode = adminItemService.cycleSettingWand(item);
                 player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 1f, 1.2f));
                 player.sendMessage(messages.get("slot.setting-wand-cycled",
-                        Placeholder.unparsed("setting", AdminItemService.formatSettingLabel(nextMode))));
+                        Placeholder.unparsed("setting", adminItemService.formatSettingLabelForDisplay(nextMode))));
             }
             case PLACER -> {
                 if (action != Action.RIGHT_CLICK_BLOCK) return;

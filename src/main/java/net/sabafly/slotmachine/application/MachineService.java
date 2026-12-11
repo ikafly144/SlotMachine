@@ -3,6 +3,7 @@ package net.sabafly.slotmachine.application;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
+import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.milkbowl.vault.economy.EconomyResponse;
 import net.sabafly.slotmachine.domain.machine.MachineRecord;
@@ -158,7 +159,8 @@ public class MachineService {
                     rec.z(),
                     BlockFace.valueOf(rec.facing()),
                     rec.frameVisible(),
-                    rec.frameGlowing()
+                    rec.frameGlowing(),
+                    this::formatTrayCount
             );
             screen.updateTray(rec.ramData().tray);
             ManagedMachine managed = new ManagedMachine(rec.id(), engine, screen);
@@ -211,7 +213,8 @@ public class MachineService {
                     z,
                     facing,
                     false,
-                    false
+                    false,
+                    this::formatTrayCount
             );
             ManagedMachine managed = new ManagedMachine(id, engine, screen);
             machines.put(id, managed);
@@ -225,6 +228,10 @@ public class MachineService {
             });
             return managed;
         }
+    }
+
+    private Component formatTrayCount(long trayCoins) {
+        return messages.get("display.tray-count", Placeholder.unparsed("count", String.valueOf(trayCoins)));
     }
 
     public boolean destroyMachine(UUID id) {
@@ -312,7 +319,7 @@ public class MachineService {
                         int nextMode = adminItemService.cycleSettingWand(mainHand);
                         player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 1f, 1.2f));
                         player.sendMessage(messages.get("slot.setting-wand-cycled",
-                                Placeholder.unparsed("setting", AdminItemService.formatSettingLabel(nextMode))));
+                                Placeholder.unparsed("setting", adminItemService.formatSettingLabelForDisplay(nextMode))));
                         return;
                     }
                     int mode = adminItemService.getSettingWandValue(mainHand);

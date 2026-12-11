@@ -30,7 +30,7 @@ class AdminItemServiceTest {
 
     @Test
     void formatSettingLabelFormatsRandomAndNumericSettings() {
-        assertEquals("ランダム", AdminItemService.formatSettingLabel(AdminItemService.SETTING_RANDOM));
+        assertEquals("RANDOM", AdminItemService.formatSettingLabel(AdminItemService.SETTING_RANDOM));
         assertEquals("1", AdminItemService.formatSettingLabel(1));
         assertEquals("6", AdminItemService.formatSettingLabel(6));
     }

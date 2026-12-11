@@ -6,6 +6,7 @@ import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.configurate.ConfigurationNode;
+import org.spongepowered.configurate.serialize.SerializationException;
 import org.spongepowered.configurate.yaml.NodeStyle;
 import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
 
@@ -16,6 +17,8 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.logging.Logger;
 
@@ -55,7 +58,11 @@ public class MessageService {
                     .build();
             ConfigurationNode loaded = loader.load();
             if (!freshlyCreated && defaultNode != null && mergeMissing(loaded, defaultNode)) {
-                loader.save(loaded);
+                try {
+                    loader.save(loaded);
+                } catch (IOException e) {
+                    logger.warning("Failed to save merged default keys to messages.yml: " + e.getMessage());
+                }
             }
 
             this.rootNode = loaded;
@@ -72,15 +79,35 @@ public class MessageService {
 
     public Component get(String key, TagResolver... resolvers) {
         String raw = getRaw(key);
-        TagResolver[] allResolvers = new TagResolver[resolvers.length + 1];
-        allResolvers[0] = Placeholder.parsed("prefix", prefix);
-        System.arraycopy(resolvers, 0, allResolvers, 1, resolvers.length);
-        return MINI_MESSAGE.deserialize(raw, allResolvers);
+        return deserialize(raw, resolvers);
+    }
+
+    public List<Component> getList(String key, TagResolver... resolvers) {
+        List<String> rawLines = getRawList(key);
+        if (rawLines.isEmpty()) {
+            return List.of();
+        }
+        List<Component> result = new ArrayList<>(rawLines.size());
+        for (String line : rawLines) {
+            if (line == null || line.isEmpty()) {
+                result.add(Component.empty());
+            } else {
+                result.add(deserialize(line, resolvers));
+            }
+        }
+        return result;
     }
 
     public String getRaw(String key) {
         String value = getRawOrNull(key);
         return value != null ? value : key;
+    }
+
+    private Component deserialize(String raw, TagResolver... resolvers) {
+        TagResolver[] allResolvers = new TagResolver[resolvers.length + 1];
+        allResolvers[0] = Placeholder.parsed("prefix", prefix);
+        System.arraycopy(resolvers, 0, allResolvers, 1, resolvers.length);
+        return MINI_MESSAGE.deserialize(raw, allResolvers);
     }
 
     private @Nullable String getRawOrNull(String key) {
@@ -95,6 +122,39 @@ public class MessageService {
             return defaultNode.node(path).getString();
         }
         return null;
+    }
+
+    private List<String> getRawList(String key) {
+        Object[] path = key.split("\\.");
+        if (rootNode != null) {
+            List<String> list = readStringList(rootNode.node(path));
+            if (list != null) {
+                return list;
+            }
+        }
+        if (defaultNode != null) {
+            List<String> fallback = readStringList(defaultNode.node(path));
+            if (fallback != null) {
+                return fallback;
+            }
+        }
+        return List.of();
+    }
+
+    private static @Nullable List<String> readStringList(ConfigurationNode node) {
+        if (node.virtual() || node.raw() == null) {
+            return null;
+        }
+        try {
+            if (node.isList()) {
+                List<String> list = node.getList(String.class);
+                return list != null ? list : List.of();
+            }
+            String single = node.getString();
+            return single != null ? List.of(single) : null;
+        } catch (SerializationException e) {
+            return null;
+        }
     }
 
     private @Nullable ConfigurationNode loadBundledDefaults() throws IOException {

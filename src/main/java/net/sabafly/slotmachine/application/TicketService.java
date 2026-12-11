@@ -1,7 +1,7 @@
 package net.sabafly.slotmachine.application;
 
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.minimessage.MiniMessage;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import net.sabafly.slotmachine.infrastructure.config.MessageService;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.ItemStack;
@@ -13,7 +13,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
-import java.util.List;
 import java.util.UUID;
 
 public class TicketService {
@@ -24,27 +23,25 @@ public class TicketService {
     private final NamespacedKey dateKey;
     private final NamespacedKey unixTimeKey;
     private final NamespacedKey ticketIdKey;
+    private final MessageService messages;
 
-    public TicketService(Plugin plugin) {
+    public TicketService(Plugin plugin, MessageService messages) {
         this.typeKey = new NamespacedKey(plugin, "type");
         this.coinKey = new NamespacedKey(plugin, "coin");
         this.dateKey = new NamespacedKey(plugin, "date");
         this.unixTimeKey = new NamespacedKey(plugin, "unixtime");
         this.ticketIdKey = new NamespacedKey(plugin, "ticket_id");
+        this.messages = messages;
     }
 
     public ItemStack createTicket(long coins) {
         ItemStack item = new ItemStack(Material.PAPER);
         ItemMeta meta = item.getItemMeta();
         String today = LocalDate.now().format(DateTimeFormatter.ISO_DATE);
-        meta.displayName(MiniMessage.miniMessage().deserialize("<gold>引き換え用レシート</gold>"));
-        meta.lore(List.of(
-                MiniMessage.miniMessage().deserialize("<gray>" + today + "</gray>"),
-                MiniMessage.miniMessage().deserialize("<gray>メダル <white><bold>" + coins + "</bold></white>枚</gray>"),
-                Component.empty(),
-                MiniMessage.miniMessage().deserialize("<gray>景品交換所で利用できます</gray>"),
-                MiniMessage.miniMessage().deserialize("<gray>当日または発行から3時間有効</gray>")
-        ));
+        meta.displayName(messages.get("item.ticket-name"));
+        meta.lore(messages.getList("item.ticket-lore",
+                Placeholder.unparsed("date", today),
+                Placeholder.unparsed("coins", String.valueOf(coins))));
         PersistentDataContainer pdc = meta.getPersistentDataContainer();
         pdc.set(typeKey, PersistentDataType.STRING, "TICKET");
         pdc.set(coinKey, PersistentDataType.LONG, coins);

@@ -1,7 +1,8 @@
 package net.sabafly.slotmachine.application;
 
-import net.kyori.adventure.text.minimessage.MiniMessage;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.sabafly.slotmachine.domain.slot.SettingSet;
+import net.sabafly.slotmachine.infrastructure.config.MessageService;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.enchantments.Enchantment;
@@ -12,8 +13,6 @@ import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
 
 public class AdminItemService {
     public static final String PERM_ADMIN_WAND = "slotmachine.admin.wand";
@@ -53,14 +52,14 @@ public class AdminItemService {
         }
     }
 
-    private static final MiniMessage MM = MiniMessage.miniMessage();
-
     private final NamespacedKey itemTypeKey;
     private final NamespacedKey settingValueKey;
+    private final MessageService messages;
 
-    public AdminItemService(Plugin plugin) {
+    public AdminItemService(Plugin plugin, MessageService messages) {
         this.itemTypeKey = new NamespacedKey(plugin, "admin_item_type");
         this.settingValueKey = new NamespacedKey(plugin, "setting_value");
+        this.messages = messages;
     }
 
     public ItemStack createItem(AdminItemType type) {
@@ -74,11 +73,8 @@ public class AdminItemService {
     public ItemStack createAdminWand() {
         ItemStack item = new ItemStack(Material.BLAZE_ROD);
         ItemMeta meta = item.getItemMeta();
-        meta.displayName(MM.deserialize("<gold><bold>SlotMachine 管理ステッキ</bold></gold>"));
-        meta.lore(List.of(
-                MM.deserialize("<gray>スロット台を右クリックして</gray>"),
-                MM.deserialize("<gray>管理メニューを開きます</gray>")
-        ));
+        meta.displayName(messages.get("item.admin-wand-name"));
+        meta.lore(messages.getList("item.admin-wand-lore"));
         meta.addEnchant(Enchantment.INFINITY, 1, true);
         meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
         meta.getPersistentDataContainer().set(itemTypeKey, PersistentDataType.STRING, AdminItemType.ADMIN_WAND.id());
@@ -95,11 +91,8 @@ public class AdminItemService {
     public ItemStack createPlacer() {
         ItemStack item = new ItemStack(Material.JUKEBOX);
         ItemMeta meta = item.getItemMeta();
-        meta.displayName(MM.deserialize("<green><bold>スロット台設置アイテム (JUGGLER)</bold></green>"));
-        meta.lore(List.of(
-                MM.deserialize("<gray>ブロックの側面を右クリックして</gray>"),
-                MM.deserialize("<gray>スロット台を直接設置します</gray>")
-        ));
+        meta.displayName(messages.get("item.placer-name"));
+        meta.lore(messages.getList("item.placer-lore"));
         meta.addEnchant(Enchantment.INFINITY, 1, true);
         meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
         meta.getPersistentDataContainer().set(itemTypeKey, PersistentDataType.STRING, AdminItemType.PLACER.id());
@@ -130,6 +123,12 @@ public class AdminItemService {
         return next;
     }
 
+    public String formatSettingLabelForDisplay(int settingValue) {
+        return settingValue == SETTING_RANDOM
+                ? messages.getRaw("item.setting-wand-random-label")
+                : String.valueOf(settingValue);
+    }
+
     public static int nextSettingMode(int current) {
         if (current <= SETTING_RANDOM || current > SettingSet.MAX_SETTING) {
             return 1;
@@ -145,17 +144,14 @@ public class AdminItemService {
     }
 
     public static String formatSettingLabel(int settingValue) {
-        return settingValue == SETTING_RANDOM ? "ランダム" : String.valueOf(settingValue);
+        return settingValue == SETTING_RANDOM ? "RANDOM" : String.valueOf(settingValue);
     }
 
     private void applySettingWandMeta(ItemStack item, int settingValue) {
         ItemMeta meta = item.getItemMeta();
-        String label = formatSettingLabel(settingValue);
-        meta.displayName(MM.deserialize("<aqua><bold>設定変更ステッキ</bold></aqua> <gray>[設定: <yellow>" + label + "</yellow>]</gray>"));
-        meta.lore(List.of(
-                MM.deserialize("<gray>Shift+右クリック: 設定切替 (1〜6 / ランダム)</gray>"),
-                MM.deserialize("<gray>スロット台を右クリック: 選択中の設定を適用</gray>")
-        ));
+        String label = formatSettingLabelForDisplay(settingValue);
+        meta.displayName(messages.get("item.setting-wand-name", Placeholder.unparsed("setting", label)));
+        meta.lore(messages.getList("item.setting-wand-lore", Placeholder.unparsed("setting", label)));
         meta.addEnchant(Enchantment.INFINITY, 1, true);
         meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
         PersistentDataContainer pdc = meta.getPersistentDataContainer();
