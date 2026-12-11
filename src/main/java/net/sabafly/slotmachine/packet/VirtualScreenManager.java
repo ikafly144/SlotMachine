@@ -6,12 +6,14 @@ import com.github.retrooper.packetevents.event.PacketListenerPriority;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.player.InteractionHand;
+import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientInteractEntity;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerInput;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.util.Vector;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
@@ -176,7 +178,23 @@ public class VirtualScreenManager extends PacketListenerAbstract {
             if (eye.getWorld() == null || !eye.getWorld().getName().equals(screen.getWorldName())) {
                 return;
             }
-            int[] pixel = screen.raycastPixel(eye, eye.getDirection());
+            Vector dir = eye.getDirection();
+            int[] pixel;
+            VirtualSeatManager.SeatSession seatSession = seatManager.getSessionForPlayer(player.getUniqueId());
+            if (seatSession != null) {
+                VirtualScreen seatScreen = byMachineId.get(seatSession.machineId());
+                if (seatScreen != null && !seatScreen.isDestroyed()) {
+                    Vector3d seatEye = VirtualSeatManager.computeSeatEyePosition(seatScreen);
+                    pixel = screen.raycastPixel(
+                            seatEye.x, seatEye.y, seatEye.z,
+                            dir.getX(), dir.getY(), dir.getZ()
+                    );
+                } else {
+                    pixel = screen.raycastPixel(eye, dir);
+                }
+            } else {
+                pixel = screen.raycastPixel(eye, dir);
+            }
             if (pixel != null) {
                 clickHandler.onClick(player, screen, pixel[0], pixel[1], isAttack);
             }

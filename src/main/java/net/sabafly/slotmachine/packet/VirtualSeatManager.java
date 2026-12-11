@@ -23,7 +23,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public class VirtualSeatManager {
     public static final double SEAT_FORWARD_DISTANCE = 1.30;
-    public static final double SEAT_EYE_HEIGHT_OFFSET = -1.55;
+    // Minecraft 1.20.5+ / 1.21+ / 26.x: Player eye height (1.62) minus Player VEHICLE attachment (0.60) on 0-height TextDisplay = +1.02
+    public static final double PLAYER_RIDING_EYE_HEIGHT = 1.02;
+    public static final double SEAT_SPAWN_Y_OFFSET = -PLAYER_RIDING_EYE_HEIGHT;
 
     private static final AtomicInteger NEXT_SEAT_ENTITY_ID = new AtomicInteger(1_800_000_000);
 
@@ -138,9 +140,17 @@ public class VirtualSeatManager {
 
         return new Vector3d(
                 planeCenterX + nx * SEAT_FORWARD_DISTANCE,
-                planeCenterY + SEAT_EYE_HEIGHT_OFFSET,
+                planeCenterY + SEAT_SPAWN_Y_OFFSET,
                 planeCenterZ + nz * SEAT_FORWARD_DISTANCE
         );
+    }
+
+    /**
+     * Returns the client-side eye position of a player seated on this screen's virtual seat entity.
+     */
+    public static Vector3d computeSeatEyePosition(VirtualScreen screen) {
+        Vector3d seatPos = computeSeatPosition(screen);
+        return new Vector3d(seatPos.x, seatPos.y + PLAYER_RIDING_EYE_HEIGHT, seatPos.z);
     }
 
     private void removeSeatInternal(SeatSession session, boolean sendPackets) {
