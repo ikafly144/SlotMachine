@@ -1,0 +1,242 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Validate tag and load gradle.properties
+        id: meta
+        env:
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+        run: |
+          python3 - << 'EOF'
+          import os, re
+
+          tag = os.environ["GITHUB_REF_NAME"]
+          tag_version = tag[1:] if tag.startswith("v") else tag
+
+          props = {}
+          with open("gradle.properties", "r", encoding="utf-8") as f:
+              for line in f:
+                  line = line.strip()
+                  if not line or line.startswith("#") or "=" not in line:
+                      continue
+                  k, v = line.split("=", 1)
+                  props[k.strip()] = v.strip()
+
+          prop_version = props.get("version", "")
+          if not prop_version:
+              raise SystemExit("::error::gradle.properties does not define 'version'")
+          if tag_version != prop_version:
+              raise SystemExit(
+                  f"::error::Tag version '{tag_version}' (from '{tag}') does not match gradle.properties version '{prop_version}'"
+              )
+
+          lower = tag_version.lower()
+          prerelease = "true" if ("-alpha" in lower or "-beta" in lower or "-rc" in lower) else "false"
+
+          mc_versions = ", ".join(v.strip() for v in props.get("minecraftVersions", "").split(",") if v.strip())
+          loaders = ", ".join(v.strip() for v in props.get("modrinthLoaders", "").split(",") if v.strip())
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"tag={tag}\n")
+              out.write(f"version={prop_version}\n")
+              out.write(f"prerelease={prerelease}\n")
+              out.write(f"mc_versions={mc_versions}\n")
+              out.write(f"loaders={loaders}\n")
+          EOF
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version: '25'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      - name: Build and Test
+        run: ./gradlew test shadowJar --console=plain
+
+      - name: Create GitHub Release
+        id: gh_release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          PRERELEASE: ${{ steps.meta.outputs.prerelease }}
+        run: |
+          JAR_PATH="build/libs/SlotMachine-${VERSION}.jar"
+          if [ ! -f "$JAR_PATH" ]; then
+            echo "::error::Expected JAR not found: $JAR_PATH"
+            exit 1
+          fi
+
+          ARGS=(
+            "$TAG_NAME"
+            "$JAR_PATH"
+            --title "SlotMachine ${VERSION}"
+            --generate-notes
+          )
+          if [ "$PRERELEASE" = "true" ]; then
+            ARGS+=(--prerelease)
+          fi
+
+          if gh release view "$TAG_NAME" > /dev/null 2>&1; then
+            echo "GitHub Release ${TAG_NAME} already exists; reusing it and ensuring JAR asset is uploaded."
+            gh release upload "$TAG_NAME" "$JAR_PATH" --clobber
+          else
+            gh release create "${ARGS[@]}"
+          fi
+
+          gh release view "$TAG_NAME" --json body,url > release_info.json
+          python3 - << 'EOF'
+          import json, os
+
+          with open("release_info.json", "r", encoding="utf-8") as f:
+              data = json.load(f)
+
+          url = data.get("url", "")
+          body = data.get("body", "")
+          with open("release_changelog.md", "w", encoding="utf-8") as f:
+              f.write(body)
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"url={url}\n")
+          EOF
+
+      - name: Publish to Modrinth
+        id: modrinth
+        env:
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          MODRINTH_PROJECT_ID: ${{ vars.MODRINTH_PROJECT_ID }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          if [ -z "$MODRINTH_TOKEN" ] || [ -z "$MODRINTH_PROJECT_ID" ]; then
+            echo "::warning::MODRINTH_TOKEN secret or MODRINTH_PROJECT_ID variable is not set; skipping Modrinth upload."
+            echo "published=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          export RELEASE_CHANGELOG
+          RELEASE_CHANGELOG="$(cat release_changelog.md)"
+          ./gradlew modrinth --console=plain
+
+          echo "published=true" >> "$GITHUB_OUTPUT"
+          echo "url=https://modrinth.com/plugin/${MODRINTH_PROJECT_ID}/version/${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Send Discord Webhook Notification
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_MENTION_ROLE_ID: ${{ vars.DISCORD_MENTION_ROLE_ID }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          MC_VERSIONS: ${{ steps.meta.outputs.mc_versions }}
+          LOADERS: ${{ steps.meta.outputs.loaders }}
+          RELEASE_URL: ${{ steps.gh_release.outputs.url }}
+          MODRINTH_PUBLISHED: ${{ steps.modrinth.outputs.published }}
+          MODRINTH_URL: ${{ steps.modrinth.outputs.url }}
+        run: |
+          if [ -z "$DISCORD_WEBHOOK_URL" ]; then
+            echo "DISCORD_WEBHOOK_URL secret is not set; skipping Discord notification."
+            exit 0
+          fi
+
+          python3 - << 'EOF'
+          import json
+          import os
+          import re
+          import urllib.request
+
+          MAX_LEN = 2000
+
+          webhook_url = os.environ["DISCORD_WEBHOOK_URL"].strip()
+          role_ids_raw = os.environ.get("DISCORD_MENTION_ROLE_ID", "")
+          role_ids = [r.strip() for r in role_ids_raw.split(",") if re.fullmatch(r"\d+", r.strip())]
+
+          version = os.environ["VERSION"]
+          mc_versions = os.environ.get("MC_VERSIONS", "")
+          loaders = os.environ.get("LOADERS", "")
+          release_url = os.environ.get("RELEASE_URL", "")
+          modrinth_published = os.environ.get("MODRINTH_PUBLISHED") == "true"
+          modrinth_url = os.environ.get("MODRINTH_URL", "")
+
+          with open("release_changelog.md", "r", encoding="utf-8") as f:
+              changelog = f.read().strip()
+
+          header_lines = []
+          if role_ids:
+              header_lines.append(" ".join(f"<@&{rid}>" for rid in role_ids))
+          header_lines.append(f"**SlotMachine v{version}** がリリースされました！")
+          if mc_versions:
+              header_lines.append(f"- 対応MC: {mc_versions}")
+          if loaders:
+              header_lines.append(f"- ローダー: {loaders}")
+
+          link_lines = []
+          if release_url:
+              link_lines.append(f"- GitHub Release: <{release_url}>")
+          if modrinth_published and modrinth_url:
+              link_lines.append(f"- Modrinth: <{modrinth_url}>")
+
+          header = "\n".join(header_lines)
+          links = "\n".join(link_lines)
+
+          def build_message(cl: str) -> str:
+              parts = [header]
+              if links:
+                  parts.append(links)
+              if cl:
+                  parts.append(f"\n**Changelog**\n{cl}")
+              return "\n".join(parts)
+
+          content = build_message(changelog)
+          if len(content) > MAX_LEN:
+              suffix = f"\n...\n(全文は GitHub Release を参照: <{release_url}>)" if release_url else "\n..."
+              base = build_message("")
+              header_cl = "\n**Changelog**\n"
+              available = MAX_LEN - len(base) - len(header_cl) - len(suffix)
+              if available > 0:
+                  truncated = changelog[:available].rstrip()
+                  # Prefer cutting on a newline boundary if it keeps most of the text
+                  nl = truncated.rfind("\n")
+                  if nl > available // 2:
+                      truncated = truncated[:nl].rstrip()
+                  content = f"{base}{header_cl}{truncated}{suffix}"
+              else:
+                  content = base[:MAX_LEN]
+
+          if len(content) > MAX_LEN:
+              content = content[:MAX_LEN]
+
+          payload = {
+              "content": content,
+              "allowed_mentions": {
+                  "parse": [],
+                  "roles": role_ids,
+              },
+          }
+
+          req = urllib.request.Request(
+              webhook_url,
+              data=json.dumps(payload).encode("utf-8"),
+              headers={
+                  "Content-Type": "application/json",
+                  "User-Agent": "SlotMachine-Release-Bot/1.0",
+              },
+              method="POST",
+          )
+          with urllib.request.urlopen(req, timeout=15) as resp:
+              print(f"Discord webhook responded with HTTP {resp.status} (content length={len(content)})")
+          EOF
