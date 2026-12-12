@@ -174,17 +174,16 @@ public class VirtualOverlayDisplay {
                         || existing.lastLine.forwardOffset() != line.forwardOffset();
                 existing.lastLine = line;
                 if (pm != null) {
+                    WrapperPlayServerEntityMetadata meta = buildTextMetaPacket(existing.entityId, line);
                     if (moved) {
-                        WrapperPlayServerDestroyEntities destroy = new WrapperPlayServerDestroyEntities(existing.entityId);
-                        WrapperPlayServerSpawnEntity spawn = buildTextSpawnPacket(existing.entityId, existing.uuid, line);
-                        WrapperPlayServerEntityMetadata meta = buildTextMetaPacket(existing.entityId, line);
+                        Vector3d pos = computePosition(line.rightOffset(), line.upOffset(), line.forwardOffset());
+                        WrapperPlayServerEntityTeleport tp = new WrapperPlayServerEntityTeleport(
+                                existing.entityId, pos, toYaw(facing), 0f, false);
                         for (Player player : onlineViewers) {
-                            pm.sendPacket(player, destroy);
-                            pm.sendPacket(player, spawn);
+                            pm.sendPacket(player, tp);
                             pm.sendPacket(player, meta);
                         }
                     } else {
-                        WrapperPlayServerEntityMetadata meta = buildTextMetaPacket(existing.entityId, line);
                         for (Player player : onlineViewers) {
                             pm.sendPacket(player, meta);
                         }
@@ -242,17 +241,16 @@ public class VirtualOverlayDisplay {
                         || existing.lastItem.forwardOffset() != item.forwardOffset();
                 existing.lastItem = item;
                 if (pm != null) {
+                    WrapperPlayServerEntityMetadata meta = buildItemMetaPacket(existing.entityId, item);
                     if (moved) {
-                        WrapperPlayServerDestroyEntities destroy = new WrapperPlayServerDestroyEntities(existing.entityId);
-                        WrapperPlayServerSpawnEntity spawn = buildItemSpawnPacket(existing.entityId, existing.uuid, item);
-                        WrapperPlayServerEntityMetadata meta = buildItemMetaPacket(existing.entityId, item);
+                        Vector3d pos = computePosition(item.rightOffset(), item.upOffset(), item.forwardOffset());
+                        WrapperPlayServerEntityTeleport tp = new WrapperPlayServerEntityTeleport(
+                                existing.entityId, pos, toYaw(facing), 0f, false);
                         for (Player player : onlineViewers) {
-                            pm.sendPacket(player, destroy);
-                            pm.sendPacket(player, spawn);
+                            pm.sendPacket(player, tp);
                             pm.sendPacket(player, meta);
                         }
                     } else {
-                        WrapperPlayServerEntityMetadata meta = buildItemMetaPacket(existing.entityId, item);
                         for (Player player : onlineViewers) {
                             pm.sendPacket(player, meta);
                         }

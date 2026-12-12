@@ -714,4 +714,88 @@ class PachinkoEngineTest {
         assertTrue(playedSounds.contains(SlotSound.PACHINKO_TOTEM_REVIVE));
         assertTrue(spawnedParticles.contains("totem_of_undying"));
     }
+
+    @Test
+    void shortStSpecIsTenSpinsAtOneInEightPointFive() {
+        assertEquals(10, PachinkoSpec.ST_SPINS);
+        assertEquals(3, PachinkoSpec.ST_LAST_TENSION_SPINS);
+        Random rng = new Random(20261212L);
+        int hits = 0;
+        int trials = 17_000;
+        for (int i = 0; i < trials; i++) {
+            if (PachinkoSpec.drawSpin(rng, true).jackpot()) {
+                hits++;
+            }
+        }
+        // Expected 2000 hits (2/17 = 1/8.5 = 11.76%)
+        assertTrue(hits >= 1820 && hits <= 2180,
+                "ST hit count out of expected 1/8.5 range: " + hits + " / " + trials);
+    }
+
+    @Test
+    void stLastThreeSpinsPlayHeartbeatAndSlowDownTempo() {
+        PachinkoStaging.ReserveEntry miss = new PachinkoStaging.ReserveEntry(
+                false, false, 0, false, PachinkoStaging.ReserveColor.BLUE, 0,
+                PachinkoStaging.WeaponTier.IRON_SWORD, PachinkoStaging.WitherAttack.BLACK_SKULL,
+                PachinkoStaging.AllyType.NONE, false, false, false, 0,
+                PachinkoStaging.PayLine.CENTER, PachinkoStaging.CutInColor.BLUE, false, false);
+
+        // Fast zone (stRemaining = 8)
+        PachinkoState fastState = new PachinkoState();
+        fastState.mode = PachinkoState.Mode.ST;
+        fastState.stRemaining = 8;
+        fastState.denchuReserves.add(miss);
+        PachinkoEngine fastEngine = new PachinkoEngine(
+                PachinkoMachineType.ID, 4, fastState, new SlotStats(), () -> 5
+        );
+        List<SlotSound> fastSounds = new ArrayList<>();
+        MachineContext fastCtx = new MachineContext() {
+            @Override public void playSound(SlotSound sound) { fastSounds.add(sound); }
+            @Override public void playSound(SlotSound sound, int delayTicks, @Nullable Runnable onComplete) { fastSounds.add(sound); }
+            @Override public void playPlayerSound(Key soundKey, float volume, float pitch) {}
+            @Override public void startBgmLoop(SlotSound loopSound, int barDelayTicks, BooleanSupplier shouldContinue, @Nullable SlotSound endSound) {}
+            @Override public void requestLend() {}
+            @Override public void requestCashout() {}
+            @Override public void requestWithdraw() {}
+        };
+        int fastTicks = 0;
+        Random rng1 = new Random(5);
+        for (int t = 0; t < 200; t++) {
+            fastEngine.tickWithRandom(t, rng1, fastCtx);
+            fastTicks = t + 1;
+            if (fastEngine.getStateSnapshot().stRemaining == 7) break;
+        }
+        assertFalse(fastSounds.contains(SlotSound.PACHINKO_ST_HEARTBEAT),
+                "Fast ST zone (>3 remaining) must not play heartbeat SE");
+
+        // LAST 3 tension zone (stRemaining = 2)
+        PachinkoState lastState = new PachinkoState();
+        lastState.mode = PachinkoState.Mode.ST;
+        lastState.stRemaining = 2;
+        lastState.denchuReserves.add(miss);
+        PachinkoEngine lastEngine = new PachinkoEngine(
+                PachinkoMachineType.ID, 4, lastState, new SlotStats(), () -> 5
+        );
+        List<SlotSound> lastSounds = new ArrayList<>();
+        MachineContext lastCtx = new MachineContext() {
+            @Override public void playSound(SlotSound sound) { lastSounds.add(sound); }
+            @Override public void playSound(SlotSound sound, int delayTicks, @Nullable Runnable onComplete) { lastSounds.add(sound); }
+            @Override public void playPlayerSound(Key soundKey, float volume, float pitch) {}
+            @Override public void startBgmLoop(SlotSound loopSound, int barDelayTicks, BooleanSupplier shouldContinue, @Nullable SlotSound endSound) {}
+            @Override public void requestLend() {}
+            @Override public void requestCashout() {}
+            @Override public void requestWithdraw() {}
+        };
+        int lastTicks = 0;
+        Random rng2 = new Random(5);
+        for (int t = 0; t < 200; t++) {
+            lastEngine.tickWithRandom(t, rng2, lastCtx);
+            lastTicks = t + 1;
+            if (lastEngine.getStateSnapshot().stRemaining == 1) break;
+        }
+        assertTrue(lastSounds.contains(SlotSound.PACHINKO_ST_HEARTBEAT),
+                "LAST 3 ST tension zone must play PACHINKO_ST_HEARTBEAT");
+        assertTrue(lastTicks > fastTicks + 15,
+                "LAST 3 ST spin (" + lastTicks + "t) must be slower & more suspenseful than fast ST (" + fastTicks + "t)");
+    }
 }

@@ -32,7 +32,8 @@ public class PachinkoEngine implements SlotMachineEngine {
     private static final int REACH_ANNOUNCE_TICKS = 30;      // ~1.5s reach highlight before story
     private static final int REACH_ANNOUNCE_ST_TICKS = 20;   // ~1.0s in ST
     private static final int RESULT_DWELL_TICKS = 18;
-    private static final int RESULT_DWELL_ST_TICKS = 10;
+    private static final int RESULT_DWELL_ST_TICKS = 6;
+    private static final int RESULT_DWELL_ST_LAST_TICKS = 14;
     private static final int BLACKOUT_TICKS = 46;            // ~2.3s silent freeze -> eyes -> 10R burst
     private static final int SKULL_COLLECT_TICKS = 64;       // ~3.2s Wither Skeleton fight + skull drop
     private static final int EQUIP_ACQUIRE_TICKS = 48;
@@ -220,9 +221,19 @@ public class PachinkoEngine implements SlotMachineEngine {
             headerBg = isBig ? 0xAA4C1D95 : 0xAA7F1D1D;
         } else if (state.mode == PachinkoState.Mode.ST) {
             String streak = state.rushStreak > 0 ? " [" + state.rushStreak + "連]" : "";
-            headerText = Component.text("★ RUSH 残" + state.stRemaining + streak + " >> ★",
-                    NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD);
-            headerBg = 0xAA3B0764;
+            if (state.stRemaining > 0 && state.stRemaining <= PachinkoSpec.ST_LAST_TENSION_SPINS) {
+                boolean flash = ((tick / 3) % 2 == 0);
+                String lastLabel = (state.stRemaining == 1)
+                        ? "⚠ FINAL CHANCE!!" + streak + " ⚠"
+                        : "⚠ LAST " + state.stRemaining + streak + " ⚠";
+                headerText = Component.text(lastLabel,
+                        flash ? NamedTextColor.RED : NamedTextColor.GOLD, TextDecoration.BOLD);
+                headerBg = flash ? 0xCC7F1D1D : 0xCC450A0A;
+            } else {
+                headerText = Component.text("★ RUSH 残" + state.stRemaining + streak + " >> ★",
+                        NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD);
+                headerBg = 0xAA3B0764;
+            }
         } else {
             headerText = Component.text("回転: " + state.gameCount,
                     NamedTextColor.WHITE, TextDecoration.BOLD);
@@ -985,10 +996,17 @@ public class PachinkoEngine implements SlotMachineEngine {
                     return;
                 }
 
-                int stop0Start = inSt ? 10 : 14;
-                int stop2Start = inSt ? 18 : 26;
+                boolean stLastZone = inSt && state.stRemaining > 0 && state.stRemaining <= PachinkoSpec.ST_LAST_TENSION_SPINS;
+                if (stLastZone && state.phaseTicks == 1) {
+                    context.playSound(SlotSound.PACHINKO_ST_HEARTBEAT);
+                    if (state.stRemaining == 1) {
+                        context.spawnParticle("soul_fire_flame", 0.0, 0.06, 0.18, 12, 0.24, 0.03);
+                    }
+                }
+                int stop0Start = inSt ? (stLastZone ? 12 : 7) : 14;
+                int stop2Start = inSt ? (stLastZone ? 22 : 13) : 26;
                 int stop2End = stop2Start + STOP2_DUR_TICKS;
-                int stop1Start = inSt ? 26 : 38;
+                int stop1Start = inSt ? (stLastZone ? 36 : 19) : 38;
                 int stop1End = stop1Start + STOP1_DUR_TICKS;
 
                 if (state.phaseTicks == stop0Start) {
@@ -1050,7 +1068,8 @@ public class PachinkoEngine implements SlotMachineEngine {
             }
             case RESULT_DWELL -> {
                 state.phaseTicks++;
-                int limit = inSt ? RESULT_DWELL_ST_TICKS : RESULT_DWELL_TICKS;
+                boolean stLastZone = inSt && state.stRemaining > 0 && state.stRemaining <= PachinkoSpec.ST_LAST_TENSION_SPINS;
+                int limit = inSt ? (stLastZone ? RESULT_DWELL_ST_LAST_TICKS : RESULT_DWELL_ST_TICKS) : RESULT_DWELL_TICKS;
                 if (state.phaseTicks >= limit) {
                     finishMiss(rng, context);
                 }

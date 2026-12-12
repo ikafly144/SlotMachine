@@ -406,6 +406,11 @@ public class SlotSound {
             new Note(NOTE_CHIME, 2.0f, 4, 1.0f)
     ));
 
+    public static final SlotSound PACHINKO_ST_HEARTBEAT = new SlotSound(List.of(
+            new Note(Key.key("minecraft:entity.warden.heartbeat"), 1.0f, 0, 0.95f),
+            new Note(Key.key("minecraft:entity.warden.heartbeat"), 1.15f, 6, 0.80f)
+    ));
+
     private final List<Note> notes;
     private final int totalDurationTicks;
 

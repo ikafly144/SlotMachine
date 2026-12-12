@@ -9,10 +9,12 @@ public final class PachinkoSpec {
     public static final long MAX_UPPER_TRAY = 250L;
     public static final int MAX_RESERVES = 4;
 
-    // Fixed sweet-digi ST specs shared across all settings (1-6 adjust nails only, like real pachinko)
+    // Fixed sweet-digi short-ST specs shared across all settings (1-6 adjust nails only, like real pachinko)
     public static final int NORMAL_DENOMINATOR = 99;
-    public static final int ST_SPINS = 30;
-    public static final int ST_DENOMINATOR = 25;
+    public static final int ST_SPINS = 10;
+    public static final int ST_HIT_NUMERATOR = 2;     // Exact 2/17 = 1/8.5 (~71.4% 10-spin continuation)
+    public static final int ST_HIT_DENOMINATOR = 17;
+    public static final int ST_LAST_TENSION_SPINS = 3;
 
     public static final int HESO_PAYOUT = 1;
     public static final int DENCHU_PAYOUT = 2;
@@ -53,10 +55,11 @@ public final class PachinkoSpec {
     }
 
     public static SpinResult drawSpin(RandomGenerator rng, boolean stMode) {
-        int denom = stMode ? ST_DENOMINATOR : NORMAL_DENOMINATOR;
-        boolean jackpot = rng.nextInt(denom) == 0;
+        boolean jackpot = stMode
+                ? (rng.nextInt(ST_HIT_DENOMINATOR) < ST_HIT_NUMERATOR)
+                : (rng.nextInt(NORMAL_DENOMINATOR) == 0);
         if (!jackpot) {
-            boolean reach = rng.nextInt(stMode ? 5 : 11) == 0;
+            boolean reach = rng.nextInt(stMode ? 6 : 11) == 0;
             return new SpinResult(false, reach, 0, false);
         }
         boolean enterSt = stMode || rng.nextInt(100) < 60;

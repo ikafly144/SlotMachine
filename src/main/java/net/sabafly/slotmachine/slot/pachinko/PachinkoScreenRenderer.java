@@ -257,7 +257,12 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
         } else if (st.isStoryBattlePhase()) {
             led = ((tick / 4) % 2 == 0) ? new Color(0xEF, 0x44, 0x44) : new Color(0xA8, 0x55, 0xF7);
         } else if (st.mode == PachinkoState.Mode.ST) {
-            led = new Color(0xC0, 0x26, 0xD3);
+            boolean lastZone = st.stRemaining > 0 && st.stRemaining <= PachinkoSpec.ST_LAST_TENSION_SPINS;
+            if (lastZone) {
+                led = ((tick / 3) % 2 == 0) ? new Color(0xDC, 0x26, 0x26) : new Color(0x45, 0x0A, 0x0A);
+            } else {
+                led = new Color(0xC0, 0x26, 0xD3);
+            }
         } else {
             led = new Color(0x7C, 0x3A, 0xED);
         }
@@ -351,8 +356,15 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
             topColor = new Color(0x1E, 0x1B, 0x4B);
             bottomColor = new Color(0x0F, 0x76, 0x6E);
         } else if (st.mode == PachinkoState.Mode.ST) {
-            topColor = new Color(0x3B, 0x07, 0x64);
-            bottomColor = new Color(0x99, 0x1B, 0x1B);
+            boolean lastZone = st.stRemaining > 0 && st.stRemaining <= PachinkoSpec.ST_LAST_TENSION_SPINS;
+            if (lastZone) {
+                boolean pulse = ((tick / 4) % 2 == 0);
+                topColor = pulse ? new Color(0x45, 0x0A, 0x0A) : new Color(0x18, 0x04, 0x04);
+                bottomColor = pulse ? new Color(0x99, 0x1B, 0x1B) : new Color(0x45, 0x0A, 0x0A);
+            } else {
+                topColor = new Color(0x3B, 0x07, 0x64);
+                bottomColor = new Color(0x99, 0x1B, 0x1B);
+            }
         } else {
             topColor = new Color(0x22, 0x09, 0x10);
             bottomColor = new Color(0x6D, 0x1D, 0x16);
@@ -400,6 +412,20 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
             int ex = left + 10 + ((i * 19 + 5) % (w - 18));
             int ey = top + h - 6 - (int) ((tick * (1 + (i % 2)) + i * 13) % (h - 10));
             g.fillRect(ex, ey, 2, 2);
+        }
+
+        // Subtle pulsing crimson tension bar at the bottom of the LCD during ST LAST 3 spins
+        if (st.mode == PachinkoState.Mode.ST
+                && st.stRemaining > 0
+                && st.stRemaining <= PachinkoSpec.ST_LAST_TENSION_SPINS
+                && !isJackpot
+                && st.phase != PachinkoState.Phase.ST_RESULT
+                && st.phase != PachinkoState.Phase.STREAK_CUTIN) {
+            int barW = Math.max(8, ((w - 12) * st.stRemaining) / PachinkoSpec.ST_LAST_TENSION_SPINS);
+            g.setColor(new Color(0, 0, 0, 140));
+            g.fillRect(left + 6, top + h - 8, w - 12, 4);
+            g.setColor(((tick / 3) % 2 == 0) ? new Color(0xEF, 0x44, 0x44) : GOLD_COLOR);
+            g.fillRect(left + 6, top + h - 8, barW, 4);
         }
 
         // Reels (hidden on ST_RESULT and STREAK_CUTIN; corner mini-reels keep spinning during SKULL_COLLECT & story battle)
