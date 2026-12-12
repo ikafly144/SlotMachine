@@ -18,7 +18,7 @@ import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Player;
 
 import java.util.*;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.IntSupplier;
 import java.util.function.LongFunction;
 
 /**
@@ -28,7 +28,6 @@ import java.util.function.LongFunction;
 public class VirtualTrayDisplay {
     public static final int MAX_PILE_ITEMS = 5;
 
-    private static final AtomicInteger NEXT_DISPLAY_ENTITY_ID = new AtomicInteger(1_600_000_000);
     private static final LongFunction<Component> DEFAULT_TEXT_FORMATTER = coins -> Component.text(coins);
 
     // Local (right, up, forward) offsets for standard slot tray
@@ -73,17 +72,22 @@ public class VirtualTrayDisplay {
     }
 
     public VirtualTrayDisplay(int x, int y, int z, BlockFace facing, LongFunction<Component> textFormatter, boolean compact) {
+        this(x, y, z, facing, textFormatter, compact, () -> VirtualIdAllocator.nextEntityId((String) null));
+    }
+
+    public VirtualTrayDisplay(int x, int y, int z, BlockFace facing, LongFunction<Component> textFormatter, boolean compact, IntSupplier entityIdSupplier) {
         this.x = x;
         this.y = y;
         this.z = z;
         this.facing = facing;
         this.textFormatter = textFormatter != null ? textFormatter : DEFAULT_TEXT_FORMATTER;
         this.compact = compact;
+        IntSupplier idSupplier = entityIdSupplier != null ? entityIdSupplier : () -> VirtualIdAllocator.nextEntityId((String) null);
         for (int i = 0; i < MAX_PILE_ITEMS; i++) {
-            this.itemEntityIds[i] = NEXT_DISPLAY_ENTITY_ID.incrementAndGet();
+            this.itemEntityIds[i] = idSupplier.getAsInt();
             this.itemEntityUuids[i] = UUID.randomUUID();
         }
-        this.textEntityId = NEXT_DISPLAY_ENTITY_ID.incrementAndGet();
+        this.textEntityId = idSupplier.getAsInt();
         this.textEntityUuid = UUID.randomUUID();
     }
 

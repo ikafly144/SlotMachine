@@ -381,6 +381,7 @@ public class MachineService {
 
         synchronized (lifecycleLock) {
             if (stopping || !loadedChunks.contains(coord) || machines.containsKey(rec.id())) {
+                screen.release();
                 return false;
             }
             machines.put(rec.id(), managed);

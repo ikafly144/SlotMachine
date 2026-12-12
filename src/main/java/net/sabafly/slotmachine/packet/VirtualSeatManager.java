@@ -15,7 +15,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Manages client-side packet-only virtual seats (zero-hitbox TextDisplay vehicles)
@@ -26,8 +25,6 @@ public class VirtualSeatManager {
     // Minecraft 1.20.5+ / 1.21+ / 26.x: Player eye height (1.62) minus Player VEHICLE attachment (0.60) on 0-height TextDisplay = +1.02
     public static final double PLAYER_RIDING_EYE_HEIGHT = 1.02;
     public static final double SEAT_SPAWN_Y_OFFSET = -PLAYER_RIDING_EYE_HEIGHT;
-
-    private static final AtomicInteger NEXT_SEAT_ENTITY_ID = new AtomicInteger(1_800_000_000);
 
     public record SeatSession(UUID playerId, UUID machineId, int seatEntityId) {
     }
@@ -59,7 +56,7 @@ public class VirtualSeatManager {
             removeSeatInternal(existingPlayerSeat, true);
         }
 
-        int seatEntityId = NEXT_SEAT_ENTITY_ID.incrementAndGet();
+        int seatEntityId = VirtualIdAllocator.nextEntityId(player.getWorld());
         UUID seatUuid = UUID.randomUUID();
 
         Vector3d pos = computeSeatPosition(screen);

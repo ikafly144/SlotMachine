@@ -87,6 +87,7 @@ public class VirtualScreenManager extends PacketListenerAbstract {
         seatManager.clearAll();
         for (VirtualScreen screen : byMachineId.values()) {
             screen.destroyForAll();
+            screen.release();
         }
         byMachineId.clear();
         byEntityId.clear();
@@ -95,7 +96,12 @@ public class VirtualScreenManager extends PacketListenerAbstract {
     }
 
     public void addScreen(VirtualScreen screen) {
-        byMachineId.put(screen.getMachineId(), screen);
+        VirtualScreen previous = byMachineId.put(screen.getMachineId(), screen);
+        if (previous != null && previous != screen) {
+            byEntityId.remove(previous.getEntityId());
+            previous.destroyForAll();
+            previous.release();
+        }
         byEntityId.put(screen.getEntityId(), screen);
     }
 
@@ -105,6 +111,7 @@ public class VirtualScreenManager extends PacketListenerAbstract {
         if (removed != null) {
             byEntityId.remove(removed.getEntityId());
             removed.destroyForAll();
+            removed.release();
         }
     }
 
