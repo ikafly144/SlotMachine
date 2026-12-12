@@ -368,7 +368,7 @@ public class MachineService {
                 rec.z(),
                 BlockFace.valueOf(rec.facing()),
                 rec.frameVisible(),
-                rec.frameGlowing(),
+                rec.frameGlowing() || type.glowingFrame(),
                 count -> formatTrayCount(engine, count),
                 engine.useCompactTray(),
                 engine.showTray()
@@ -595,7 +595,7 @@ public class MachineService {
                     z,
                     facing,
                     false,
-                    false,
+                    type.glowingFrame(),
                     count -> formatTrayCount(engine, count),
                     engine.useCompactTray(),
                     engine.showTray()
