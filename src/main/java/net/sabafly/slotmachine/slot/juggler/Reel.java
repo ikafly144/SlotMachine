@@ -8,6 +8,7 @@ public class Reel {
     private final ReelPosition pos;
     private boolean running = false;
     private int count;
+    private double fraction = 0.0;
 
     public Reel(List<WheelPattern> wheelPatterns, ReelPosition pos) {
         this(wheelPatterns, pos, ThreadLocalRandom.current().nextInt(wheelPatterns.size()));
@@ -53,16 +54,37 @@ public class Reel {
         }
     }
 
+    private static final double WRAP_EPSILON = 1.0e-9;
+
+    public void advance(double deltaSymbols) {
+        if (!running || deltaSymbols <= 0.0) {
+            return;
+        }
+        double total = fraction + deltaSymbols;
+        int wholeSteps = (int) Math.floor(total + WRAP_EPSILON);
+        if (wholeSteps > 0) {
+            count = Math.floorMod(count + wholeSteps, getLength());
+        }
+        double remainder = total - wholeSteps;
+        fraction = remainder < WRAP_EPSILON ? 0.0 : remainder;
+    }
+
     public void stop(int shift) {
         running = false;
         count = Math.floorMod(count + shift, getLength());
+        fraction = 0.0;
     }
 
     public void start() {
         running = true;
+        fraction = 0.0;
     }
 
     public int getCount() {
         return count;
+    }
+
+    public double getFraction() {
+        return running ? fraction : 0.0;
     }
 }

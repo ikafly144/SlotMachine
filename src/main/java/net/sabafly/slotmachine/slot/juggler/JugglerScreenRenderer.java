@@ -8,14 +8,13 @@ import javax.imageio.ImageIO;
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.InputStream;
-import java.util.ArrayList;
 import java.util.EnumMap;
-import java.util.List;
 import java.util.Objects;
 
 public class JugglerScreenRenderer implements SlotMachineRenderer {
     public static final int REEL_ICON_WIDTH = 31;
     public static final int REEL_ICON_HEIGHT = 14;
+    public static final int REEL_STRIDE = REEL_ICON_HEIGHT + 1;
 
     private static final Color GOLD_TEXT = new Color(0xFF, 0xD8, 0x00);
     private static final Color DEBUG_TEXT = new Color(0xFF, 0x00, 0xFF);
@@ -127,19 +126,6 @@ public class JugglerScreenRenderer implements SlotMachineRenderer {
     }
 
     private BufferedImage renderReels(JugglerEngine engine, long tick) {
-        List<List<BufferedImage>> reelImages = new ArrayList<>(3);
-        for (ReelPosition pos : ReelPosition.values()) {
-            Reel reel = engine.getReel(pos);
-            List<BufferedImage> imgs = new ArrayList<>(4);
-            if (reel.isRunning() && (tick + pos.getIndex()) % 2 == 0) {
-                imgs.add(PATTERN_IMAGES.get(reel.getPattern(3)));
-            }
-            imgs.add(PATTERN_IMAGES.get(reel.getPattern(2)));
-            imgs.add(PATTERN_IMAGES.get(reel.getPattern(1)));
-            imgs.add(PATTERN_IMAGES.get(reel.getPattern(0)));
-            reelImages.add(imgs);
-        }
-
         int totalW = REEL_ICON_WIDTH * 3 + 2;
         int totalH = REEL_ICON_HEIGHT * 3 + 2;
         BufferedImage combined = new BufferedImage(totalW, totalH, BufferedImage.TYPE_INT_ARGB);
@@ -151,17 +137,20 @@ public class JugglerScreenRenderer implements SlotMachineRenderer {
 
         for (ReelPosition pos : ReelPosition.values()) {
             Reel reel = engine.getReel(pos);
-            List<BufferedImage> imgs = reelImages.get(pos.getIndex());
             int drawX = pos.getIndex() * REEL_ICON_WIDTH + pos.getIndex();
-            boolean halfOffset = reel.isRunning() && (tick + pos.getIndex()) % 2 == 0;
+            int pixelOffset = reel.isRunning()
+                    ? Math.min(REEL_STRIDE - 1, Math.max(0, (int) Math.round(reel.getFraction() * REEL_STRIDE)))
+                    : 0;
 
-            for (int i = 0; i < imgs.size(); i++) {
-                int y = i * REEL_ICON_HEIGHT + i;
-                if (halfOffset) {
-                    y -= REEL_ICON_HEIGHT / 2;
-                }
-                g.drawImage(imgs.get(i), drawX, y, null);
-                if (drawShadow && highlightLine.get(pos) == 2 - i
+            if (pixelOffset > 0) {
+                g.drawImage(PATTERN_IMAGES.get(reel.getPattern(3)), drawX, pixelOffset - REEL_STRIDE, null);
+            }
+            for (int i = 0; i < 3; i++) {
+                int y = i * REEL_STRIDE + pixelOffset;
+                g.drawImage(PATTERN_IMAGES.get(reel.getPattern(2 - i)), drawX, y, null);
+                if (!reel.isRunning()
+                        && drawShadow
+                        && highlightLine.get(pos) == 2 - i
                         && highlightFlag.getWheelPatterns().size() > pos.getIndex()) {
                     g.drawImage(SHADOW_IMG, drawX, y, null);
                 }

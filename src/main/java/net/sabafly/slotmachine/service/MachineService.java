@@ -205,8 +205,8 @@ public class MachineService {
         this.tickTask = Bukkit.getAsyncScheduler().runAtFixedRate(
                 plugin,
                 task -> tickAll(),
-                50L,
-                50L,
+                25L,
+                25L,
                 TimeUnit.MILLISECONDS
         );
         this.saveTask = Bukkit.getAsyncScheduler().runAtFixedRate(
@@ -780,8 +780,15 @@ public class MachineService {
     }
 
     private void tickAll() {
-        long tick = tickCounter.incrementAndGet();
+        long subTick = tickCounter.incrementAndGet();
         long now = System.currentTimeMillis();
+        boolean isLogicTick = (subTick % 2) == 0;
+        long tick = subTick / 2;
+
+        if (!isLogicTick) {
+            tickHighFrameRateSubFrame(tick, now);
+            return;
+        }
 
         if (tick % 5 == 1) {
             screenManager.refreshPlayerPoses();
@@ -823,6 +830,32 @@ public class MachineService {
                     screen.updateBytes(bytes, Collections.emptySet());
                 }
             }
+        }
+    }
+
+    private void tickHighFrameRateSubFrame(long logicTick, long now) {
+        for (ManagedMachine machine : machines.values()) {
+            if (machine.destroyed || machine.unloaded) {
+                continue;
+            }
+            SlotMachineEngine engine = machine.engine();
+            if (!engine.needsHighFrameRate()) {
+                continue;
+            }
+            engine.subTick(now);
+
+            VirtualScreen screen = machine.screen();
+            if (!screen.hasViewers()) {
+                continue;
+            }
+            VirtualSeatManager.SeatSession seat = screenManager.getSeatManager().getSessionForMachine(machine.id());
+            UUID seatedPlayerId = seat != null ? seat.playerId() : null;
+            Set<UUID> viewingPlayers = screenManager.getViewingPlayers(screen, seatedPlayerId);
+            if (viewingPlayers.isEmpty()) {
+                continue;
+            }
+            byte[] bytes = machine.type().renderer().render(engine, logicTick, machine.lastClickX, machine.lastClickY);
+            screen.updateBytes(bytes, viewingPlayers);
         }
     }
 
