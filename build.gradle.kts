@@ -6,10 +6,17 @@ plugins {
     alias(libs.plugins.shadow)
     alias(libs.plugins.run.paper)
     alias(libs.plugins.resource.factory.paper)
+    alias(libs.plugins.minotaur)
 }
 
 group = "net.sabafly"
-version = "0.2.0-SNAPSHOT"
+
+val apiVersionProp = providers.gradleProperty("apiVersion").get()
+val minecraftVersionsProp = providers.gradleProperty("minecraftVersions")
+    .map { raw -> raw.split(",").map(String::trim).filter(String::isNotEmpty) }
+val modrinthLoadersProp = providers.gradleProperty("modrinthLoaders")
+    .map { raw -> raw.split(",").map(String::trim).filter(String::isNotEmpty) }
+val runServerMinecraftVersionProp = providers.gradleProperty("runServerMinecraftVersion").get()
 
 repositories {
     mavenCentral()
@@ -64,7 +71,7 @@ tasks.named<Test>("test") {
 paperPluginYaml {
     name = "SlotMachine"
     main = "net.sabafly.slotmachine.SlotMachine"
-    apiVersion = "26.1"
+    apiVersion = apiVersionProp
     foliaSupported = true
     authors = listOf("ikafly144")
 
@@ -192,13 +199,35 @@ paperPluginYaml {
 }
 
 tasks.shadowJar {
-    archiveFileName.set("SlotMachine.jar")
+    archiveFileName.set("SlotMachine-${project.version}.jar")
     relocate("com.zaxxer.hikari", "net.sabafly.slotmachine.libs.hikari")
     relocate("org.spongepowered.configurate", "net.sabafly.slotmachine.libs.configurate")
 }
 
+val versionLower = project.version.toString().lowercase()
+val modrinthVersionType = when {
+    "-alpha" in versionLower -> "alpha"
+    "-beta" in versionLower || "-rc" in versionLower -> "beta"
+    else -> "release"
+}
+
+modrinth {
+    token.set(providers.environmentVariable("MODRINTH_TOKEN"))
+    projectId.set(providers.environmentVariable("MODRINTH_PROJECT_ID"))
+    versionNumber.set(project.version.toString())
+    versionName.set("SlotMachine ${project.version}")
+    versionType.set(modrinthVersionType)
+    uploadFile.set(tasks.shadowJar)
+    gameVersions.set(minecraftVersionsProp)
+    loaders.set(modrinthLoadersProp)
+    changelog.set(providers.environmentVariable("RELEASE_CHANGELOG").orElse(""))
+    dependencies {
+        required.project("packetevents")
+    }
+}
+
 tasks.runServer {
-    minecraftVersion("26.3")
+    minecraftVersion(runServerMinecraftVersionProp)
 
     downloadPlugins {
         github("MilkBowl", "Vault", "1.7.3", "Vault.jar")
