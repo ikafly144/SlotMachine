@@ -402,10 +402,10 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
             g.fillRect(ex, ey, 2, 2);
         }
 
-        // Reels (hidden cleanly on ST_RESULT and STREAK_CUTIN so result/number takes center stage)
+        // Reels (hidden on ST_RESULT and STREAK_CUTIN; corner mini-reels keep spinning during SKULL_COLLECT & story battle)
         if (st.phase == PachinkoState.Phase.ST_RESULT || st.phase == PachinkoState.Phase.STREAK_CUTIN) {
             // Dedicated full-screen stage drawn below
-        } else if (isStory) {
+        } else if (isStory || st.phase == PachinkoState.Phase.SKULL_COLLECT) {
             drawCornerMiniReels(g, st, tick);
         } else {
             drawFullBackgroundlessReels(g, st, tick);
@@ -626,16 +626,23 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
             g.drawLine(lx, ly, lx + 24, ly - 2);
         }
 
-        // Stylized hero or participating ally portrait sliding across the cut-in band!
-        int slideX = 26 + Math.min(34, (st.phaseTicks * 34) / 20);
+        // Prominent map-drawn face portrait sliding across the cut-in band with crisp white/dark framing!
+        int slideX = 24 + Math.min(36, (st.phaseTicks * 36) / 16);
         int cy = 48;
         PachinkoStaging.AllyType ally = st.allyJoined ? st.currentAlly : PachinkoStaging.AllyType.NONE;
         drawCutInPortrait(g, ally, slideX, cy);
     }
 
     private static void drawCutInPortrait(Graphics2D g, PachinkoStaging.AllyType ally, int cx, int cy) {
-        int x = cx - 10;
-        int y = cy - 10;
+        int x = cx - 12;
+        int y = cy - 12;
+        // High-contrast portrait backing frame so the map face pops over the cut-in slash band
+        g.setColor(new Color(0, 0, 0, 170));
+        g.fillRect(x - 2, y - 2, 28, 28);
+        g.setColor(Color.WHITE);
+        g.drawRect(x - 2, y - 2, 27, 27);
+        x += 2;
+        y += 2;
         switch (ally) {
             case AXOLOTL -> {
                 g.setColor(new Color(0xF9, 0xA8, 0xD4));

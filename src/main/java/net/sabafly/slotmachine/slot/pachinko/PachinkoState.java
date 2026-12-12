@@ -86,8 +86,8 @@ public class PachinkoState {
 
     public @Nullable PachinkoStaging.ReserveEntry activeReserve = null;
     public @Nullable PachinkoStaging.ReserveColor digestingReserveColor = null;
-    public int skullStep = 1;
-    public int skullTarget = 1;
+    public int skullStep = 0;
+    public int skullTarget = 0;
     public PachinkoStaging.WeaponTier currentWeapon = PachinkoStaging.WeaponTier.IRON_SWORD;
     public PachinkoStaging.WitherAttack currentWitherAttack = PachinkoStaging.WitherAttack.BLACK_SKULL;
     public PachinkoStaging.AllyType currentAlly = PachinkoStaging.AllyType.NONE;
@@ -250,8 +250,8 @@ public class PachinkoState {
         if (currentCutIn == null) currentCutIn = PachinkoStaging.CutInColor.BLUE;
         if (currentPayLine == null) currentPayLine = PachinkoStaging.PayLine.CENTER;
         if (currentReachDigit < 1 || currentReachDigit > 9) currentReachDigit = 7;
-        if (skullStep < 1) skullStep = 1;
-        if (skullTarget < 1) skullTarget = 1;
+        if (skullStep < 0) skullStep = 0;
+        if (skullTarget < 0) skullTarget = 0;
         if (rushStreak < 0) rushStreak = 0;
         if (rushTotalPayout < 0) rushTotalPayout = 0;
         if (stRemaining < 0) stRemaining = 0;
@@ -287,7 +287,7 @@ public class PachinkoState {
         PachinkoStaging.PayLine line = e.payLine() != null ? e.payLine() : PachinkoStaging.PayLine.CENTER;
         PachinkoStaging.CutInColor cutIn = e.cutIn() != null ? e.cutIn() : PachinkoStaging.CutInColor.BLUE;
         int digit = (e.reachDigit() >= 1 && e.reachDigit() <= 9) ? e.reachDigit() : 7;
-        int skulls = Math.max(1, Math.min(3, e.skullCount()));
+        int skulls = Math.max(0, Math.min(3, e.skullCount()));
         return new PachinkoStaging.ReserveEntry(
                 e.jackpot(), e.reach(), e.rounds(), e.enterSt(),
                 col, skulls, wp, atk, ally, e.hasPushChance(), e.revival(), e.ruleBreak(),

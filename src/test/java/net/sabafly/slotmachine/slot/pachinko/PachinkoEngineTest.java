@@ -279,21 +279,89 @@ class PachinkoEngineTest {
     }
 
     @Test
-    void soloCutInShowsPlayerHeadOverlayItem() {
+    void cutInKeepsEntitiesStationaryAndEmitsClimaxAuraParticles() {
         PachinkoState st = new PachinkoState();
         st.phase = PachinkoState.Phase.CUT_IN;
-        st.phaseTicks = 8;
-        st.allyJoined = false;
-        st.currentAlly = PachinkoStaging.AllyType.NONE;
+        st.phaseTicks = 0;
+        st.allyJoined = true;
+        st.currentAlly = PachinkoStaging.AllyType.IRON_GOLEM;
         st.currentCutIn = PachinkoStaging.CutInColor.GOLD;
 
         PachinkoEngine engine = new PachinkoEngine(
                 PachinkoMachineType.ID, 3, st, new SlotStats(), () -> 5
         );
 
-        assertTrue(engine.getOverlayItems(8L).stream()
-                .anyMatch(i -> "player_head".equals(i.itemKey()) && i.glint()),
-                "Solo CUT_IN must display a gliding player_head ItemDisplay");
+        List<String> auraParticles = new ArrayList<>();
+        MachineContext ctx = new MachineContext() {
+            @Override public void playSound(SlotSound sound) {}
+            @Override public void playSound(SlotSound sound, int delayTicks, @Nullable Runnable onComplete) {}
+            @Override public void playPlayerSound(Key soundKey, float volume, float pitch) {}
+            @Override public void startBgmLoop(SlotSound loopSound, int barDelayTicks, BooleanSupplier shouldContinue, @Nullable SlotSound endSound) {}
+            @Override public void requestLend() {}
+            @Override public void requestCashout() {}
+            @Override public void requestWithdraw() {}
+            @Override public void spawnParticle(String particleKey, double r, double u, double f, int c, double s, double sp) {
+                if (Math.abs(r - (-0.34)) < 0.05) {
+                    auraParticles.add(particleKey);
+                }
+            }
+        };
+
+        Random rng = new Random(11);
+        for (int t = 0; t < 16; t++) {
+            engine.tickWithRandom(t, rng, ctx);
+            assertTrue(engine.getOverlayItems(t).stream()
+                    .noneMatch(i -> "player_head".equals(i.itemKey())),
+                    "CUT_IN must use map-drawn face and not spawn a moving player_head item");
+            List<OverlayMob> mobs = engine.getOverlayMobs(t);
+            assertEquals(1, mobs.size());
+            assertEquals(-0.34, mobs.get(0).rightOffset(), 0.001,
+                    "Virtual ally mob must stay stationary at front-left corner during CUT_IN");
+        }
+        assertTrue(auraParticles.contains("electric_spark"), "GOLD CUT_IN must emit electric_spark aura on virtual ally");
+        assertTrue(auraParticles.contains("end_rod"), "GOLD CUT_IN must emit end_rod aura on virtual ally");
+    }
+
+    @Test
+    void pseudoContinuousStartsFromZeroSkullsAndNeverStopsReels() {
+        Random rng = new Random(71);
+        PachinkoState st = new PachinkoState();
+        st.coin = 200;
+        st.hesoReserves.add(PachinkoStaging.createForcedJackpot(PachinkoSpec.BIG_ROUNDS, true, false, false, false));
+
+        PachinkoEngine engine = new PachinkoEngine(
+                PachinkoMachineType.ID, 4, st, new SlotStats(), () -> 5
+        );
+
+        List<Integer> skullStepsSeenInCollect = new ArrayList<>();
+        boolean sawZeroSkullsBeforeFirstDrop = false;
+        boolean enteredReachAfterThirdSkull = false;
+
+        for (int t = 0; t < 800; t++) {
+            engine.tickWithRandom(t, rng, MachineContext.NOOP);
+            PachinkoState cur = engine.getStateSnapshot();
+            if (cur.phase == PachinkoState.Phase.SKULL_COLLECT) {
+                assertFalse(cur.reelStopped[0], "Left reel must keep spinning during SKULL_COLLECT");
+                assertFalse(cur.reelStopped[1], "Center reel must keep spinning during SKULL_COLLECT");
+                assertFalse(cur.reelStopped[2], "Right reel must keep spinning during SKULL_COLLECT");
+                if (cur.phaseTicks == 1 && cur.skullStep == 0) {
+                    sawZeroSkullsBeforeFirstDrop = true;
+                    assertTrue(engine.getOverlayItems(t).isEmpty(), "Before 1st skull drop, 0 skull items should show");
+                }
+                if (skullStepsSeenInCollect.isEmpty() || skullStepsSeenInCollect.get(skullStepsSeenInCollect.size() - 1) != cur.skullStep) {
+                    skullStepsSeenInCollect.add(cur.skullStep);
+                }
+            } else if (cur.phase == PachinkoState.Phase.REACH_ANNOUNCE) {
+                assertEquals(3, cur.skullStep);
+                enteredReachAfterThirdSkull = true;
+                break;
+            }
+        }
+
+        assertTrue(sawZeroSkullsBeforeFirstDrop, "Pseudo-continuous must start from 0 skulls");
+        assertEquals(List.of(0, 1, 2, 3), skullStepsSeenInCollect,
+                "Skulls must progress 0 -> 1 -> 2 -> 3 across 3 Wither Skeleton battles");
+        assertTrue(enteredReachAfterThirdSkull, "Must proceed to REACH_ANNOUNCE after collecting 3rd skull");
     }
 
     @Test

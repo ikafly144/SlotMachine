@@ -399,7 +399,7 @@ public final class PachinkoStaging {
     public static ReserveEntry createForcedBlackout() {
         return new ReserveEntry(
                 true, true, PachinkoSpec.BIG_ROUNDS, true,
-                ReserveColor.RAINBOW, 1,
+                ReserveColor.RAINBOW, 0,
                 WeaponTier.ENCHANTED_NETHERITE_SWORD, WitherAttack.BLACK_SKULL, AllyType.PLAYER,
                 false, false, false,
                 7, PayLine.CENTER, CutInColor.RAINBOW, true, false
@@ -431,7 +431,7 @@ public final class PachinkoStaging {
                 return new ReserveEntry(
                         true, true, PachinkoSpec.BIG_ROUNDS, true,
                         rng.nextInt(100) < 50 ? ReserveColor.RED : ReserveColor.WHITE,
-                        1, WeaponTier.ENCHANTED_NETHERITE_SWORD, WitherAttack.BLACK_SKULL, AllyType.PLAYER,
+                        0, WeaponTier.ENCHANTED_NETHERITE_SWORD, WitherAttack.BLACK_SKULL, AllyType.PLAYER,
                         false, false, false,
                         7, PayLine.CENTER, CutInColor.RAINBOW, true, false
                 );
@@ -458,7 +458,7 @@ public final class PachinkoStaging {
             boolean promoteTo10R = (finalRounds >= PachinkoSpec.BIG_ROUNDS) && rng.nextInt(100) < 40;
 
             boolean revival = rng.nextInt(100) < (stMode ? 22 : 25);
-            int skullCount = stMode ? 1 : (rng.nextInt(100) < 70 ? 3 : 2);
+            int skullCount = stMode ? 0 : (rng.nextInt(100) < 70 ? 3 : 2);
             ReserveColor color = pickJackpotColor(rng, revival);
             WeaponTier weapon = pickJackpotWeapon(rng, revival);
             WitherAttack attack = pickJackpotAttack(rng, revival);
@@ -474,7 +474,8 @@ public final class PachinkoStaging {
 
         if (reach) {
             int digit = pickMissReachDigit(rng);
-            int skullCount = stMode ? 1 : (rng.nextInt(100) < 40 ? 2 : 1);
+            int rSkull = rng.nextInt(100);
+            int skullCount = stMode ? 0 : (rSkull < 25 ? 2 : (rSkull < 55 ? 1 : 0));
             ReserveColor color = pickMissReachColor(rng);
             WeaponTier weapon = pickMissWeapon(rng);
             WitherAttack attack = pickMissAttack(rng);
@@ -492,7 +493,7 @@ public final class PachinkoStaging {
         ReserveColor color = r < 72 ? ReserveColor.WHITE : (r < 93 ? ReserveColor.BLUE : ReserveColor.GREEN);
         return new ReserveEntry(
                 false, false, 0, false,
-                color, 1, WeaponTier.IRON_SWORD, WitherAttack.BLACK_SKULL, AllyType.NONE, false, false, false,
+                color, 0, WeaponTier.IRON_SWORD, WitherAttack.BLACK_SKULL, AllyType.NONE, false, false, false,
                 2, PayLine.CENTER, CutInColor.BLUE, false, false
         );
     }

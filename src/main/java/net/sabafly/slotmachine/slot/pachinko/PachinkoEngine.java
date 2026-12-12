@@ -337,7 +337,7 @@ public class PachinkoEngine implements SlotMachineEngine {
 
         switch (state.phase) {
             case SKULL_COLLECT -> {
-                int count = Math.max(1, Math.min(3, state.skullStep));
+                int count = Math.max(0, Math.min(3, state.skullStep));
                 for (int i = 0; i < count; i++) {
                     double rx = -0.20 + i * 0.15;
                     items.add(new OverlayItem("skull_" + i, rx, 0.24, 0.07, 0.19f, 0f, "wither_skeleton_skull", false));
@@ -361,23 +361,7 @@ public class PachinkoEngine implements SlotMachineEngine {
                 }
             }
             case CUT_IN -> {
-                // Solo cut-in sweeps a glowing 3D player_head across the screen; ally cut-ins sweep the virtual ally mob!
-                if (!state.allyJoined || state.currentAlly == PachinkoStaging.AllyType.NONE) {
-                    double t = Math.min(1.0, state.phaseTicks / (double) CUT_IN_TICKS);
-                    double sweepX = -0.28 + t * 0.48;
-                    boolean glint = state.currentCutIn == PachinkoStaging.CutInColor.GOLD
-                            || state.currentCutIn == PachinkoStaging.CutInColor.RAINBOW;
-                    items.add(new OverlayItem(
-                            "cutin_hero",
-                            sweepX,
-                            0.04,
-                            0.18,
-                            0.36f,
-                            (float) (Math.sin(t * Math.PI) * 0.35),
-                            "player_head",
-                            glint
-                    ));
-                }
+                // Cut-in face is rendered on the map; keep only the weapon item stationary at bottom-right.
                 items.add(new OverlayItem(
                         "weapon_hand",
                         0.34,
@@ -503,26 +487,14 @@ public class PachinkoEngine implements SlotMachineEngine {
             ));
         }
 
-        // Scaled ally virtual mob positioned at the front-left corner of the screen (or sweeping during CUT_IN)
+        // Scaled ally virtual mob stays anchored at the front-left corner (never swept during CUT_IN)
         if (state.allyJoined && state.currentAlly != PachinkoStaging.AllyType.NONE
                 && state.currentAlly.entityKey() != null) {
             String key = state.currentAlly.entityKey();
             float baseScale = state.currentAlly.displayScale();
 
-            if (state.phase == PachinkoState.Phase.CUT_IN) {
-                double t = Math.min(1.0, state.phaseTicks / (double) CUT_IN_TICKS);
-                double sweepX = -0.32 + t * 0.56;
-                mobs.add(new OverlayMob(
-                        "ally_mob",
-                        sweepX,
-                        -0.14,
-                        0.24,
-                        -18f,
-                        0f,
-                        baseScale * 1.25f,
-                        key
-                ));
-            } else if (state.phase == PachinkoState.Phase.BATTLE_CLASH
+            if (state.phase == PachinkoState.Phase.BATTLE_CLASH
+                    || state.phase == PachinkoState.Phase.CUT_IN
                     || state.phase == PachinkoState.Phase.PUSH_CHANCE
                     || state.phase == PachinkoState.Phase.BATTLE_FINISHER
                     || state.phase == PachinkoState.Phase.JACKPOT_INTRO
@@ -693,8 +665,8 @@ public class PachinkoEngine implements SlotMachineEngine {
         state.phaseTicks = 0;
         state.activeReserve = null;
         state.digestingReserveColor = null;
-        state.skullStep = 1;
-        state.skullTarget = 1;
+        state.skullStep = 0;
+        state.skullTarget = 0;
         state.allyJoined = false;
         state.hasPushChance = false;
         state.currentSpinRevival = false;
@@ -736,8 +708,8 @@ public class PachinkoEngine implements SlotMachineEngine {
         state.phaseTicks = 0;
         state.activeReserve = null;
         state.digestingReserveColor = null;
-        state.skullStep = 1;
-        state.skullTarget = 1;
+        state.skullStep = 0;
+        state.skullTarget = 0;
         state.allyJoined = false;
         state.hasPushChance = false;
         state.currentSpinRevival = false;
@@ -1000,6 +972,19 @@ public class PachinkoEngine implements SlotMachineEngine {
                     return;
                 }
 
+                // Pseudo-continuous (疑似連): keep all 3 reels continuously spinning without stopping!
+                if (state.skullStep < state.skullTarget) {
+                    advanceColumn(0, 0.44);
+                    advanceColumn(1, 0.54);
+                    advanceColumn(2, 0.48);
+                    if (state.phaseTicks >= 16) {
+                        state.phase = PachinkoState.Phase.SKULL_COLLECT;
+                        state.phaseTicks = 0;
+                        context.spawnParticle("soul_fire_flame", 0.32, -0.25, 0.20, 12, 0.18, 0.03);
+                    }
+                    return;
+                }
+
                 int stop0Start = inSt ? 10 : 14;
                 int stop2Start = inSt ? 18 : 26;
                 int stop2End = stop2Start + STOP2_DUR_TICKS;
@@ -1007,20 +992,12 @@ public class PachinkoEngine implements SlotMachineEngine {
                 int stop1End = stop1Start + STOP1_DUR_TICKS;
 
                 if (state.phaseTicks == stop0Start) {
-                    int stop0Idx = (state.skullStep < state.skullTarget)
-                            ? PachinkoStaging.wrapIndex(state.targetIndices[0] + 2)
-                            : state.targetIndices[0];
-                    beginSmoothStop(0, stop0Idx, STOP0_DUR_TICKS);
+                    beginSmoothStop(0, state.targetIndices[0], STOP0_DUR_TICKS);
                 }
                 if (state.phaseTicks == stop2Start) {
-                    if (state.skullStep < state.skullTarget) {
-                        beginSmoothStop(1, PachinkoStaging.indexOfDigit(1, 7), STOP2_DUR_TICKS);
-                        beginSmoothStop(2, PachinkoStaging.wrapIndex(state.targetIndices[2] + 3), STOP2_DUR_TICKS);
-                    } else {
-                        beginSmoothStop(2, state.targetIndices[2], STOP2_DUR_TICKS);
-                    }
+                    beginSmoothStop(2, state.targetIndices[2], STOP2_DUR_TICKS);
                 }
-                if (state.phaseTicks == stop1Start && state.skullStep >= state.skullTarget && !state.currentSpinReach) {
+                if (state.phaseTicks == stop1Start && !state.currentSpinReach) {
                     beginSmoothStop(1, state.targetIndices[1], STOP1_DUR_TICKS);
                 }
 
@@ -1030,15 +1007,6 @@ public class PachinkoEngine implements SlotMachineEngine {
                 advanceColumn(2, 0.48);
 
                 if (state.phaseTicks >= stop2End) {
-                    if (state.skullStep < state.skullTarget) {
-                        snapColumnIndex(0, PachinkoStaging.wrapIndex(state.targetIndices[0] + 2));
-                        snapColumnIndex(1, PachinkoStaging.indexOfDigit(1, 7));
-                        snapColumnIndex(2, PachinkoStaging.wrapIndex(state.targetIndices[2] + 3));
-                        state.phase = PachinkoState.Phase.SKULL_COLLECT;
-                        state.phaseTicks = 0;
-                        context.spawnParticle("soul_fire_flame", 0.32, -0.25, 0.18, 10, 0.16, 0.03);
-                        return;
-                    }
                     if (state.currentSpinReach) {
                         snapColumnIndex(0, state.targetIndices[0]);
                         snapColumnIndex(2, state.targetIndices[2]);
@@ -1089,13 +1057,20 @@ public class PachinkoEngine implements SlotMachineEngine {
             }
             case SKULL_COLLECT -> {
                 state.phaseTicks++;
+                // All 3 reels stay spinning continuously throughout pseudo-continuous skull combat
+                scrollColumn(0, 0.34);
+                scrollColumn(1, 0.44);
+                scrollColumn(2, 0.38);
+                if (state.phaseTicks >= 18 && state.phaseTicks <= 36 && state.phaseTicks % 4 == 0) {
+                    context.spawnParticle("soul_fire_flame", 0.32, -0.28, 0.20, 6, 0.14, 0.03);
+                }
                 if (state.phaseTicks == 20) {
                     context.playSound(SlotSound.PACHINKO_WSKEL_HURT);
-                    context.spawnParticle("crit", 0.28, -0.22, 0.20, 12, 0.16, 0.06);
+                    context.spawnParticle("crit", 0.32, -0.26, 0.20, 12, 0.16, 0.06);
                 } else if (state.phaseTicks == 36) {
                     context.playSound(SlotSound.PACHINKO_WSKEL_DEATH);
-                    context.spawnParticle("soul_fire_flame", 0.28, -0.20, 0.20, 16, 0.20, 0.05);
-                    context.spawnParticle("large_smoke", 0.28, -0.20, 0.20, 10, 0.18, 0.03);
+                    context.spawnParticle("soul_fire_flame", 0.32, -0.24, 0.20, 18, 0.20, 0.05);
+                    context.spawnParticle("large_smoke", 0.32, -0.24, 0.20, 10, 0.18, 0.03);
                 } else if (state.phaseTicks == 38) {
                     state.skullStep = Math.min(3, state.skullStep + 1);
                     state.pushFlashTicks = 5;
@@ -1189,6 +1164,18 @@ public class PachinkoEngine implements SlotMachineEngine {
             case CUT_IN -> {
                 state.phaseTicks++;
                 scrollColumn(1, 0.12);
+                if (state.allyJoined && state.currentAlly != PachinkoStaging.AllyType.NONE && state.phaseTicks % 4 == 0) {
+                    String auraKey = switch (state.currentCutIn) {
+                        case BLUE -> "enchant";
+                        case RED -> "flame";
+                        case GOLD, RAINBOW -> "electric_spark";
+                    };
+                    context.spawnParticle(auraKey, -0.34, -0.26, 0.20, 8, 0.14, 0.04);
+                    if (state.currentCutIn == PachinkoStaging.CutInColor.GOLD
+                            || state.currentCutIn == PachinkoStaging.CutInColor.RAINBOW) {
+                        context.spawnParticle("end_rod", -0.34, -0.24, 0.20, 4, 0.12, 0.03);
+                    }
+                }
                 if (state.phaseTicks >= CUT_IN_TICKS) {
                     if (state.hasPushChance) {
                         state.phase = PachinkoState.Phase.PUSH_CHANCE;
@@ -1209,6 +1196,10 @@ public class PachinkoEngine implements SlotMachineEngine {
             case BATTLE_FINISHER -> {
                 state.phaseTicks++;
                 scrollColumn(1, 0.12);
+                if (state.allyJoined && state.currentAlly != PachinkoStaging.AllyType.NONE && state.phaseTicks % 5 == 0) {
+                    context.spawnParticle("end_rod", -0.34, -0.26, 0.22, 6, 0.14, 0.04);
+                    context.spawnParticle("flame", -0.34, -0.28, 0.22, 4, 0.12, 0.02);
+                }
                 int limit = inSt ? BATTLE_FINISHER_ST_TICKS : BATTLE_FINISHER_TICKS;
                 boolean directWin = state.currentSpinJackpot && !state.currentSpinRevival;
 
@@ -1581,8 +1572,8 @@ public class PachinkoEngine implements SlotMachineEngine {
 
         state.activeReserve = active;
         state.digestingReserveColor = active.color();
-        state.skullStep = 1;
-        state.skullTarget = Math.max(1, Math.min(3, active.skullCount()));
+        state.skullStep = 0;
+        state.skullTarget = Math.max(0, Math.min(3, active.skullCount()));
         state.currentWeapon = active.weapon();
         state.currentWitherAttack = active.witherAttack();
         state.currentAlly = active.ally();
