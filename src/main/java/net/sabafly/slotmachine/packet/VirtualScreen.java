@@ -28,12 +28,10 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.LongFunction;
 
 public class VirtualScreen {
-    private static final AtomicInteger NEXT_ENTITY_ID = new AtomicInteger(1_500_000_000);
-    private static final AtomicInteger NEXT_MAP_ID = new AtomicInteger(500_000);
     private static final int MAP_SIZE = 128;
     private static final int MAP_PIXELS = MAP_SIZE * MAP_SIZE;
 
@@ -48,6 +46,7 @@ public class VirtualScreen {
     private final int entityId;
     private final UUID entityUuid;
     private final int mapId;
+    private final AtomicBoolean released = new AtomicBoolean(false);
     private final String worldName;
     private final int x;
     private final int y;
@@ -107,9 +106,9 @@ public class VirtualScreen {
             boolean showTray
     ) {
         this.machineId = machineId;
-        this.entityId = NEXT_ENTITY_ID.incrementAndGet();
+        this.entityId = VirtualIdAllocator.nextEntityId(worldName);
         this.entityUuid = UUID.randomUUID();
-        this.mapId = NEXT_MAP_ID.incrementAndGet();
+        this.mapId = VirtualIdAllocator.allocateMapId();
         this.worldName = worldName;
         this.x = x;
         this.y = y;
@@ -117,8 +116,9 @@ public class VirtualScreen {
         this.facing = facing;
         this.visible = visible;
         this.glowing = glowing;
-        this.trayDisplay = showTray ? new VirtualTrayDisplay(x, y, z, facing, trayTextFormatter, compactTray) : null;
-        this.overlayDisplay = new VirtualOverlayDisplay(x, y, z, facing, visible);
+        java.util.function.IntSupplier entityIdSupplier = () -> VirtualIdAllocator.nextEntityId(worldName);
+        this.trayDisplay = showTray ? new VirtualTrayDisplay(x, y, z, facing, trayTextFormatter, compactTray, entityIdSupplier) : null;
+        this.overlayDisplay = new VirtualOverlayDisplay(x, y, z, facing, visible, entityIdSupplier);
     }
 
     public UUID getMachineId() {
@@ -131,6 +131,12 @@ public class VirtualScreen {
 
     public int getMapId() {
         return mapId;
+    }
+
+    public void release() {
+        if (released.compareAndSet(false, true)) {
+            VirtualIdAllocator.releaseMapId(mapId);
+        }
     }
 
     public String getWorldName() {

@@ -27,7 +27,7 @@ import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Player;
 
 import java.util.*;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.IntSupplier;
 
 /**
  * Packet-based TextDisplay, ItemDisplay, and scaled virtual mob overlay manager for floating machine HUD,
@@ -35,7 +35,6 @@ import java.util.concurrent.atomic.AtomicInteger;
  * Sends metadata/movement updates only when an overlay element actually changes.
  */
 public class VirtualOverlayDisplay {
-    private static final AtomicInteger NEXT_OVERLAY_ENTITY_ID = new AtomicInteger(1_700_000_000);
 
     private static final class TextEntry {
         final int entityId;
@@ -78,16 +77,22 @@ public class VirtualOverlayDisplay {
     private final int z;
     private final BlockFace facing;
     private final boolean visibleFrame;
+    private final IntSupplier entityIdSupplier;
     private final Map<String, TextEntry> textEntries = new LinkedHashMap<>();
     private final Map<String, ItemEntry> itemEntries = new LinkedHashMap<>();
     private final Map<String, MobEntry> mobEntries = new LinkedHashMap<>();
 
     public VirtualOverlayDisplay(int x, int y, int z, BlockFace facing, boolean visibleFrame) {
+        this(x, y, z, facing, visibleFrame, () -> VirtualIdAllocator.nextEntityId((String) null));
+    }
+
+    public VirtualOverlayDisplay(int x, int y, int z, BlockFace facing, boolean visibleFrame, IntSupplier entityIdSupplier) {
         this.x = x;
         this.y = y;
         this.z = z;
         this.facing = facing;
         this.visibleFrame = visibleFrame;
+        this.entityIdSupplier = entityIdSupplier != null ? entityIdSupplier : () -> VirtualIdAllocator.nextEntityId((String) null);
     }
 
     public Vector3d computePosition(double rightOffset, double upOffset, double forwardOffset) {
@@ -160,7 +165,7 @@ public class VirtualOverlayDisplay {
         for (OverlayLine line : incoming.values()) {
             TextEntry existing = textEntries.get(line.id());
             if (existing == null) {
-                TextEntry created = new TextEntry(NEXT_OVERLAY_ENTITY_ID.incrementAndGet(), UUID.randomUUID(), line);
+                TextEntry created = new TextEntry(entityIdSupplier.getAsInt(), UUID.randomUUID(), line);
                 textEntries.put(line.id(), created);
                 if (pm != null) {
                     WrapperPlayServerSpawnEntity spawn = buildTextSpawnPacket(created.entityId, created.uuid, line);
@@ -227,7 +232,7 @@ public class VirtualOverlayDisplay {
         for (OverlayItem item : incoming.values()) {
             ItemEntry existing = itemEntries.get(item.id());
             if (existing == null) {
-                ItemEntry created = new ItemEntry(NEXT_OVERLAY_ENTITY_ID.incrementAndGet(), UUID.randomUUID(), item);
+                ItemEntry created = new ItemEntry(entityIdSupplier.getAsInt(), UUID.randomUUID(), item);
                 itemEntries.put(item.id(), created);
                 if (pm != null) {
                     WrapperPlayServerSpawnEntity spawn = buildItemSpawnPacket(created.entityId, created.uuid, item);
@@ -294,7 +299,7 @@ public class VirtualOverlayDisplay {
         for (OverlayMob mob : incoming.values()) {
             MobEntry existing = mobEntries.get(mob.id());
             if (existing == null) {
-                MobEntry created = new MobEntry(NEXT_OVERLAY_ENTITY_ID.incrementAndGet(), UUID.randomUUID(), mob);
+                MobEntry created = new MobEntry(entityIdSupplier.getAsInt(), UUID.randomUUID(), mob);
                 mobEntries.put(mob.id(), created);
                 if (pm != null) {
                     sendMobSpawnPackets(created.entityId, created.uuid, mob, onlineViewers, pm);
