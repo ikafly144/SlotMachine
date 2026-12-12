@@ -51,6 +51,7 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
     private static final Color DEBUG_TEXT = new Color(0xFF, 0x00, 0xFF);
 
     private static final Font DIGIT_FONT = new Font(Font.SANS_SERIF, Font.BOLD, 18);
+    private static final Font STREAK_CUTIN_FONT = new Font(Font.SANS_SERIF, Font.BOLD, 34);
     private static final Font MINI_DIGIT_FONT = new Font(Font.SANS_SERIF, Font.BOLD, 7);
     private static final Font TINY_FONT = new Font(Font.SANS_SERIF, Font.BOLD, 7);
 
@@ -245,6 +246,12 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
             led = ((tick / 3) % 2 == 0) ? GOLD_COLOR : new Color(0xF9, 0x73, 0x16);
         } else if (st.phase == PachinkoState.Phase.REACH_ANNOUNCE) {
             led = ((tick / 2) % 2 == 0) ? GOLD_COLOR : Color.WHITE;
+        } else if (st.phase == PachinkoState.Phase.STREAK_CUTIN) {
+            led = (st.rushStreak >= 5)
+                    ? Color.getHSBColor(((tick * 28) % 360) / 360f, 0.95f, 1.0f)
+                    : (((tick / 2) % 2 == 0) ? GOLD_COLOR : Color.WHITE);
+        } else if (st.phase == PachinkoState.Phase.ST_RESULT) {
+            led = (st.rushStreak >= 2) ? GOLD_COLOR : new Color(0x47, 0x55, 0x69);
         } else if (st.phase == PachinkoState.Phase.CUT_IN) {
             led = cutInColorToAwt(st.currentCutIn, tick);
         } else if (st.isStoryBattlePhase()) {
@@ -317,6 +324,17 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
         } else if (st.phase == PachinkoState.Phase.REVIVAL) {
             topColor = new Color(0x06, 0x5F, 0x46);
             bottomColor = new Color(0xD9, 0x77, 0x06);
+        } else if (st.phase == PachinkoState.Phase.ST_RESULT) {
+            if (st.rushStreak >= 2) {
+                topColor = new Color(0x4C, 0x1D, 0x95);
+                bottomColor = new Color(0xB4, 0x53, 0x09);
+            } else {
+                topColor = new Color(0x1E, 0x1B, 0x2E);
+                bottomColor = new Color(0x0F, 0x17, 0x2A);
+            }
+        } else if (st.phase == PachinkoState.Phase.STREAK_CUTIN) {
+            topColor = new Color(0x2E, 0x10, 0x65);
+            bottomColor = new Color(0x92, 0x40, 0x0E);
         } else if (st.phase == PachinkoState.Phase.BATTLE_DEFEAT) {
             topColor = new Color(0x45, 0x0A, 0x0A);
             bottomColor = new Color(0x18, 0x04, 0x04);
@@ -384,8 +402,10 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
             g.fillRect(ex, ey, 2, 2);
         }
 
-        // Reels
-        if (isStory) {
+        // Reels (hidden cleanly on ST_RESULT and STREAK_CUTIN so result/number takes center stage)
+        if (st.phase == PachinkoState.Phase.ST_RESULT || st.phase == PachinkoState.Phase.STREAK_CUTIN) {
+            // Dedicated full-screen stage drawn below
+        } else if (isStory) {
             drawCornerMiniReels(g, st, tick);
         } else {
             drawFullBackgroundlessReels(g, st, tick);
@@ -450,6 +470,12 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
             case REVIVAL -> {
                 drawTotemRevivalRays(g, st.phaseTicks);
                 drawPlayerHeartsHud(g, st, tick);
+            }
+            case STREAK_CUTIN -> {
+                drawStreakCutInOverlay(g, st.rushStreak, st.phaseTicks, tick);
+            }
+            case ST_RESULT -> {
+                drawStResultScene(g, st, tick);
             }
             case ROUND_PROMOTE -> {
                 drawRoundPromoteEffect(g, st.phaseTicks, tick);
@@ -673,6 +699,67 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
         }
         g.setColor(Color.WHITE);
         g.drawRect(x - 1, y - 1, 21, 21);
+    }
+
+    private void drawStreakCutInOverlay(Graphics2D g, int streak, int phaseTicks, long tick) {
+        boolean highStreak = streak >= 5;
+        Color band = highStreak
+                ? Color.getHSBColor(((tick * 30) % 360) / 360f, 0.92f, 1.0f)
+                : new Color(0xEA, 0xB3, 0x08);
+        int[] xs = {3, 109, 109, 3};
+        int[] ys = {28, 18, 70, 80};
+        g.setColor(new Color(band.getRed(), band.getGreen(), band.getBlue(), 230));
+        g.fillPolygon(xs, ys, 4);
+
+        g.setColor(Color.WHITE);
+        g.setStroke(new BasicStroke(2f));
+        g.drawLine(3, 28, 109, 18);
+        g.drawLine(3, 80, 109, 70);
+        g.setStroke(new BasicStroke(1f));
+
+        for (int i = 0; i < 7; i++) {
+            int ly = 26 + i * 7;
+            int lx = ((phaseTicks * 10 + i * 15) % 80) + 6;
+            g.setColor(new Color(255, 255, 255, 195));
+            g.drawLine(lx, ly, lx + 26, ly - 2);
+        }
+
+        // Giant bold outlined consecutive streak number in center!
+        String num = String.valueOf(Math.max(2, streak));
+        int textX = (num.length() >= 2) ? 34 : 46;
+        int textY = 63;
+        Color numColor = highStreak
+                ? (((tick / 2) % 2 == 0) ? Color.WHITE : GOLD_COLOR)
+                : Color.WHITE;
+        drawOutlinedBoldDigit(g, STREAK_CUTIN_FONT, num, textX, textY, numColor);
+    }
+
+    private void drawStResultScene(Graphics2D g, PachinkoState st, long tick) {
+        boolean cleared = st.rushStreak >= 2;
+        if (cleared) {
+            // Celebratory radial gold crest glow & sparkles
+            int r = 18 + (int) ((tick % 10) * 2);
+            g.setColor(new Color(250, 204, 21, 120));
+            g.setStroke(new BasicStroke(2f));
+            g.drawOval(56 - r, 48 - r, r * 2, r * 2);
+            g.setStroke(new BasicStroke(1f));
+            drawJackpotSparkles(g, st.rushStreak >= 5, tick);
+        } else {
+            // Somber 1-hit runout (駆け抜け) fading soul embers
+            g.setColor(new Color(148, 163, 184, 95));
+            for (int i = 0; i < 10; i++) {
+                int sx = 12 + ((i * 21 + 7) % 88);
+                int sy = 20 + (int) ((tick + i * 11) % 82);
+                g.fillRect(sx, sy, 2, 2);
+            }
+        }
+        // Subtle tension flicker right before rare Totem revival!
+        if (st.stResultRevival && st.phaseTicks >= 46) {
+            if (tick % 2 == 0) {
+                g.setColor(new Color(0, 0, 0, 170));
+                g.fillRect(3, 8, 106, 115);
+            }
+        }
     }
 
     private void drawRoundPromoteEffect(Graphics2D g, int phaseTicks, long tick) {

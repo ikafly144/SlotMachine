@@ -426,4 +426,224 @@ class PachinkoEngineTest {
             assertNotNull(engine.getOverlayMobs(12L));
         }
     }
+
+    @Test
+    void stRunoutDisplaysResultScreenThenResetsToNormalMode() {
+        PachinkoState st = new PachinkoState();
+        st.coin = 200;
+        st.mode = PachinkoState.Mode.ST;
+        st.stRemaining = 1;
+        st.rushStreak = 1;
+        st.rushTotalPayout = 416;
+        st.denchuReserves.add(new PachinkoStaging.ReserveEntry(
+                false, false, 0, false, PachinkoStaging.ReserveColor.BLUE, 0,
+                PachinkoStaging.WeaponTier.IRON_SWORD, PachinkoStaging.WitherAttack.BLACK_SKULL,
+                PachinkoStaging.AllyType.NONE, false, false, false, 0,
+                PachinkoStaging.PayLine.CENTER, PachinkoStaging.CutInColor.BLUE, false, false));
+
+        PachinkoEngine engine = new PachinkoEngine(
+                PachinkoMachineType.ID, 4, st, new SlotStats(), () -> 5
+        );
+
+        List<SlotSound> playedSounds = new ArrayList<>();
+        MachineContext ctx = new MachineContext() {
+            @Override public void playSound(SlotSound sound) { playedSounds.add(sound); }
+            @Override public void playSound(SlotSound sound, int delayTicks, @Nullable Runnable onComplete) { playedSounds.add(sound); }
+            @Override public void playPlayerSound(Key soundKey, float volume, float pitch) {}
+            @Override public void startBgmLoop(SlotSound loopSound, int barDelayTicks, BooleanSupplier shouldContinue, @Nullable SlotSound endSound) {}
+            @Override public void requestLend() {}
+            @Override public void requestCashout() {}
+            @Override public void requestWithdraw() {}
+        };
+
+        Random noRevivalRng = new Random(42) {
+            @Override
+            public int nextInt(int bound) {
+                if (bound == 100) return 50;
+                return super.nextInt(bound);
+            }
+        };
+
+        boolean sawStResult = false;
+        boolean returnedToNormal = false;
+        for (int t = 0; t < 400; t++) {
+            engine.tickWithRandom(t, noRevivalRng, ctx);
+            PachinkoState cur = engine.getStateSnapshot();
+            if (cur.phase == PachinkoState.Phase.ST_RESULT) {
+                if (!sawStResult) {
+                    sawStResult = true;
+                    assertEquals(1, cur.rushStreak);
+                    assertEquals(416, cur.rushTotalPayout);
+                    assertFalse(engine.isRushOrJackpot(), "RUSH BGM must stop during ST_RESULT");
+                    assertFalse(engine.isDenchuOpen(), "Denchu must close during ST_RESULT");
+                    assertTrue(engine.getOverlayItems(t).stream().noneMatch(i -> "nether_star".equals(i.itemKey())),
+                            "Single-hit runout should not display nether_star trophy");
+                }
+            } else if (sawStResult && cur.phase == PachinkoState.Phase.IDLE) {
+                returnedToNormal = true;
+                assertEquals(PachinkoState.Mode.NORMAL, cur.mode);
+                assertEquals(0, cur.rushStreak);
+                assertEquals(0, cur.rushTotalPayout);
+                assertEquals(0, cur.stRemaining);
+                break;
+            }
+        }
+
+        assertTrue(sawStResult, "Final ST miss must enter ST_RESULT");
+        assertTrue(returnedToNormal, "ST_RESULT must reset to NORMAL/IDLE after duration");
+        assertTrue(playedSounds.contains(SlotSound.PACHINKO_RUSH_END_RUNOUT));
+    }
+
+    @Test
+    void consecutiveJackpotShowsStreakCutInAndCelebratoryStResult() {
+        Random rng = new Random(17);
+        PachinkoState st = new PachinkoState();
+        st.coin = 200;
+        st.mode = PachinkoState.Mode.ST;
+        st.stRemaining = 10;
+        st.rushStreak = 1;
+        st.rushTotalPayout = 416;
+        st.denchuReserves.add(PachinkoStaging.createForcedBlackout());
+
+        PachinkoEngine engine = new PachinkoEngine(
+                PachinkoMachineType.ID, 5, st, new SlotStats(), () -> 5
+        );
+
+        List<SlotSound> playedSounds = new ArrayList<>();
+        MachineContext ctx = new MachineContext() {
+            @Override public void playSound(SlotSound sound) { playedSounds.add(sound); }
+            @Override public void playSound(SlotSound sound, int delayTicks, @Nullable Runnable onComplete) { playedSounds.add(sound); }
+            @Override public void playPlayerSound(Key soundKey, float volume, float pitch) {}
+            @Override public void startBgmLoop(SlotSound loopSound, int barDelayTicks, BooleanSupplier shouldContinue, @Nullable SlotSound endSound) {}
+            @Override public void requestLend() {}
+            @Override public void requestCashout() {}
+            @Override public void requestWithdraw() {}
+        };
+
+        boolean sawStreakCutIn = false;
+        boolean sawJackpotIntroAfterCutIn = false;
+        for (int t = 0; t < 400; t++) {
+            engine.tickWithRandom(t, rng, ctx);
+            PachinkoState cur = engine.getStateSnapshot();
+            if (cur.phase == PachinkoState.Phase.STREAK_CUTIN) {
+                sawStreakCutIn = true;
+                assertEquals(2, cur.rushStreak);
+                assertTrue(engine.getOverlayLines(t).stream()
+                        .anyMatch(l -> l.id().equals("callout") && l.text() != null));
+            }
+            if (sawStreakCutIn && cur.phase == PachinkoState.Phase.JACKPOT_INTRO) {
+                sawJackpotIntroAfterCutIn = true;
+                break;
+            }
+        }
+        assertTrue(sawStreakCutIn, "2+ streak jackpot must visit STREAK_CUTIN");
+        assertTrue(sawJackpotIntroAfterCutIn, "STREAK_CUTIN must flow into JACKPOT_INTRO");
+        assertTrue(playedSounds.contains(SlotSound.PACHINKO_CUT_IN));
+
+        // Multi-streak ST_RESULT displays celebratory nether_star and CLEAR SE
+        PachinkoState st2 = new PachinkoState();
+        st2.coin = 200;
+        st2.mode = PachinkoState.Mode.ST;
+        st2.stRemaining = 1;
+        st2.rushStreak = 3;
+        st2.rushTotalPayout = 2496;
+        st2.denchuReserves.add(new PachinkoStaging.ReserveEntry(
+                false, false, 0, false, PachinkoStaging.ReserveColor.BLUE, 0,
+                PachinkoStaging.WeaponTier.IRON_SWORD, PachinkoStaging.WitherAttack.BLACK_SKULL,
+                PachinkoStaging.AllyType.NONE, false, false, false, 0,
+                PachinkoStaging.PayLine.CENTER, PachinkoStaging.CutInColor.BLUE, false, false));
+
+        PachinkoEngine engine2 = new PachinkoEngine(
+                PachinkoMachineType.ID, 5, st2, new SlotStats(), () -> 5
+        );
+        List<SlotSound> endSounds = new ArrayList<>();
+        MachineContext ctx2 = new MachineContext() {
+            @Override public void playSound(SlotSound sound) { endSounds.add(sound); }
+            @Override public void playSound(SlotSound sound, int delayTicks, @Nullable Runnable onComplete) { endSounds.add(sound); }
+            @Override public void playPlayerSound(Key soundKey, float volume, float pitch) {}
+            @Override public void startBgmLoop(SlotSound loopSound, int barDelayTicks, BooleanSupplier shouldContinue, @Nullable SlotSound endSound) {}
+            @Override public void requestLend() {}
+            @Override public void requestCashout() {}
+            @Override public void requestWithdraw() {}
+        };
+        Random noRevivalRng = new Random(99) {
+            @Override
+            public int nextInt(int bound) {
+                if (bound == 100) return 80;
+                return super.nextInt(bound);
+            }
+        };
+        boolean sawClearResult = false;
+        for (int t = 0; t < 250; t++) {
+            engine2.tickWithRandom(t, noRevivalRng, ctx2);
+            if (engine2.getStateSnapshot().phase == PachinkoState.Phase.ST_RESULT) {
+                sawClearResult = true;
+                assertTrue(engine2.getOverlayItems(t).stream().anyMatch(i -> "nether_star".equals(i.itemKey())),
+                        "2+ streak ST_RESULT must display nether_star trophy");
+                break;
+            }
+        }
+        assertTrue(sawClearResult);
+        assertTrue(endSounds.contains(SlotSound.PACHINKO_RUSH_END_CLEAR));
+    }
+
+    @Test
+    void stResultScreenTotemRevivalAwardsTenRoundBigAndContinuesSt() {
+        Random rng = new Random(123);
+        PachinkoState st = new PachinkoState();
+        st.coin = 200;
+        st.mode = PachinkoState.Mode.ST;
+        st.stRemaining = 1;
+        st.rushStreak = 1;
+        st.rushTotalPayout = 416;
+        st.denchuReserves.add(new PachinkoStaging.ReserveEntry(
+                false, false, 0, false, PachinkoStaging.ReserveColor.BLUE, 0,
+                PachinkoStaging.WeaponTier.IRON_SWORD, PachinkoStaging.WitherAttack.BLACK_SKULL,
+                PachinkoStaging.AllyType.NONE, false, false, false, 0,
+                PachinkoStaging.PayLine.CENTER, PachinkoStaging.CutInColor.BLUE, false, false));
+
+        PachinkoEngine engine = new PachinkoEngine(
+                PachinkoMachineType.ID, 4, st, new SlotStats(), () -> 5
+        );
+        while (!"ST_RESULT_REVIVAL".equals(engine.getDebugFlagName())) {
+            engine.nextDebugFlag();
+        }
+
+        List<SlotSound> playedSounds = new ArrayList<>();
+        List<String> spawnedParticles = new ArrayList<>();
+        MachineContext ctx = new MachineContext() {
+            @Override public void playSound(SlotSound sound) { playedSounds.add(sound); }
+            @Override public void playSound(SlotSound sound, int delayTicks, @Nullable Runnable onComplete) { playedSounds.add(sound); }
+            @Override public void playPlayerSound(Key soundKey, float volume, float pitch) {}
+            @Override public void startBgmLoop(SlotSound loopSound, int barDelayTicks, BooleanSupplier shouldContinue, @Nullable SlotSound endSound) {}
+            @Override public void requestLend() {}
+            @Override public void requestCashout() {}
+            @Override public void requestWithdraw() {}
+            @Override public void spawnParticle(String particleKey, double r, double u, double f, int c, double s, double sp) {
+                spawnedParticles.add(particleKey);
+            }
+        };
+
+        Set<PachinkoState.Phase> visited = EnumSet.noneOf(PachinkoState.Phase.class);
+        boolean reachedJackpotIntro = false;
+        for (int t = 0; t < 400; t++) {
+            engine.tickWithRandom(t, rng, ctx);
+            PachinkoState cur = engine.getStateSnapshot();
+            visited.add(cur.phase);
+            if (cur.phase == PachinkoState.Phase.JACKPOT_INTRO) {
+                assertEquals(PachinkoSpec.BIG_ROUNDS, cur.jackpotTotalRounds);
+                assertTrue(cur.jackpotEnterSt);
+                assertEquals(2, cur.rushStreak);
+                reachedJackpotIntro = true;
+                break;
+            }
+        }
+
+        assertTrue(visited.contains(PachinkoState.Phase.ST_RESULT), "Must enter ST_RESULT before revival");
+        assertTrue(visited.contains(PachinkoState.Phase.REVIVAL), "ST_RESULT revival must transition to REVIVAL");
+        assertTrue(visited.contains(PachinkoState.Phase.STREAK_CUTIN), "Revival to 2nd streak must show STREAK_CUTIN");
+        assertTrue(reachedJackpotIntro, "Revival must reach 10R BIG JACKPOT_INTRO");
+        assertTrue(playedSounds.contains(SlotSound.PACHINKO_TOTEM_REVIVE));
+        assertTrue(spawnedParticles.contains("totem_of_undying"));
+    }
 }

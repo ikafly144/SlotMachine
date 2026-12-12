@@ -47,10 +47,12 @@ public class PachinkoState {
         BATTLE_DEFEAT,
         DEFEAT_COOLDOWN,
         REVIVAL,
+        STREAK_CUTIN,
         JACKPOT_INTRO,
         ROUND_PROMOTE,
         JACKPOT_ROUND,
-        JACKPOT_END
+        JACKPOT_END,
+        ST_RESULT
     }
 
     public long coin;
@@ -64,6 +66,8 @@ public class PachinkoState {
     public Mode mode = Mode.NORMAL;
     public int stRemaining = 0;
     public int rushStreak = 0;
+    public int rushTotalPayout = 0;
+    public boolean stResultRevival = false;
 
     public List<PachinkoStaging.ReserveEntry> hesoReserves = new ArrayList<>();
     public List<PachinkoStaging.ReserveEntry> denchuReserves = new ArrayList<>();
@@ -139,6 +143,8 @@ public class PachinkoState {
         c.mode = mode;
         c.stRemaining = stRemaining;
         c.rushStreak = rushStreak;
+        c.rushTotalPayout = rushTotalPayout;
+        c.stResultRevival = stResultRevival;
         c.hesoReserves = new ArrayList<>(hesoReserves);
         c.denchuReserves = new ArrayList<>(denchuReserves);
         c.phase = phase;
@@ -247,6 +253,7 @@ public class PachinkoState {
         if (skullStep < 1) skullStep = 1;
         if (skullTarget < 1) skullTarget = 1;
         if (rushStreak < 0) rushStreak = 0;
+        if (rushTotalPayout < 0) rushTotalPayout = 0;
         if (stRemaining < 0) stRemaining = 0;
         if (playerHp < 0 || playerHp > MAX_PLAYER_HP) playerHp = MAX_PLAYER_HP;
         if (witherHp < 0 || witherHp > MAX_WITHER_HP) witherHp = MAX_WITHER_HP;

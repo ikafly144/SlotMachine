@@ -392,6 +392,20 @@ public class SlotSound {
             new Note(BEACON_ACTIVATE, 1.1f, 2, 1.0f)
     ));
 
+    public static final SlotSound PACHINKO_RUSH_END_RUNOUT = new SlotSound(List.of(
+            new Note(NOTE_BASS, 0.793701f, 0, 0.95f),
+            new Note(NOTE_BASS, 0.707107f, 5, 0.90f),
+            new Note(NOTE_BASS, 0.594604f, 6, 0.85f),
+            new Note(BEACON_POWER_DOWN, 0.75f, 4, 0.75f)
+    ));
+
+    public static final SlotSound PACHINKO_RUSH_END_CLEAR = new SlotSound(List.of(
+            new Note(NOTE_PLING, 1.059463f, 0, 0.95f),
+            new Note(NOTE_PLING, 1.334840f, 3, 0.95f),
+            new Note(NOTE_PLING, 1.587401f, 3, 1.0f),
+            new Note(NOTE_CHIME, 2.0f, 4, 1.0f)
+    ));
+
     private final List<Note> notes;
     private final int totalDurationTicks;
 
