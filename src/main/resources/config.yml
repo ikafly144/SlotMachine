@@ -1,4 +1,5 @@
 _version: 4
+default-locale: en_US
 
 database:
   type: h2

@@ -17,6 +17,8 @@ import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Locale;
+
 public class AdminItemService {
     public static final String PERM_ADMIN_WAND = Permissions.WAND;
     public static final String PERM_SETTING_WAND = Permissions.SETTING;
@@ -71,18 +73,26 @@ public class AdminItemService {
     }
 
     public ItemStack createItem(AdminItemType type) {
+        return createItem(type, null);
+    }
+
+    public ItemStack createItem(AdminItemType type, @Nullable Locale locale) {
         return switch (type) {
-            case ADMIN_WAND -> createAdminWand();
-            case SETTING_WAND -> createSettingWand(1);
-            case PLACER -> createPlacer();
+            case ADMIN_WAND -> createAdminWand(locale);
+            case SETTING_WAND -> createSettingWand(1, locale);
+            case PLACER -> createPlacer(locale);
         };
     }
 
     public ItemStack createAdminWand() {
+        return createAdminWand(null);
+    }
+
+    public ItemStack createAdminWand(@Nullable Locale locale) {
         ItemStack item = new ItemStack(Material.BLAZE_ROD);
         ItemMeta meta = item.getItemMeta();
-        meta.displayName(messages.get("item.admin-wand-name"));
-        meta.lore(messages.getList("item.admin-wand-lore"));
+        meta.displayName(messages.get(locale, "item.admin-wand-name"));
+        meta.lore(messages.getList(locale, "item.admin-wand-lore"));
         meta.addEnchant(Enchantment.INFINITY, 1, true);
         meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
         meta.getPersistentDataContainer().set(itemTypeKey, PersistentDataType.STRING, AdminItemType.ADMIN_WAND.id());
@@ -91,18 +101,30 @@ public class AdminItemService {
     }
 
     public ItemStack createSettingWand(int settingValue) {
+        return createSettingWand(settingValue, null);
+    }
+
+    public ItemStack createSettingWand(int settingValue, @Nullable Locale locale) {
         ItemStack item = new ItemStack(Material.AMETHYST_SHARD);
-        applySettingWandMeta(item, normalizeSettingValue(settingValue));
+        applySettingWandMeta(item, normalizeSettingValue(settingValue), locale);
         return item;
     }
 
     public ItemStack createPlacer() {
-        return createPlacer(registry.getDefault());
+        return createPlacer(registry.getDefault(), null);
+    }
+
+    public ItemStack createPlacer(@Nullable Locale locale) {
+        return createPlacer(registry.getDefault(), locale);
     }
 
     public ItemStack createPlacer(SlotMachineType machineType) {
+        return createPlacer(machineType, null);
+    }
+
+    public ItemStack createPlacer(SlotMachineType machineType, @Nullable Locale locale) {
         ItemStack item = new ItemStack(Material.JUKEBOX);
-        applyPlacerMeta(item, machineType);
+        applyPlacerMeta(item, machineType, locale);
         return item;
     }
 
@@ -127,12 +149,16 @@ public class AdminItemService {
     }
 
     public SlotMachineType cyclePlacerMachineType(ItemStack item) {
+        return cyclePlacerMachineType(item, null);
+    }
+
+    public SlotMachineType cyclePlacerMachineType(ItemStack item, @Nullable Locale locale) {
         Key current = getPlacerMachineType(item);
         SlotMachineType next = registry.nextType(current);
         if (next == null) {
             next = registry.getDefault();
         }
-        applyPlacerMeta(item, next);
+        applyPlacerMeta(item, next, locale);
         return next;
     }
 
@@ -145,15 +171,23 @@ public class AdminItemService {
     }
 
     public int cycleSettingWand(ItemStack item) {
+        return cycleSettingWand(item, null);
+    }
+
+    public int cycleSettingWand(ItemStack item, @Nullable Locale locale) {
         int current = getSettingWandValue(item);
         int next = nextSettingMode(current);
-        applySettingWandMeta(item, next);
+        applySettingWandMeta(item, next, locale);
         return next;
     }
 
     public String formatSettingLabelForDisplay(int settingValue) {
+        return formatSettingLabelForDisplay(settingValue, null);
+    }
+
+    public String formatSettingLabelForDisplay(int settingValue, @Nullable Locale locale) {
         return settingValue == SETTING_RANDOM
-                ? messages.getRaw("item.setting-wand-random-label")
+                ? messages.getRaw(locale, "item.setting-wand-random-label")
                 : String.valueOf(settingValue);
     }
 
@@ -175,12 +209,12 @@ public class AdminItemService {
         return settingValue == SETTING_RANDOM ? "RANDOM" : String.valueOf(settingValue);
     }
 
-    private void applyPlacerMeta(ItemStack item, SlotMachineType machineType) {
+    private void applyPlacerMeta(ItemStack item, SlotMachineType machineType, @Nullable Locale locale) {
         ItemMeta meta = item.getItemMeta();
-        meta.displayName(messages.get("item.placer-name",
+        meta.displayName(messages.get(locale, "item.placer-name",
                 Placeholder.unparsed("type", machineType.displayName()),
                 Placeholder.unparsed("type_id", machineType.id().asString())));
-        meta.lore(messages.getList("item.placer-lore",
+        meta.lore(messages.getList(locale, "item.placer-lore",
                 Placeholder.unparsed("type", machineType.displayName()),
                 Placeholder.unparsed("type_id", machineType.id().asString())));
         meta.addEnchant(Enchantment.INFINITY, 1, true);
@@ -191,11 +225,11 @@ public class AdminItemService {
         item.setItemMeta(meta);
     }
 
-    private void applySettingWandMeta(ItemStack item, int settingValue) {
+    private void applySettingWandMeta(ItemStack item, int settingValue, @Nullable Locale locale) {
         ItemMeta meta = item.getItemMeta();
-        String label = formatSettingLabelForDisplay(settingValue);
-        meta.displayName(messages.get("item.setting-wand-name", Placeholder.unparsed("setting", label)));
-        meta.lore(messages.getList("item.setting-wand-lore", Placeholder.unparsed("setting", label)));
+        String label = formatSettingLabelForDisplay(settingValue, locale);
+        meta.displayName(messages.get(locale, "item.setting-wand-name", Placeholder.unparsed("setting", label)));
+        meta.lore(messages.getList(locale, "item.setting-wand-lore", Placeholder.unparsed("setting", label)));
         meta.addEnchant(Enchantment.INFINITY, 1, true);
         meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
         PersistentDataContainer pdc = meta.getPersistentDataContainer();

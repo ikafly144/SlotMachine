@@ -111,7 +111,7 @@ public class MenuListener implements Listener {
             case "RESET" -> machine.engine().resetRam();
             case "DESTROY" -> {
                 machineService.destroyMachine(machine.id());
-                player.sendMessage(messages.get("slot.machine-destroyed"));
+                player.sendMessage(messages.get(player, "slot.machine-destroyed"));
                 player.closeInventory();
                 return;
             }
@@ -186,17 +186,17 @@ public class MenuListener implements Listener {
                         leftovers.values().forEach(drop -> player.getWorld().dropItemNaturally(player.getLocation(), drop));
                     }
                     if (requestedCount > 1) {
-                        player.sendMessage(messages.get("menu.prize-purchased-bulk",
+                        player.sendMessage(messages.get(player, "menu.prize-purchased-bulk",
                                 Placeholder.component("item", entry.cleanItem().displayName()),
                                 Placeholder.unparsed("count", String.valueOf(requestedCount))));
                     } else {
-                        player.sendMessage(messages.get("menu.prize-purchased",
+                        player.sendMessage(messages.get(player, "menu.prize-purchased",
                                 Placeholder.component("item", entry.cleanItem().displayName())));
                     }
                     prizeMenu.refresh();
                     player.playSound(Sound.sound(Key.key("entity.experience_orb.pickup"), Sound.Source.MASTER, 0.9f, 1.25f));
                 } else {
-                    player.sendMessage(messages.get("menu.prize-not-enough-medals"));
+                    player.sendMessage(messages.get(player, "menu.prize-not-enough-medals"));
                     player.playSound(Sound.sound(Key.key("entity.villager.no"), Sound.Source.MASTER, 0.8f, 1.0f));
                 }
             }
@@ -206,7 +206,7 @@ public class MenuListener implements Listener {
                     TicketService.TicketParseResult parsed = ticketService.parseTicket(cursor);
                     if (parsed != null) {
                         if (!parsed.valid()) {
-                            player.sendMessage(messages.get("menu.prize-ticket-expired"));
+                            player.sendMessage(messages.get(player, "menu.prize-ticket-expired"));
                             player.playSound(Sound.sound(Key.key("entity.villager.no"), Sound.Source.MASTER, 0.8f, 1.0f));
                             return;
                         }
@@ -217,7 +217,7 @@ public class MenuListener implements Listener {
                         long nextBalance = medalService.addMedal(player.getUniqueId(), player.getName(), totalCoins);
                         player.setItemOnCursor(null);
                         prizeMenu.refresh();
-                        player.sendMessage(messages.get("menu.prize-ticket-added",
+                        player.sendMessage(messages.get(player, "menu.prize-ticket-added",
                                 Placeholder.unparsed("amount", String.format("%,d", totalCoins)),
                                 Placeholder.unparsed("balance", String.format("%,d", nextBalance))));
                         player.playSound(Sound.sound(Key.key("entity.experience_orb.pickup"), Sound.Source.MASTER, 1f, 1.2f));
@@ -253,15 +253,15 @@ public class MenuListener implements Listener {
                         player.getInventory().setItem(slot, null);
                     }
                     prizeMenu.refresh();
-                    player.sendMessage(messages.get("menu.prize-ticket-added",
+                    player.sendMessage(messages.get(player, "menu.prize-ticket-added",
                             Placeholder.unparsed("amount", String.format("%,d", totalAdded)),
                             Placeholder.unparsed("balance", String.format("%,d", nextBalance))));
                     player.playSound(Sound.sound(Key.key("entity.experience_orb.pickup"), Sound.Source.MASTER, 1f, 1.2f));
                 } else if (expiredCount > 0) {
-                    player.sendMessage(messages.get("menu.prize-ticket-expired"));
+                    player.sendMessage(messages.get(player, "menu.prize-ticket-expired"));
                     player.playSound(Sound.sound(Key.key("entity.villager.no"), Sound.Source.MASTER, 0.8f, 1.0f));
                 } else {
-                    player.sendMessage(messages.get("menu.prize-no-valid-tickets"));
+                    player.sendMessage(messages.get(player, "menu.prize-no-valid-tickets"));
                     player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 0.8f, 0.8f));
                 }
             }
@@ -310,7 +310,7 @@ public class MenuListener implements Listener {
             exchangeMenu.handleClose();
         } else if (inv.getHolder(false) instanceof PrizeMenu prizeMenu && !prizeMenu.isSwitchingPage()) {
             long balance = medalService.getBalance(player.getUniqueId());
-            player.sendMessage(messages.get("menu.prize-balance-closed",
+            player.sendMessage(messages.get(player, "menu.prize-balance-closed",
                     Placeholder.unparsed("balance", String.format("%,d", balance))));
         }
     }

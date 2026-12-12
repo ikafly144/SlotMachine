@@ -9,6 +9,7 @@ import net.sabafly.slotmachine.slot.SlotStats;
 import net.sabafly.slotmachine.slot.SlotStatus;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -21,12 +22,14 @@ public class ConfigMenu extends BaseMenu {
     public static final String KEY_ACTION = "config_action";
 
     private final NamespacedKey actionKey;
+    private final Player player;
     private final ManagedMachine machine;
     private final MessageService messages;
 
-    public ConfigMenu(Plugin plugin, ManagedMachine machine, MessageService messages) {
-        super(plugin, 9, messages.get("menu.config-manage-title"));
+    public ConfigMenu(Plugin plugin, Player player, ManagedMachine machine, MessageService messages) {
+        super(plugin, 9, messages.get(player, "menu.config-manage-title"));
         this.actionKey = new NamespacedKey(plugin, KEY_ACTION);
+        this.player = player;
         this.machine = machine;
         this.messages = messages;
         refresh();
@@ -48,48 +51,48 @@ public class ConfigMenu extends BaseMenu {
 
         inv.setItem(0, button(
                 Material.REDSTONE_BLOCK,
-                messages.get("menu.config-cancel-name"),
+                messages.get(player, "menu.config-cancel-name"),
                 (engine.getStatus().isPlaying() || engine.getStatus() == SlotStatus.WAITING) ? "CANCEL_GAME" : "NONE",
-                messages.getList("menu.config-cancel-lore",
+                messages.getList(player, "menu.config-cancel-lore",
                         Placeholder.unparsed("status", engine.getStatus().name()))
         ));
 
         inv.setItem(1, button(
                 Material.WHITE_BANNER,
-                messages.get("menu.config-flag-name"),
+                messages.get(player, "menu.config-flag-name"),
                 "TOGGLE_FLAG",
-                messages.getList("menu.config-flag-lore",
+                messages.getList(player, "menu.config-flag-lore",
                         Placeholder.unparsed("flag", flagName != null ? flagName : "null"))
         ));
 
         inv.setItem(2, button(
                 Material.CHEST,
-                messages.get("menu.config-setting-name"),
+                messages.get(player, "menu.config-setting-name"),
                 "TOGGLE_SETTING",
-                messages.getList("menu.config-setting-lore",
+                messages.getList(player, "menu.config-setting-lore",
                         Placeholder.unparsed("setting", String.valueOf(engine.getSettingId())))
         ));
 
         inv.setItem(3, button(
                 Material.COMMAND_BLOCK,
-                messages.get("menu.config-debug-name"),
+                messages.get(player, "menu.config-debug-name"),
                 "TOGGLE_DEBUG",
-                messages.getList("menu.config-debug-lore",
+                messages.getList(player, "menu.config-debug-lore",
                         Placeholder.unparsed("debug", String.valueOf(engine.isDebug())))
         ));
 
         inv.setItem(4, button(
                 Material.BARRIER,
-                messages.get("menu.config-reset-name"),
+                messages.get(player, "menu.config-reset-name"),
                 "RESET",
-                messages.getList("menu.config-reset-lore")
+                messages.getList(player, "menu.config-reset-lore")
         ));
 
         inv.setItem(7, button(
                 Material.PAPER,
-                messages.get("menu.config-info-name"),
+                messages.get(player, "menu.config-info-name"),
                 "NONE",
-                messages.getList("menu.config-info-lore",
+                messages.getList(player, "menu.config-info-lore",
                         Placeholder.unparsed("uuid", machine.id().toString()),
                         Placeholder.unparsed("type", machine.type().id().asString()),
                         Placeholder.unparsed("setting", String.valueOf(engine.getSettingId())),
@@ -106,9 +109,9 @@ public class ConfigMenu extends BaseMenu {
 
         inv.setItem(8, button(
                 Material.TNT,
-                messages.get("menu.config-destroy-name"),
+                messages.get(player, "menu.config-destroy-name"),
                 "DESTROY",
-                messages.getList("menu.config-destroy-lore")
+                messages.getList(player, "menu.config-destroy-lore")
         ));
     }
 

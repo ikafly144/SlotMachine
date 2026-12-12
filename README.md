@@ -12,7 +12,7 @@ An interactive Japanese arcade plugin for **Paper**, **Purpur**, and **Folia** s
 ### Quick Start
 
 1. Place `SlotMachine-<version>.jar` along with **PacketEvents**, **Vault**, and your economy plugin into your server's `plugins/` folder.
-2. Start the server to generate `config.yml` (database, medal lending, prize & exchange rates) and `messages.yml` (MiniMessage text customization).
+2. Start the server to generate `config.yml` (default locale, database, medal lending, prize & exchange rates) and `lang/` (`en_US.yml`, `ja_JP.yml`; messages automatically follow each player's Minecraft client language, and additional `lang/<locale>.yml` files are loaded on reload).
 3. Adjust rates or custom prizes in `config.yml` if needed, then run `/sm reload`.
 
 ## Machines
@@ -64,7 +64,7 @@ Main command: `/slotmachine` (alias: `/sm`)
 | `/sm medal add\|remove\|set <player> <amount>` | Modify a player's saved medal balance | `slotmachine.medal.add` / `remove` / `set` |
 | `/sm machine list` | List all installed machines (including unloaded chunks) | `slotmachine.machine.list` |
 | `/sm machine remove <uuid>` | Remove an installed machine by UUID | `slotmachine.machine.remove` |
-| `/sm reload` | Reload `config.yml` and `messages.yml` | `slotmachine.reload` |
+| `/sm reload` | Reload `config.yml` and `lang/*.yml` | `slotmachine.reload` |
 
 ### Other Permissions
 

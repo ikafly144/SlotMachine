@@ -59,7 +59,7 @@ public class PrizeMenu extends BaseMenu {
             TicketService ticketService,
             MessageService messages
     ) {
-        super(plugin, 54, messages.get("menu.prize-title",
+        super(plugin, 54, messages.get(player, "menu.prize-title",
                 Placeholder.unparsed("page", String.valueOf(Math.max(1, Math.min(calculateMaxPage(prizeService, category), page)))),
                 Placeholder.unparsed("max_page", String.valueOf(calculateMaxPage(prizeService, category)))));
         this.player = player;
@@ -125,24 +125,24 @@ public class PrizeMenu extends BaseMenu {
         // Top bar: Category tabs (slots 0..2)
         inv.setItem(0, createTabItem(
                 Material.CHEST,
-                "すべて",
+                messages.getRaw(player, "menu.prize-tab-all"),
                 "TAB_ALL",
                 category == PrizeService.PrizeCategory.ALL,
-                prizeService.getPrizes(PrizeService.PrizeCategory.ALL).size()
+                prizeService.getPrizes(PrizeService.PrizeCategory.ALL, player.locale()).size()
         ));
         inv.setItem(1, createTabItem(
                 Material.GOLD_NUGGET,
-                "特殊景品",
+                messages.getRaw(player, "menu.prize-tab-special"),
                 "TAB_SPECIAL",
                 category == PrizeService.PrizeCategory.SPECIAL,
-                prizeService.getPrizes(PrizeService.PrizeCategory.SPECIAL).size()
+                prizeService.getPrizes(PrizeService.PrizeCategory.SPECIAL, player.locale()).size()
         ));
         inv.setItem(2, createTabItem(
                 Material.NETHER_STAR,
-                "カスタム景品",
+                messages.getRaw(player, "menu.prize-tab-custom"),
                 "TAB_CUSTOM",
                 category == PrizeService.PrizeCategory.CUSTOM,
-                prizeService.getPrizes(PrizeService.PrizeCategory.CUSTOM).size()
+                prizeService.getPrizes(PrizeService.PrizeCategory.CUSTOM, player.locale()).size()
         ));
 
         // Slot 4: Balance summary panel
@@ -154,14 +154,14 @@ public class PrizeMenu extends BaseMenu {
         // Slot 8: Close button
         inv.setItem(8, createActionItem(
                 Material.BARRIER,
-                Component.text("閉じる", NamedTextColor.RED, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false),
-                List.of(Component.text("景品交換所を閉じます", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false)),
+                messages.get(player, "menu.prize-close-name"),
+                messages.getList(player, "menu.prize-close-lore"),
                 "CLOSE",
                 false
         ));
 
         // Middle catalog (slots 9..44)
-        List<PrizeService.PrizeEntry> prizes = prizeService.getPrizes(category);
+        List<PrizeService.PrizeEntry> prizes = prizeService.getPrizes(category, player.locale());
         int maxPage = calculateMaxPage(prizeService, category);
         int start = (page - 1) * ITEMS_PER_PAGE;
         int end = Math.min(prizes.size(), start + ITEMS_PER_PAGE);
@@ -177,7 +177,7 @@ public class PrizeMenu extends BaseMenu {
         if (page > 1) {
             ItemStack prev = new ItemStack(Material.ARROW);
             ItemMeta meta = prev.getItemMeta();
-            meta.displayName(messages.get("menu.prize-prev-page",
+            meta.displayName(messages.get(player, "menu.prize-prev-page",
                     Placeholder.unparsed("page", String.valueOf(page - 1)),
                     Placeholder.unparsed("max_page", String.valueOf(maxPage))));
             meta.getPersistentDataContainer().set(prizeService.actionKey, PersistentDataType.STRING, "PREV_PAGE");
@@ -187,10 +187,11 @@ public class PrizeMenu extends BaseMenu {
 
         inv.setItem(49, createActionItem(
                 Material.BOOK,
-                Component.text("ページ " + page + " / " + maxPage, NamedTextColor.GOLD, TextDecoration.BOLD)
-                        .decoration(TextDecoration.ITALIC, false),
-                List.of(Component.text("表示中: " + prizes.size() + "件", NamedTextColor.GRAY)
-                        .decoration(TextDecoration.ITALIC, false)),
+                messages.get(player, "menu.prize-page-info-name",
+                        Placeholder.unparsed("page", String.valueOf(page)),
+                        Placeholder.unparsed("max_page", String.valueOf(maxPage))),
+                messages.getList(player, "menu.prize-page-info-lore",
+                        Placeholder.unparsed("count", String.valueOf(prizes.size()))),
                 "NONE",
                 false
         ));
@@ -198,7 +199,7 @@ public class PrizeMenu extends BaseMenu {
         if (page < maxPage) {
             ItemStack next = new ItemStack(Material.ARROW);
             ItemMeta meta = next.getItemMeta();
-            meta.displayName(messages.get("menu.prize-next-page",
+            meta.displayName(messages.get(player, "menu.prize-next-page",
                     Placeholder.unparsed("page", String.valueOf(page + 1)),
                     Placeholder.unparsed("max_page", String.valueOf(maxPage))));
             meta.getPersistentDataContainer().set(prizeService.actionKey, PersistentDataType.STRING, "NEXT_PAGE");
@@ -221,44 +222,37 @@ public class PrizeMenu extends BaseMenu {
         Component title = Component.text((selected ? "▶ " : "") + label, color, TextDecoration.BOLD)
                 .decoration(TextDecoration.ITALIC, false);
         List<Component> lore = List.of(
-                Component.text("対象景品: " + count + "種類", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
-                Component.text(selected ? "現在表示中" : "クリックで切替", selected ? NamedTextColor.GREEN : NamedTextColor.YELLOW)
-                        .decoration(TextDecoration.ITALIC, false)
+                messages.get(player, "menu.prize-tab-count",
+                        Placeholder.unparsed("count", String.valueOf(count))),
+                messages.get(player, selected ? "menu.prize-tab-selected" : "menu.prize-tab-switch")
         );
         return createActionItem(material, title, lore, action, selected);
     }
 
     private ItemStack createBalancePanel(long balance, TicketScan scan) {
-        Component title = Component.text("貯メダル残高", NamedTextColor.GOLD, TextDecoration.BOLD)
-                .decoration(TextDecoration.ITALIC, false);
+        Component title = messages.get(player, "menu.prize-balance-name");
         List<Component> lore = new ArrayList<>();
-        lore.add(Component.text("残高: ", NamedTextColor.GRAY)
-                .append(Component.text(String.format("%,d枚", balance), NamedTextColor.YELLOW, TextDecoration.BOLD))
-                .decoration(TextDecoration.ITALIC, false));
-        lore.add(Component.text("手持ち有効レシート: ", NamedTextColor.GRAY)
-                .append(Component.text(scan.validStacks() + "枚 (+" + String.format("%,d", scan.totalCoins()) + "枚)",
-                        scan.totalCoins() > 0 ? NamedTextColor.GREEN : NamedTextColor.DARK_GRAY))
-                .decoration(TextDecoration.ITALIC, false));
+        lore.add(messages.get(player, "menu.prize-balance-amount",
+                Placeholder.unparsed("balance", String.format("%,d", balance))));
+        lore.add(messages.get(player,
+                scan.totalCoins() > 0 ? "menu.prize-balance-tickets" : "menu.prize-balance-tickets-empty",
+                Placeholder.unparsed("stacks", String.valueOf(scan.validStacks())),
+                Placeholder.unparsed("coins", String.format("%,d", scan.totalCoins()))));
         return createActionItem(Material.GOLD_INGOT, title, lore, "NONE", balance > 0);
     }
 
     private ItemStack createDepositTicketsButton(long balance, TicketScan scan) {
         boolean hasTickets = scan.totalCoins() > 0;
-        Component title = Component.text(
-                hasTickets ? "レシート一括投入 (+" + String.format("%,d", scan.totalCoins()) + "枚)" : "レシート投入",
-                hasTickets ? NamedTextColor.GREEN : NamedTextColor.GOLD,
-                TextDecoration.BOLD
-        ).decoration(TextDecoration.ITALIC, false);
-        List<Component> lore = new ArrayList<>();
-        if (hasTickets) {
-            lore.add(Component.text("クリックで手持ちの有効レシートを", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false));
-            lore.add(Component.text("すべて貯メダルへ加算します", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false));
-        } else {
-            lore.add(Component.text("手持ちに有効なレシートがありません", NamedTextColor.DARK_GRAY).decoration(TextDecoration.ITALIC, false));
-            lore.add(Component.text("カーソルに持ってクリックでも投入できます", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false));
-        }
-        lore.add(Component.text("現在残高: " + String.format("%,d枚", balance), NamedTextColor.YELLOW)
-                .decoration(TextDecoration.ITALIC, false));
+        Component title = hasTickets
+                ? messages.get(player, "menu.prize-deposit-all-name",
+                        Placeholder.unparsed("coins", String.format("%,d", scan.totalCoins())))
+                : messages.get(player, "menu.prize-deposit-empty-name");
+        List<Component> lore = new ArrayList<>(messages.getList(
+                player,
+                hasTickets ? "menu.prize-deposit-all-lore" : "menu.prize-deposit-empty-lore"
+        ));
+        lore.add(messages.get(player, "menu.prize-deposit-balance",
+                Placeholder.unparsed("balance", String.format("%,d", balance))));
         return createActionItem(Material.PAPER, title, lore, "DEPOSIT_TICKETS", hasTickets);
     }
 
@@ -284,19 +278,18 @@ public class PrizeMenu extends BaseMenu {
 
         ItemMeta meta = item.getItemMeta();
         List<Component> lore = new ArrayList<>();
-        lore.add(messages.get("menu.prize-item-price", Placeholder.unparsed("price", String.format("%,d", price))));
-        lore.add(messages.get("menu.prize-item-balance", Placeholder.unparsed("balance", String.format("%,d", balance))));
+        lore.add(messages.get(player, "menu.prize-item-price", Placeholder.unparsed("price", String.format("%,d", price))));
+        lore.add(messages.get(player, "menu.prize-item-balance", Placeholder.unparsed("balance", String.format("%,d", balance))));
         if (affordable) {
-            lore.add(Component.text("✔ クリックで1個交換", NamedTextColor.GREEN, TextDecoration.BOLD)
-                    .decoration(TextDecoration.ITALIC, false));
+            lore.add(messages.get(player, "menu.prize-buy-one"));
             if (maxBulk >= 2) {
-                lore.add(Component.text("⚡ Shift+クリックで" + maxBulk + "個まとめ買い", NamedTextColor.AQUA)
-                        .decoration(TextDecoration.ITALIC, false));
+                lore.add(messages.get(player, "menu.prize-buy-bulk",
+                        Placeholder.unparsed("count", String.valueOf(maxBulk))));
             }
         } else {
             long shortage = price - balance;
-            lore.add(Component.text("✖ あと " + String.format("%,d", shortage) + "枚 不足", NamedTextColor.RED)
-                    .decoration(TextDecoration.ITALIC, false));
+            lore.add(messages.get(player, "menu.prize-shortage",
+                    Placeholder.unparsed("shortage", String.format("%,d", shortage))));
         }
 
         if (meta.hasLore() && meta.lore() != null && !meta.lore().isEmpty()) {

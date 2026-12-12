@@ -19,6 +19,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 public class PrizeService {
     public enum PrizeCategory {
@@ -45,24 +46,28 @@ public class PrizeService {
     }
 
     public List<PrizeEntry> getAllPrizes() {
-        return getPrizes(PrizeCategory.ALL);
+        return getPrizes(PrizeCategory.ALL, null);
     }
 
     public List<PrizeEntry> getPrizes(PrizeCategory category) {
+        return getPrizes(category, null);
+    }
+
+    public List<PrizeEntry> getPrizes(PrizeCategory category, @Nullable Locale locale) {
         List<PrizeEntry> list = new ArrayList<>();
         if (category == PrizeCategory.ALL || category == PrizeCategory.SPECIAL) {
             list.add(new PrizeEntry(
-                    createSpecialPrize(config.prize.largeItem, messages.get("item.special-prize-large"), "LARGE"),
+                    createSpecialPrize(config.prize.largeItem, messages.get(locale, "item.special-prize-large"), "LARGE"),
                     config.prize.largePrice,
                     PrizeCategory.SPECIAL
             ));
             list.add(new PrizeEntry(
-                    createSpecialPrize(config.prize.mediumItem, messages.get("item.special-prize-medium"), "MEDIUM"),
+                    createSpecialPrize(config.prize.mediumItem, messages.get(locale, "item.special-prize-medium"), "MEDIUM"),
                     config.prize.mediumPrice,
                     PrizeCategory.SPECIAL
             ));
             list.add(new PrizeEntry(
-                    createSpecialPrize(config.prize.smallItem, messages.get("item.special-prize-small"), "SMALL"),
+                    createSpecialPrize(config.prize.smallItem, messages.get(locale, "item.special-prize-small"), "SMALL"),
                     config.prize.smallPrice,
                     PrizeCategory.SPECIAL
             ));

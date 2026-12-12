@@ -5,7 +5,7 @@ command:
   player-only: "<prefix><red>このコマンドはプレイヤーのみ実行できます。</red>"
   player-not-found: "<prefix><red>プレイヤーが見つかりません: <white><player></white></red>"
   invalid-number: "<prefix><red>数値を正しく指定してください。</red>"
-  reload-success: "<prefix><green>設定とメッセージを再読み込みしました。</green>"
+  reload-success: "<prefix><green>設定と言語ファイルを再読み込みしました。</green>"
   reload-failed: "<prefix><red>設定の再読み込みに失敗しました。</red>"
   give-success: "<prefix><white><player></white> に <item> <green>を付与しました。</green>"
   give-unknown-item: "<prefix><red>不明なアイテム種別です: <white><item></white> (admin_wand / setting_wand / placer)</red>"
@@ -18,7 +18,9 @@ command:
   medal-get: "<prefix><white><player></white> の貯メダル: <gold><amount></gold>枚"
   machine-list-header: "<prefix><yellow>設置済みスロット一覧 (<count>台)</yellow>"
   machine-list-entry: " <gray>-</gray> <white><id></white> <aqua>[<type>]</aqua> <gray>(<world> <x>,<y>,<z>) 設定:<setting></gray>"
+  machine-list-failed: "<prefix><red>データベースエラーによりマシン一覧の取得に失敗しました。</red>"
   machine-removed: "<prefix><green>スロット台 <white><id></white> を撤去しました。</green>"
+  machine-remove-failed: "<prefix><red>データベースエラーによりマシンの撤去に失敗しました。</red>"
   machine-not-found: "<prefix><red>指定されたスロット台が見つかりません。</red>"
 
 slot:
@@ -65,9 +67,40 @@ item:
 display:
   tray-count: "<gold><bold><count>枚</bold></gold>"
   tray-count-balls: "<gold><bold><count>玉</bold></gold>"
+  prize-counter-name: "景品交換所"
+  prize-counter-sign: "<gold><bold>景品交換所</bold></gold>"
+  prize-counter-hint: "<gray>クリックで受付</gray>"
+  exchange-booth-name: "換金所"
+  exchange-booth-sign: "<green><bold>換金所</bold></green>"
+  exchange-booth-hint: "<gray>クリックで換金</gray>"
 
 menu:
   prize-title: "<dark_gray>景品交換所 (ページ <page>/<max_page>)</dark_gray>"
+  prize-tab-all: "すべて"
+  prize-tab-special: "特殊景品"
+  prize-tab-custom: "カスタム景品"
+  prize-tab-count: "<!italic><gray>対象景品: <count>種類</gray>"
+  prize-tab-selected: "<!italic><green>現在表示中</green>"
+  prize-tab-switch: "<!italic><yellow>クリックで切替</yellow>"
+  prize-close-name: "<!italic><red><bold>閉じる</bold></red>"
+  prize-close-lore:
+    - "<!italic><gray>景品交換所を閉じます</gray>"
+  prize-page-info-name: "<!italic><gold><bold>ページ <page> / <max_page></bold></gold>"
+  prize-page-info-lore:
+    - "<!italic><gray>表示中: <count>件</gray>"
+  prize-balance-name: "<!italic><gold><bold>貯メダル残高</bold></gold>"
+  prize-balance-amount: "<!italic><gray>残高: <yellow><bold><balance>枚</bold></yellow></gray>"
+  prize-balance-tickets: "<!italic><gray>手持ち有効レシート: <green><stacks>枚 (+<coins>枚)</green></gray>"
+  prize-balance-tickets-empty: "<!italic><gray>手持ち有効レシート: <dark_gray><stacks>枚 (+<coins>枚)</dark_gray></gray>"
+  prize-deposit-all-name: "<!italic><gold><bold>レシート一括投入 (+<coins>枚)</bold></gold>"
+  prize-deposit-empty-name: "<!italic><gray><bold>レシート投入</bold></gray>"
+  prize-deposit-all-lore:
+    - "<!italic><gray>クリックで手持ちの有効レシートを</gray>"
+    - "<!italic><gray>すべて貯メダルへ加算します</gray>"
+  prize-deposit-empty-lore:
+    - "<!italic><dark_gray>手持ちに有効なレシートがありません</dark_gray>"
+    - "<!italic><gray>カーソルに持ってクリックでも投入できます</gray>"
+  prize-deposit-balance: "<!italic><yellow>現在残高: <balance>枚</yellow>"
   prize-ticket-slot-name: "<!italic><gold>レシートをここに投入（クリック）</gold>"
   prize-ticket-slot-lore:
     - "<!italic><gray>所持貯メダル: <white><balance>枚</white></gray>"
@@ -75,6 +108,9 @@ menu:
   prize-next-page: "<!italic><yellow>次のページ (<page>/<max_page>)</yellow>"
   prize-item-price: "<!italic><gray>値段: <white><price>枚</white></gray>"
   prize-item-balance: "<!italic><gray>所持メダル: <white><balance>枚</white></gray>"
+  prize-buy-one: "<!italic><green><bold>✔ クリックで1個交換</bold></green>"
+  prize-buy-bulk: "<!italic><aqua>⚡ Shift+クリックで<count>個まとめ買い</aqua>"
+  prize-shortage: "<!italic><red>✖ あと <shortage>枚 不足</red>"
   prize-purchased: "<prefix><white><item></white> <green>を購入しました。</green>"
   prize-purchased-bulk: "<prefix><white><item></white> <yellow>x<count></yellow> <green>をまとめて購入しました。</green>"
   prize-not-enough-medals: "<prefix><red>貯メダルが不足しています。</red>"
@@ -83,6 +119,25 @@ menu:
   prize-no-valid-tickets: "<prefix><gray>インベントリに有効な引き換え用レシートがありません。</gray>"
   prize-balance-closed: "<prefix><gray>現在の貯メダル残高: <gold><balance></gold>枚</gray>"
   exchange-title: "<dark_gray>特殊景品 換金所</dark_gray>"
+  exchange-insert-all-name: "<!italic><aqua><bold>特殊景品をすべて投入</bold></aqua>"
+  exchange-insert-all-lore:
+    - "<!italic><gray>インベントリ内の特殊景品を</gray>"
+    - "<!italic><gray>一括で査定トレイに入れます</gray>"
+  exchange-appraisal-name: "<!italic><green><bold>リアルタイム査定額</bold></green>"
+  exchange-appraisal-large: "<!italic><gold>大景品: <count>個</gold>"
+  exchange-appraisal-medium: "<!italic><yellow>中景品: <count>個</yellow>"
+  exchange-appraisal-small: "<!italic><white>小景品: <count>個</white>"
+  exchange-appraisal-total: "<!italic><gray>合計査定額: <green><bold><total> <currency></bold></green></gray>"
+  exchange-appraisal-non-exchangeable: "<!italic><red>※対象外アイテム <count>種は返却されます</red>"
+  exchange-confirm-name: "<!italic><green><bold>✔ 換金を確定する</bold></green>"
+  exchange-confirm-disabled-name: "<!italic><gray><bold>特殊景品を置いてください</bold></gray>"
+  exchange-confirm-lore:
+    - "<!italic><yellow><total> <currency> を受け取ります</yellow>"
+  exchange-confirm-disabled-lore:
+    - "<!italic><dark_gray>上段トレイに特殊景品を入れてください</dark_gray>"
+  exchange-cancel-name: "<!italic><red><bold>✖ キャンセルして返却</bold></red>"
+  exchange-cancel-lore:
+    - "<!italic><gray>トレイのアイテムをすべて返却して閉じます</gray>"
   exchange-paid: "<prefix><green>払い出し金額: <gold><amount> <currency></gold></green>"
   exchange-failed: "<prefix><red>換金処理（入金）に失敗したためアイテムを返却しました。</red>"
   exchange-remaining-items: "<prefix><yellow>換金対象外のアイテムを取り出してください。</yellow>"

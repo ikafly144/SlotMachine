@@ -1,6 +1,7 @@
 package net.sabafly.slotmachine.slot.counter;
 
 import net.kyori.adventure.key.Key;
+import net.sabafly.slotmachine.config.MessageService;
 import net.sabafly.slotmachine.slot.SlotMachineEngine;
 import net.sabafly.slotmachine.slot.SlotMachineRenderer;
 import net.sabafly.slotmachine.slot.SlotMachineType;
@@ -11,6 +12,15 @@ public class PrizeCounterMachineType implements SlotMachineType {
     public static final Key ID = Key.key("slotmachine", "prize_counter");
 
     private final CounterScreenRenderer renderer = new CounterScreenRenderer(CounterMachineEngine.CounterKind.PRIZE_COUNTER);
+    private final @Nullable MessageService messages;
+
+    public PrizeCounterMachineType() {
+        this(null);
+    }
+
+    public PrizeCounterMachineType(@Nullable MessageService messages) {
+        this.messages = messages;
+    }
 
     @Override
     public Key id() {
@@ -19,7 +29,7 @@ public class PrizeCounterMachineType implements SlotMachineType {
 
     @Override
     public String displayName() {
-        return "景品交換所";
+        return messages != null ? messages.getRaw("display.prize-counter-name") : "Prize Counter";
     }
 
     @Override
@@ -34,7 +44,7 @@ public class PrizeCounterMachineType implements SlotMachineType {
 
     @Override
     public SlotMachineEngine createNewEngine() {
-        return new CounterMachineEngine(ID, CounterMachineEngine.CounterKind.PRIZE_COUNTER, new SlotStats());
+        return new CounterMachineEngine(ID, CounterMachineEngine.CounterKind.PRIZE_COUNTER, new SlotStats(), messages);
     }
 
     @Override
@@ -47,7 +57,7 @@ public class PrizeCounterMachineType implements SlotMachineType {
             @Nullable String stateJson,
             SlotStats stats
     ) {
-        return new CounterMachineEngine(ID, CounterMachineEngine.CounterKind.PRIZE_COUNTER, stats);
+        return new CounterMachineEngine(ID, CounterMachineEngine.CounterKind.PRIZE_COUNTER, stats, messages);
     }
 
     @Override

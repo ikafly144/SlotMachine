@@ -1,6 +1,7 @@
 package net.sabafly.slotmachine.slot.counter;
 
 import net.kyori.adventure.key.Key;
+import net.sabafly.slotmachine.config.MessageService;
 import net.sabafly.slotmachine.slot.SlotMachineEngine;
 import net.sabafly.slotmachine.slot.SlotMachineRenderer;
 import net.sabafly.slotmachine.slot.SlotMachineType;
@@ -11,6 +12,15 @@ public class ExchangeBoothMachineType implements SlotMachineType {
     public static final Key ID = Key.key("slotmachine", "exchange_booth");
 
     private final CounterScreenRenderer renderer = new CounterScreenRenderer(CounterMachineEngine.CounterKind.EXCHANGE_BOOTH);
+    private final @Nullable MessageService messages;
+
+    public ExchangeBoothMachineType() {
+        this(null);
+    }
+
+    public ExchangeBoothMachineType(@Nullable MessageService messages) {
+        this.messages = messages;
+    }
 
     @Override
     public Key id() {
@@ -19,7 +29,7 @@ public class ExchangeBoothMachineType implements SlotMachineType {
 
     @Override
     public String displayName() {
-        return "換金所";
+        return messages != null ? messages.getRaw("display.exchange-booth-name") : "Exchange Booth";
     }
 
     @Override
@@ -34,7 +44,7 @@ public class ExchangeBoothMachineType implements SlotMachineType {
 
     @Override
     public SlotMachineEngine createNewEngine() {
-        return new CounterMachineEngine(ID, CounterMachineEngine.CounterKind.EXCHANGE_BOOTH, new SlotStats());
+        return new CounterMachineEngine(ID, CounterMachineEngine.CounterKind.EXCHANGE_BOOTH, new SlotStats(), messages);
     }
 
     @Override
@@ -47,7 +57,7 @@ public class ExchangeBoothMachineType implements SlotMachineType {
             @Nullable String stateJson,
             SlotStats stats
     ) {
-        return new CounterMachineEngine(ID, CounterMachineEngine.CounterKind.EXCHANGE_BOOTH, stats);
+        return new CounterMachineEngine(ID, CounterMachineEngine.CounterKind.EXCHANGE_BOOTH, stats, messages);
     }
 
     @Override

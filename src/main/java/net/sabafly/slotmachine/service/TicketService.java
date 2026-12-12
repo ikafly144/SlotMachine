@@ -39,8 +39,8 @@ public class TicketService {
         ItemStack item = new ItemStack(Material.PAPER);
         ItemMeta meta = item.getItemMeta();
         String today = LocalDate.now().format(DateTimeFormatter.ISO_DATE);
-        meta.displayName(messages.get("item.ticket-name"));
-        meta.lore(messages.getList("item.ticket-lore",
+        meta.displayName(messages.get(player, "item.ticket-name"));
+        meta.lore(messages.getList(player, "item.ticket-lore",
                 Placeholder.unparsed("date", today),
                 Placeholder.unparsed("coins", String.valueOf(coins)),
                 Placeholder.component("player", player.displayName())));

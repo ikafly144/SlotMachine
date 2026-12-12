@@ -77,9 +77,9 @@ public class SlotMachineCommand {
                         .executes(ctx -> {
                             CommandSender sender = ctx.getSource().getSender();
                             if (plugin.reloadAllConfigs()) {
-                                sender.sendMessage(messages.get("command.reload-success"));
+                                sender.sendMessage(messages.get(sender, "command.reload-success"));
                             } else {
-                                sender.sendMessage(messages.get("command.reload-failed"));
+                                sender.sendMessage(messages.get(sender, "command.reload-failed"));
                             }
                             return 1;
                         }))
@@ -91,10 +91,10 @@ public class SlotMachineCommand {
                                 .executes(ctx -> {
                                     CommandSender sender = ctx.getSource().getSender();
                                     if (!(sender instanceof Player player)) {
-                                        sender.sendMessage(messages.get("command.player-only"));
+                                        sender.sendMessage(messages.get(sender, "command.player-only"));
                                         return 0;
                                     }
-                                    return deliverItem(sender, player, adminItemService.createPlacer());
+                                    return deliverItem(sender, player, adminItemService.createPlacer(player.locale()));
                                 })
                                 .then(Commands.argument("type", ArgumentTypes.key())
                                         .suggests((ctx, builder) -> {
@@ -106,7 +106,7 @@ public class SlotMachineCommand {
                                         .executes(ctx -> {
                                             CommandSender sender = ctx.getSource().getSender();
                                             if (!(sender instanceof Player player)) {
-                                                sender.sendMessage(messages.get("command.player-only"));
+                                                sender.sendMessage(messages.get(sender, "command.player-only"));
                                                 return 0;
                                             }
                                             return executeGivePlacer(sender, player, ctx.getArgument("type", Key.class));
@@ -124,11 +124,11 @@ public class SlotMachineCommand {
                         .executes(ctx -> {
                             CommandSender sender = ctx.getSource().getSender();
                             if (!sender.hasPermission(Permissions.COMMAND_PRIZE_MENU)) {
-                                sender.sendMessage(messages.get("command.no-permission"));
+                                sender.sendMessage(messages.get(sender, "command.no-permission"));
                                 return 0;
                             }
                             if (!(sender instanceof Player player)) {
-                                sender.sendMessage(messages.get("command.player-only"));
+                                sender.sendMessage(messages.get(sender, "command.player-only"));
                                 return 0;
                             }
                             openPrizeMenu(player);
@@ -148,11 +148,11 @@ public class SlotMachineCommand {
                         .executes(ctx -> {
                             CommandSender sender = ctx.getSource().getSender();
                             if (!sender.hasPermission(Permissions.COMMAND_EXCHANGE)) {
-                                sender.sendMessage(messages.get("command.no-permission"));
+                                sender.sendMessage(messages.get(sender, "command.no-permission"));
                                 return 0;
                             }
                             if (!(sender instanceof Player player)) {
-                                sender.sendMessage(messages.get("command.player-only"));
+                                sender.sendMessage(messages.get(sender, "command.player-only"));
                                 return 0;
                             }
                             openExchangeMenu(player);
@@ -172,10 +172,10 @@ public class SlotMachineCommand {
                                 .requires(src -> src.getSender().hasPermission(Permissions.MEDAL_LIST))
                                 .executes(ctx -> {
                                     CommandSender sender = ctx.getSource().getSender();
-                                    sender.sendMessage(messages.get("command.medal-list-header"));
+                                    sender.sendMessage(messages.get(sender, "command.medal-list-header"));
                                     for (MedalRepository.MedalAccount acc : medalService.listAll()) {
                                         String name = acc.playerName() != null ? acc.playerName() : acc.playerUuid().toString();
-                                        sender.sendMessage(messages.get("command.medal-list-entry",
+                                        sender.sendMessage(messages.get(sender, "command.medal-list-entry",
                                                 Placeholder.unparsed("player", name),
                                                 Placeholder.unparsed("amount", String.valueOf(acc.balance()))));
                                     }
@@ -226,14 +226,14 @@ public class SlotMachineCommand {
                                         if (sender instanceof Player p && !p.isOnline()) {
                                             return;
                                         }
-                                        sender.sendMessage(messages.get("command.machine-list-header",
+                                        sender.sendMessage(messages.get(sender, "command.machine-list-header",
                                                 Placeholder.unparsed("count", String.valueOf(all.size()))));
                                         for (var entry : all) {
                                             var rec = entry.record();
                                             Component status = entry.loaded()
                                                     ? Component.text(" [Loaded]", NamedTextColor.GREEN)
                                                     : Component.text(" [Unloaded]", NamedTextColor.DARK_GRAY);
-                                            sender.sendMessage(messages.get("command.machine-list-entry",
+                                            sender.sendMessage(messages.get(sender, "command.machine-list-entry",
                                                     Placeholder.unparsed("id", rec.id().toString()),
                                                     Placeholder.unparsed("type", rec.machineType().asString()),
                                                     Placeholder.unparsed("world", rec.worldName()),
@@ -246,7 +246,7 @@ public class SlotMachineCommand {
                                     }).exceptionally(ex -> {
                                         plugin.getLogger().log(Level.WARNING, "Failed to list machines", ex);
                                         if (!(sender instanceof Player p) || p.isOnline()) {
-                                            sender.sendMessage(Component.text("データベースエラーによりマシン一覧の取得に失敗しました。", NamedTextColor.RED));
+                                            sender.sendMessage(messages.get(sender, "command.machine-list-failed"));
                                         }
                                         return null;
                                     });
@@ -266,7 +266,7 @@ public class SlotMachineCommand {
                                             try {
                                                 id = UUID.fromString(raw);
                                             } catch (IllegalArgumentException ignored) {
-                                                sender.sendMessage(messages.get("command.machine-not-found"));
+                                                sender.sendMessage(messages.get(sender, "command.machine-not-found"));
                                                 return 0;
                                             }
                                             machineService.destroyMachineIncludingUnloaded(id).thenAccept(removed -> {
@@ -274,15 +274,15 @@ public class SlotMachineCommand {
                                                     return;
                                                 }
                                                 if (removed) {
-                                                    sender.sendMessage(messages.get("command.machine-removed",
+                                                    sender.sendMessage(messages.get(sender, "command.machine-removed",
                                                             Placeholder.unparsed("id", raw)));
                                                 } else {
-                                                    sender.sendMessage(messages.get("command.machine-not-found"));
+                                                    sender.sendMessage(messages.get(sender, "command.machine-not-found"));
                                                 }
                                             }).exceptionally(ex -> {
                                                 plugin.getLogger().log(Level.WARNING, "Failed to remove machine " + raw, ex);
                                                 if (!(sender instanceof Player p) || p.isOnline()) {
-                                                    sender.sendMessage(Component.text("データベースエラーによりマシンの撤去に失敗しました。", NamedTextColor.RED));
+                                                    sender.sendMessage(messages.get(sender, "command.machine-remove-failed"));
                                                 }
                                                 return null;
                                             });
@@ -298,17 +298,17 @@ public class SlotMachineCommand {
                 .executes(ctx -> {
                     CommandSender sender = ctx.getSource().getSender();
                     if (!(sender instanceof Player player)) {
-                        sender.sendMessage(messages.get("command.player-only"));
+                        sender.sendMessage(messages.get(sender, "command.player-only"));
                         return 0;
                     }
-                    return deliverItem(sender, player, adminItemService.createItem(type));
+                    return deliverItem(sender, player, adminItemService.createItem(type, player.locale()));
                 })
                 .then(Commands.argument("target", ArgumentTypes.player())
                         .executes(ctx -> {
                             CommandSender sender = ctx.getSource().getSender();
                             Player target = ctx.getArgument("target", PlayerSelectorArgumentResolver.class)
                                     .resolve(ctx.getSource()).getFirst();
-                            return deliverItem(sender, target, adminItemService.createItem(type));
+                            return deliverItem(sender, target, adminItemService.createItem(type, target.locale()));
                         }));
     }
 
@@ -319,11 +319,11 @@ public class SlotMachineCommand {
     private int executeGivePlacer(CommandSender sender, Player target, Key rawKey) {
         SlotMachineType machineType = resolveMachineType(rawKey);
         if (machineType == null) {
-            sender.sendMessage(messages.get("command.give-unknown-type",
+            sender.sendMessage(messages.get(sender, "command.give-unknown-type",
                     Placeholder.unparsed("type", rawKey.asString())));
             return 0;
         }
-        return deliverItem(sender, target, adminItemService.createPlacer(machineType));
+        return deliverItem(sender, target, adminItemService.createPlacer(machineType, target.locale()));
     }
 
     private @Nullable SlotMachineType resolveMachineType(Key rawKey) {
@@ -342,13 +342,13 @@ public class SlotMachineCommand {
         var scheduled = target.getScheduler().run(plugin, task -> {
             var leftovers = target.getInventory().addItem(stack);
             leftovers.values().forEach(drop -> target.getWorld().dropItemNaturally(target.getLocation(), drop));
-            sender.sendMessage(messages.get("command.give-success",
+            sender.sendMessage(messages.get(sender, "command.give-success",
                     Placeholder.unparsed("player", targetName),
                     Placeholder.component("item", stack.displayName())));
-        }, () -> sender.sendMessage(messages.get("command.player-not-found",
+        }, () -> sender.sendMessage(messages.get(sender, "command.player-not-found",
                 Placeholder.unparsed("player", targetName))));
         if (scheduled == null) {
-            sender.sendMessage(messages.get("command.player-not-found",
+            sender.sendMessage(messages.get(sender, "command.player-not-found",
                     Placeholder.unparsed("player", targetName)));
             return 0;
         }
@@ -376,11 +376,11 @@ public class SlotMachineCommand {
         String targetName = StringArgumentType.getString(ctx, "player");
         ResolvedPlayer target = resolvePlayer(targetName);
         if (target == null) {
-            sender.sendMessage(messages.get("command.player-not-found", Placeholder.unparsed("player", targetName)));
+            sender.sendMessage(messages.get(sender, "command.player-not-found", Placeholder.unparsed("player", targetName)));
             return 0;
         }
         long balance = medalService.getBalance(target.uuid());
-        sender.sendMessage(messages.get("command.medal-get",
+        sender.sendMessage(messages.get(sender, "command.medal-get",
                 Placeholder.unparsed("player", target.name()),
                 Placeholder.unparsed("amount", String.valueOf(balance))));
         return 1;
@@ -392,27 +392,27 @@ public class SlotMachineCommand {
         long amount = LongArgumentType.getLong(ctx, "amount");
         ResolvedPlayer target = resolvePlayer(targetName);
         if (target == null) {
-            sender.sendMessage(messages.get("command.player-not-found", Placeholder.unparsed("player", targetName)));
+            sender.sendMessage(messages.get(sender, "command.player-not-found", Placeholder.unparsed("player", targetName)));
             return 0;
         }
         switch (op) {
             case ADD -> {
                 long next = medalService.addMedal(target.uuid(), target.name(), amount);
-                sender.sendMessage(messages.get("command.medal-added",
+                sender.sendMessage(messages.get(sender, "command.medal-added",
                         Placeholder.unparsed("player", target.name()),
                         Placeholder.unparsed("amount", String.valueOf(amount)),
                         Placeholder.unparsed("balance", String.valueOf(next))));
             }
             case REMOVE -> {
                 long next = medalService.removeMedal(target.uuid(), target.name(), amount);
-                sender.sendMessage(messages.get("command.medal-removed",
+                sender.sendMessage(messages.get(sender, "command.medal-removed",
                         Placeholder.unparsed("player", target.name()),
                         Placeholder.unparsed("amount", String.valueOf(amount)),
                         Placeholder.unparsed("balance", String.valueOf(next))));
             }
             case SET -> {
                 medalService.setMedal(target.uuid(), target.name(), amount);
-                sender.sendMessage(messages.get("command.medal-set",
+                sender.sendMessage(messages.get(sender, "command.medal-set",
                         Placeholder.unparsed("player", target.name()),
                         Placeholder.unparsed("amount", String.valueOf(amount))));
             }

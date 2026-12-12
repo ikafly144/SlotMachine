@@ -4,6 +4,7 @@ import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import net.sabafly.slotmachine.config.MessageService;
 import net.sabafly.slotmachine.slot.CashoutResult;
 import net.sabafly.slotmachine.slot.MachineContext;
 import net.sabafly.slotmachine.slot.MachineSnapshot;
@@ -18,7 +19,7 @@ import java.util.List;
 
 /**
  * Lightweight interactive service-window / teller counter engine used for
- * the Prize Counter (景品交換所) and Exchange Booth (換金所).
+ * the Prize Counter and Exchange Booth.
  */
 public class CounterMachineEngine implements SlotMachineEngine {
 
@@ -27,29 +28,29 @@ public class CounterMachineEngine implements SlotMachineEngine {
         EXCHANGE_BOOTH
     }
 
-    private static final List<OverlayLine> PRIZE_OVERLAY_LINES = List.of(
+    private static final List<OverlayLine> DEFAULT_PRIZE_OVERLAY_LINES = List.of(
             new OverlayLine(
                     "sign",
                     0.0, 0.44, 0.03, 0.18f, 0x882A1B12, true,
-                    Component.text("景品交換所", NamedTextColor.GOLD, TextDecoration.BOLD)
+                    Component.text("Prize Counter", NamedTextColor.GOLD, TextDecoration.BOLD)
             ),
             new OverlayLine(
                     "hint",
                     0.0, -0.39, 0.03, 0.12f, 0x661C120C, false,
-                    Component.text("クリックで受付", NamedTextColor.GRAY)
+                    Component.text("Click to redeem", NamedTextColor.GRAY)
             )
     );
 
-    private static final List<OverlayLine> EXCHANGE_OVERLAY_LINES = List.of(
+    private static final List<OverlayLine> DEFAULT_EXCHANGE_OVERLAY_LINES = List.of(
             new OverlayLine(
                     "sign",
                     0.0, 0.44, 0.03, 0.18f, 0x880B2E22, true,
-                    Component.text("換金所", NamedTextColor.GREEN, TextDecoration.BOLD)
+                    Component.text("Exchange Booth", NamedTextColor.GREEN, TextDecoration.BOLD)
             ),
             new OverlayLine(
                     "hint",
                     0.0, -0.39, 0.03, 0.12f, 0x6614191F, false,
-                    Component.text("クリックで換金", NamedTextColor.GRAY)
+                    Component.text("Click to cash out", NamedTextColor.GRAY)
             )
     );
 
@@ -67,13 +68,22 @@ public class CounterMachineEngine implements SlotMachineEngine {
     private final Key typeId;
     private final CounterKind kind;
     private final SlotStats stats;
+    private final @Nullable MessageService messages;
     private boolean debug = false;
     private int clickFlashTicks = 0;
 
+    private volatile long cachedGeneration = -1L;
+    private volatile @Nullable List<OverlayLine> cachedOverlayLines;
+
     public CounterMachineEngine(Key typeId, CounterKind kind, SlotStats stats) {
+        this(typeId, kind, stats, null);
+    }
+
+    public CounterMachineEngine(Key typeId, CounterKind kind, SlotStats stats, @Nullable MessageService messages) {
         this.typeId = typeId;
         this.kind = kind;
         this.stats = stats != null ? stats : new SlotStats();
+        this.messages = messages;
     }
 
     public CounterKind getKind() {
@@ -193,7 +203,25 @@ public class CounterMachineEngine implements SlotMachineEngine {
 
     @Override
     public List<OverlayLine> getOverlayLines(long tick) {
-        return kind == CounterKind.PRIZE_COUNTER ? PRIZE_OVERLAY_LINES : EXCHANGE_OVERLAY_LINES;
+        if (messages == null) {
+            return kind == CounterKind.PRIZE_COUNTER ? DEFAULT_PRIZE_OVERLAY_LINES : DEFAULT_EXCHANGE_OVERLAY_LINES;
+        }
+        long generation = messages.getReloadGeneration();
+        List<OverlayLine> cached = cachedOverlayLines;
+        if (cached != null && cachedGeneration == generation) {
+            return cached;
+        }
+        String signKey = kind == CounterKind.PRIZE_COUNTER ? "display.prize-counter-sign" : "display.exchange-booth-sign";
+        String hintKey = kind == CounterKind.PRIZE_COUNTER ? "display.prize-counter-hint" : "display.exchange-booth-hint";
+        int signBg = kind == CounterKind.PRIZE_COUNTER ? 0x882A1B12 : 0x880B2E22;
+        int hintBg = kind == CounterKind.PRIZE_COUNTER ? 0x661C120C : 0x6614191F;
+        List<OverlayLine> built = List.of(
+                new OverlayLine("sign", 0.0, 0.44, 0.03, 0.18f, signBg, true, messages.get(signKey)),
+                new OverlayLine("hint", 0.0, -0.39, 0.03, 0.12f, hintBg, false, messages.get(hintKey))
+        );
+        cachedOverlayLines = built;
+        cachedGeneration = generation;
+        return built;
     }
 
     @Override
