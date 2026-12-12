@@ -16,7 +16,6 @@ import net.sabafly.slotmachine.slot.SlotStatus;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
-import java.util.Objects;
 
 /**
  * Lightweight interactive service-window / teller counter engine used for
@@ -73,8 +72,7 @@ public class CounterMachineEngine implements SlotMachineEngine {
     private boolean debug = false;
     private int clickFlashTicks = 0;
 
-    private volatile @Nullable String cachedSignRaw;
-    private volatile @Nullable String cachedHintRaw;
+    private volatile long cachedGeneration = -1L;
     private volatile @Nullable List<OverlayLine> cachedOverlayLines;
 
     public CounterMachineEngine(Key typeId, CounterKind kind, SlotStats stats) {
@@ -208,23 +206,21 @@ public class CounterMachineEngine implements SlotMachineEngine {
         if (messages == null) {
             return kind == CounterKind.PRIZE_COUNTER ? DEFAULT_PRIZE_OVERLAY_LINES : DEFAULT_EXCHANGE_OVERLAY_LINES;
         }
-        String signKey = kind == CounterKind.PRIZE_COUNTER ? "display.prize-counter-sign" : "display.exchange-booth-sign";
-        String hintKey = kind == CounterKind.PRIZE_COUNTER ? "display.prize-counter-hint" : "display.exchange-booth-hint";
-        String signRaw = messages.getRaw(signKey);
-        String hintRaw = messages.getRaw(hintKey);
+        long generation = messages.getReloadGeneration();
         List<OverlayLine> cached = cachedOverlayLines;
-        if (cached != null && Objects.equals(signRaw, cachedSignRaw) && Objects.equals(hintRaw, cachedHintRaw)) {
+        if (cached != null && cachedGeneration == generation) {
             return cached;
         }
+        String signKey = kind == CounterKind.PRIZE_COUNTER ? "display.prize-counter-sign" : "display.exchange-booth-sign";
+        String hintKey = kind == CounterKind.PRIZE_COUNTER ? "display.prize-counter-hint" : "display.exchange-booth-hint";
         int signBg = kind == CounterKind.PRIZE_COUNTER ? 0x882A1B12 : 0x880B2E22;
         int hintBg = kind == CounterKind.PRIZE_COUNTER ? 0x661C120C : 0x6614191F;
         List<OverlayLine> built = List.of(
                 new OverlayLine("sign", 0.0, 0.44, 0.03, 0.18f, signBg, true, messages.get(signKey)),
                 new OverlayLine("hint", 0.0, -0.39, 0.03, 0.12f, hintBg, false, messages.get(hintKey))
         );
-        cachedSignRaw = signRaw;
-        cachedHintRaw = hintRaw;
         cachedOverlayLines = built;
+        cachedGeneration = generation;
         return built;
     }
 

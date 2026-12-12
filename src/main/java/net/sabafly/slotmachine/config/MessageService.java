@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Logger;
 import java.util.stream.Stream;
 
@@ -41,6 +42,7 @@ public class MessageService {
     private final Map<String, ConfigurationNode> loadedLocales = new ConcurrentHashMap<>();
     private final Map<String, ConfigurationNode> bundledLocales = new ConcurrentHashMap<>();
     private final Map<String, String> languageToLocale = new ConcurrentHashMap<>();
+    private final AtomicLong reloadGeneration = new AtomicLong(0);
     private volatile String defaultLocaleKey = FALLBACK_LOCALE;
 
     public MessageService(Path dataFolder, Logger logger) {
@@ -54,6 +56,12 @@ public class MessageService {
     }
 
     public boolean load(@Nullable String configuredDefaultLocale) {
+        boolean hasExistingState = !loadedLocales.isEmpty();
+        boolean anyLoadError = false;
+        Map<String, ConfigurationNode> newBundled = new LinkedHashMap<>();
+        Map<String, ConfigurationNode> newLoaded = new LinkedHashMap<>();
+        Map<String, String> newLangMap = new LinkedHashMap<>();
+
         try {
             Files.createDirectories(langDir);
 
@@ -62,16 +70,18 @@ public class MessageService {
                 logger.info("Legacy messages.yml detected; language files now live in plugins/SlotMachine/lang/ (en_US.yml, ja_JP.yml).");
             }
 
-            Map<String, ConfigurationNode> newBundled = new LinkedHashMap<>();
-            Map<String, ConfigurationNode> newLoaded = new LinkedHashMap<>();
-            Map<String, String> newLangMap = new LinkedHashMap<>();
-
-            // 1. Load & extract bundled locales, merging missing keys into existing files
+            // 1. Load & extract bundled locales, isolating parse/IO errors per locale
             for (String code : BUNDLED_LOCALES) {
                 String normalized = normalizeLocaleCode(code);
-                ConfigurationNode bundled = loadBundledLocale(code);
-                if (bundled != null) {
-                    newBundled.put(normalized, bundled);
+                ConfigurationNode bundled = null;
+                try {
+                    bundled = loadBundledLocale(code);
+                    if (bundled != null) {
+                        newBundled.put(normalized, bundled);
+                    }
+                } catch (IOException e) {
+                    anyLoadError = true;
+                    logger.warning("Failed to load bundled language resource " + code + ".yml: " + e.getMessage());
                 }
 
                 Path targetFile = langDir.resolve(code + ".yml");
@@ -82,24 +92,37 @@ public class MessageService {
                             Files.copy(in, targetFile);
                             freshlyCreated = true;
                         }
+                    } catch (IOException e) {
+                        anyLoadError = true;
+                        logger.warning("Failed to extract default language file " + targetFile.getFileName() + ": " + e.getMessage());
                     }
                 }
 
+                ConfigurationNode loadedNode = null;
                 if (Files.exists(targetFile)) {
-                    YamlConfigurationLoader loader = YamlConfigurationLoader.builder()
-                            .path(targetFile)
-                            .indent(2)
-                            .nodeStyle(NodeStyle.BLOCK)
-                            .build();
-                    ConfigurationNode node = loader.load();
-                    if (!freshlyCreated && bundled != null && mergeMissing(node, bundled)) {
-                        try {
-                            loader.save(node);
-                        } catch (IOException e) {
-                            logger.warning("Failed to save merged default keys to " + targetFile.getFileName() + ": " + e.getMessage());
+                    try {
+                        YamlConfigurationLoader loader = YamlConfigurationLoader.builder()
+                                .path(targetFile)
+                                .indent(2)
+                                .nodeStyle(NodeStyle.BLOCK)
+                                .build();
+                        ConfigurationNode node = loader.load();
+                        if (!freshlyCreated && bundled != null && mergeMissing(node, bundled)) {
+                            try {
+                                loader.save(node);
+                            } catch (IOException e) {
+                                logger.warning("Failed to save merged default keys to " + targetFile.getFileName() + ": " + e.getMessage());
+                            }
                         }
+                        loadedNode = node;
+                    } catch (IOException e) {
+                        anyLoadError = true;
+                        logger.warning("Failed to parse language file " + targetFile.getFileName() + ": " + e.getMessage());
                     }
-                    newLoaded.put(normalized, node);
+                }
+
+                if (loadedNode != null) {
+                    newLoaded.put(normalized, loadedNode);
                     registerLanguageMapping(newLangMap, normalized);
                 } else if (bundled != null) {
                     newLoaded.put(normalized, bundled);
@@ -136,9 +159,15 @@ public class MessageService {
                         newLoaded.put(normalized, loader.load());
                         registerLanguageMapping(newLangMap, normalized);
                     } catch (IOException e) {
+                        anyLoadError = true;
                         logger.warning("Failed to load custom language file " + fileName + ": " + e.getMessage());
                     }
                 }
+            }
+
+            // On reload after a previous successful load, keep existing working state if any file failed
+            if (anyLoadError && hasExistingState) {
+                return false;
             }
 
             String resolvedDefault = normalizeLocaleCode(
@@ -163,15 +192,57 @@ public class MessageService {
             languageToLocale.clear();
             languageToLocale.putAll(newLangMap);
             defaultLocaleKey = resolvedDefault;
-            return true;
+            reloadGeneration.incrementAndGet();
+            return !anyLoadError;
         } catch (IOException e) {
             logger.warning("Failed to load language files: " + e.getMessage());
+            if (!hasExistingState) {
+                commitBundledFallback(newBundled, newLoaded, newLangMap);
+            }
             return false;
+        }
+    }
+
+    private void commitBundledFallback(
+            Map<String, ConfigurationNode> existingBundled,
+            Map<String, ConfigurationNode> existingLoaded,
+            Map<String, String> existingLangMap
+    ) {
+        for (String code : BUNDLED_LOCALES) {
+            String normalized = normalizeLocaleCode(code);
+            if (!existingBundled.containsKey(normalized)) {
+                try {
+                    ConfigurationNode bundled = loadBundledLocale(code);
+                    if (bundled != null) {
+                        existingBundled.put(normalized, bundled);
+                    }
+                } catch (IOException ignored) {
+                }
+            }
+            ConfigurationNode bundled = existingBundled.get(normalized);
+            if (!existingLoaded.containsKey(normalized) && bundled != null) {
+                existingLoaded.put(normalized, bundled);
+                registerLanguageMapping(existingLangMap, normalized);
+            }
+        }
+        if (!existingLoaded.isEmpty()) {
+            bundledLocales.clear();
+            bundledLocales.putAll(existingBundled);
+            loadedLocales.clear();
+            loadedLocales.putAll(existingLoaded);
+            languageToLocale.clear();
+            languageToLocale.putAll(existingLangMap);
+            defaultLocaleKey = normalizeLocaleCode(FALLBACK_LOCALE);
+            reloadGeneration.incrementAndGet();
         }
     }
 
     public String getDefaultLocaleKey() {
         return defaultLocaleKey;
+    }
+
+    public long getReloadGeneration() {
+        return reloadGeneration.get();
     }
 
     public Component get(String key, TagResolver... resolvers) {
@@ -241,6 +312,9 @@ public class MessageService {
             }
             String lang = locale.getLanguage().toLowerCase(Locale.ROOT);
             if (!lang.isEmpty()) {
+                if (loadedLocales.containsKey(lang)) {
+                    return lang;
+                }
                 String mapped = languageToLocale.get(lang);
                 if (mapped != null && loadedLocales.containsKey(mapped)) {
                     return mapped;
@@ -292,9 +366,21 @@ public class MessageService {
     }
 
     private List<ConfigurationNode> fallbackChain(String resolvedLocale) {
-        List<ConfigurationNode> chain = new ArrayList<>(4);
+        List<ConfigurationNode> chain = new ArrayList<>(6);
         addIfPresent(chain, loadedLocales.get(resolvedLocale));
         addIfPresent(chain, bundledLocales.get(resolvedLocale));
+
+        String lang = extractLanguage(resolvedLocale);
+        if (!lang.isEmpty() && !lang.equals(resolvedLocale)) {
+            addIfPresent(chain, loadedLocales.get(lang));
+            addIfPresent(chain, bundledLocales.get(lang));
+            String langFallback = languageToLocale.get(lang);
+            if (langFallback != null && !langFallback.equals(resolvedLocale) && !langFallback.equals(lang)) {
+                addIfPresent(chain, loadedLocales.get(langFallback));
+                addIfPresent(chain, bundledLocales.get(langFallback));
+            }
+        }
+
         if (!resolvedLocale.equals(defaultLocaleKey)) {
             addIfPresent(chain, loadedLocales.get(defaultLocaleKey));
             addIfPresent(chain, bundledLocales.get(defaultLocaleKey));
@@ -315,7 +401,12 @@ public class MessageService {
 
     private static void registerLanguageMapping(Map<String, String> langMap, String normalizedLocale) {
         String lang = extractLanguage(normalizedLocale);
-        if (!lang.isEmpty()) {
+        if (lang.isEmpty()) {
+            return;
+        }
+        if (normalizedLocale.equals(lang)) {
+            langMap.put(lang, normalizedLocale);
+        } else {
             langMap.putIfAbsent(lang, normalizedLocale);
         }
     }

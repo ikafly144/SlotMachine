@@ -90,6 +90,63 @@ class MessageServiceTest {
     }
 
     @Test
+    void prioritizesLanguageOnlyFileOverRegionalVariantAndFallsBackThroughLanguage(@TempDir Path tempDir) throws Exception {
+        Path langDir = tempDir.resolve("lang");
+        Files.createDirectories(langDir);
+        Files.writeString(langDir.resolve("en.yml"), """
+                display:
+                  prize-counter-name: "Generic English Counter"
+                """, StandardCharsets.UTF_8);
+        Files.writeString(langDir.resolve("fr.yml"), """
+                display:
+                  prize-counter-name: "Comptoir des prix"
+                """, StandardCharsets.UTF_8);
+        Files.writeString(langDir.resolve("fr_CA.yml"), """
+                prefix: "[CA] "
+                """, StandardCharsets.UTF_8);
+
+        MessageService service = new MessageService(tempDir, Logger.getLogger("MessageServiceTest"));
+        assertTrue(service.load("en_US"));
+
+        // Exact match en_US still wins for US, while en_CA prefers en.yml over en_US.yml
+        assertEquals("en_US", service.resolveLocaleKey(Locale.US));
+        assertEquals("en", service.resolveLocaleKey(Locale.CANADA));
+        assertEquals("Generic English Counter", service.getRaw(Locale.CANADA, "display.prize-counter-name"));
+
+        // fr_CA exact match uses its own prefix, falls back to fr.yml for missing key, then en_US
+        assertEquals("fr_CA", service.resolveLocaleKey(Locale.CANADA_FRENCH));
+        assertEquals("[CA] ", service.getRaw(Locale.CANADA_FRENCH, "prefix"));
+        assertEquals("Comptoir des prix", service.getRaw(Locale.CANADA_FRENCH, "display.prize-counter-name"));
+        assertEquals("Exchange Booth", service.getRaw(Locale.CANADA_FRENCH, "display.exchange-booth-name"));
+    }
+
+    @Test
+    void keepsBundledDefaultsOnBrokenStartupFileAndPreservesStateOnFailedReload(@TempDir Path tempDir) throws Exception {
+        Path langDir = tempDir.resolve("lang");
+        Files.createDirectories(langDir);
+        Files.writeString(langDir.resolve("ja_JP.yml"), "display: [\n", StandardCharsets.UTF_8);
+
+        MessageService service = new MessageService(tempDir, Logger.getLogger("MessageServiceTest"));
+        // Initial load reports error, but still serves valid en_US and bundled ja_JP
+        assertFalse(service.load("en_US"));
+        assertEquals("Prize Counter", service.getRaw(Locale.US, "display.prize-counter-name"));
+        assertEquals("景品交換所", service.getRaw(Locale.JAPAN, "display.prize-counter-name"));
+
+        // Fix ja_JP.yml and reload cleanly with a custom value
+        Files.writeString(langDir.resolve("ja_JP.yml"), """
+                display:
+                  prize-counter-name: "カスタム景品所"
+                """, StandardCharsets.UTF_8);
+        assertTrue(service.load("en_US"));
+        assertEquals("カスタム景品所", service.getRaw(Locale.JAPAN, "display.prize-counter-name"));
+
+        // Break ja_JP.yml on subsequent reload: should fail and preserve previously loaded state
+        Files.writeString(langDir.resolve("ja_JP.yml"), "display: [\n", StandardCharsets.UTF_8);
+        assertFalse(service.load("en_US"));
+        assertEquals("カスタム景品所", service.getRaw(Locale.JAPAN, "display.prize-counter-name"));
+    }
+
+    @Test
     void mergesMissingKeysIntoExistingBundledLanguageFileOnReload(@TempDir Path tempDir) throws Exception {
         Path langDir = tempDir.resolve("lang");
         Files.createDirectories(langDir);
@@ -110,19 +167,34 @@ class MessageServiceTest {
     }
 
     @Test
-    void counterSignageReflectsDefaultLocaleReload(@TempDir Path tempDir) {
+    void counterSignageReflectsDefaultLocaleAndPrefixOnlyReload(@TempDir Path tempDir) throws Exception {
+        Path langDir = tempDir.resolve("lang");
+        Files.createDirectories(langDir);
+        Path enFile = langDir.resolve("en_US.yml");
+        Files.writeString(enFile, """
+                prefix: "[A] "
+                display:
+                  prize-counter-sign: "<prefix>Desk"
+                """, StandardCharsets.UTF_8);
+
         MessageService service = new MessageService(tempDir, Logger.getLogger("MessageServiceTest"));
         assertTrue(service.load("en_US"));
 
         PrizeCounterMachineType type = new PrizeCounterMachineType(service);
         CounterMachineEngine engine = (CounterMachineEngine) type.createEngine(1, 0, 0, 0, 0, null, new SlotStats());
 
-        assertEquals("Prize Counter", type.displayName());
-        assertEquals("Prize Counter", PLAIN.serialize(engine.getOverlayLines(0L).getFirst().text()));
+        assertEquals("[A] Desk", PLAIN.serialize(engine.getOverlayLines(0L).getFirst().text()));
 
+        // Change only prefix while keeping display.prize-counter-sign identical
+        String updated = Files.readString(enFile, StandardCharsets.UTF_8).replace("[A] ", "[B] ");
+        Files.writeString(enFile, updated, StandardCharsets.UTF_8);
+        assertTrue(service.load("en_US"));
+        assertEquals("[B] Desk", PLAIN.serialize(engine.getOverlayLines(1L).getFirst().text()));
+
+        // Switch default locale to ja_JP
         assertTrue(service.load("ja_JP"));
         assertEquals("景品交換所", type.displayName());
-        assertEquals("景品交換所", PLAIN.serialize(engine.getOverlayLines(1L).getFirst().text()));
+        assertEquals("景品交換所", PLAIN.serialize(engine.getOverlayLines(2L).getFirst().text()));
     }
 
     private static Set<String> loadBundledKeys(String localeCode) throws Exception {
