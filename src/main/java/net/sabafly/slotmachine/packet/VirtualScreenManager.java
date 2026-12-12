@@ -56,7 +56,7 @@ public class VirtualScreenManager extends PacketListenerAbstract {
 
     private final Plugin plugin;
     private final ScreenClickHandler clickHandler;
-    private final VirtualSeatManager seatManager = new VirtualSeatManager();
+    private final VirtualSeatManager seatManager;
     private volatile @Nullable SeatInputHandler seatInputHandler;
 
     private final Map<UUID, VirtualScreen> byMachineId = new ConcurrentHashMap<>();
@@ -68,6 +68,7 @@ public class VirtualScreenManager extends PacketListenerAbstract {
         super(PacketListenerPriority.NORMAL);
         this.plugin = plugin;
         this.clickHandler = clickHandler;
+        this.seatManager = new VirtualSeatManager(plugin);
     }
 
     public void setSeatInputHandler(@Nullable SeatInputHandler seatInputHandler) {
@@ -132,6 +133,13 @@ public class VirtualScreenManager extends PacketListenerAbstract {
         }
         for (VirtualScreen screen : byMachineId.values()) {
             screen.removeViewerSilently(playerUuid);
+        }
+    }
+
+    public void handlePlayerDisplaced(Player player) {
+        VirtualSeatManager.SeatSession removedSeat = seatManager.unseatPlayer(player.getUniqueId(), true, false);
+        if (removedSeat != null && seatInputHandler != null) {
+            seatInputHandler.onSeatInput(player, removedSeat.machineId(), false, false, false, false, false, true);
         }
     }
 

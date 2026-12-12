@@ -10,6 +10,7 @@ import net.sabafly.slotmachine.database.H2MedalRepository;
 import net.sabafly.slotmachine.listener.AdminToolListener;
 import net.sabafly.slotmachine.listener.MachineChunkListener;
 import net.sabafly.slotmachine.listener.MenuListener;
+import net.sabafly.slotmachine.listener.SeatListener;
 import net.sabafly.slotmachine.menu.ConfigMenu;
 import net.sabafly.slotmachine.packet.VirtualScreenManager;
 import net.sabafly.slotmachine.service.AdminItemService;
@@ -25,9 +26,6 @@ import net.sabafly.slotmachine.slot.counter.ExchangeBoothMachineType;
 import net.sabafly.slotmachine.slot.counter.PrizeCounterMachineType;
 import net.sabafly.slotmachine.slot.juggler.JugglerMachineType;
 import net.sabafly.slotmachine.slot.pachinko.PachinkoMachineType;
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.Listener;
-import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurateException;
@@ -145,12 +143,7 @@ public final class SlotMachine extends JavaPlugin {
                 this
         );
         getServer().getPluginManager().registerEvents(
-                new Listener() {
-                    @EventHandler
-                    public void onPlayerQuit(PlayerQuitEvent event) {
-                        screenManager.handlePlayerQuit(event.getPlayer().getUniqueId());
-                    }
-                },
+                new SeatListener(screenManager),
                 this
         );
 

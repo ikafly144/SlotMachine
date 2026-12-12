@@ -7,12 +7,20 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDe
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetPassengers;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.World;
+import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.Plugin;
+import org.bukkit.util.BoundingBox;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.EnumSet;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -26,14 +34,58 @@ public class VirtualSeatManager {
     public static final double PLAYER_RIDING_EYE_HEIGHT = 1.02;
     public static final double SEAT_SPAWN_Y_OFFSET = -PLAYER_RIDING_EYE_HEIGHT;
 
-    public record SeatSession(UUID playerId, UUID machineId, int seatEntityId) {
+    private static final Set<Material> HAZARDOUS_MATERIALS = EnumSet.of(
+            Material.LAVA,
+            Material.FIRE,
+            Material.SOUL_FIRE,
+            Material.CAMPFIRE,
+            Material.SOUL_CAMPFIRE,
+            Material.MAGMA_BLOCK,
+            Material.CACTUS,
+            Material.SWEET_BERRY_BUSH,
+            Material.POWDER_SNOW,
+            Material.WITHER_ROSE,
+            Material.POINTED_DRIPSTONE
+    );
+
+    public record SeatSession(
+            UUID playerId,
+            UUID machineId,
+            int seatEntityId,
+            String worldName,
+            int screenX,
+            int screenY,
+            int screenZ,
+            BlockFace facing,
+            double anchorX,
+            double anchorY,
+            double anchorZ
+    ) {
+        public boolean hasMovedBeyond(Location location, double maxDistanceSquared) {
+            if (location == null || location.getWorld() == null || !worldName.equals(location.getWorld().getName())) {
+                return true;
+            }
+            return hasMovedBeyond(location.getX(), location.getY(), location.getZ(), maxDistanceSquared);
+        }
+
+        public boolean hasMovedBeyond(double x, double y, double z, double maxDistanceSquared) {
+            double dx = x - anchorX;
+            double dy = y - anchorY;
+            double dz = z - anchorZ;
+            return (dx * dx + dy * dy + dz * dz) > maxDistanceSquared;
+        }
     }
 
     public record SeatResult(boolean seated, @Nullable SeatSession replacedSession) {
     }
 
+    private final Plugin plugin;
     private final Map<UUID, SeatSession> byPlayer = new ConcurrentHashMap<>();
     private final Map<UUID, SeatSession> byMachine = new ConcurrentHashMap<>();
+
+    public VirtualSeatManager(Plugin plugin) {
+        this.plugin = plugin;
+    }
 
     public synchronized SeatResult seat(Player player, VirtualScreen screen) {
         UUID playerId = player.getUniqueId();
@@ -48,12 +100,12 @@ public class VirtualSeatManager {
             if (occupant != null && occupant.isOnline()) {
                 return new SeatResult(false, null);
             }
-            removeSeatInternal(existingMachineSeat, false);
+            removeSeatInternal(existingMachineSeat, false, false);
         }
 
         SeatSession existingPlayerSeat = byPlayer.get(playerId);
         if (existingPlayerSeat != null) {
-            removeSeatInternal(existingPlayerSeat, true);
+            removeSeatInternal(existingPlayerSeat, true, false);
         }
 
         int seatEntityId = VirtualIdAllocator.nextEntityId(player.getWorld());
@@ -82,18 +134,35 @@ public class VirtualSeatManager {
         pm.sendPacket(player, spawn);
         pm.sendPacket(player, mount);
 
-        SeatSession session = new SeatSession(playerId, machineId, seatEntityId);
+        Location playerLoc = player.getLocation();
+        SeatSession session = new SeatSession(
+                playerId,
+                machineId,
+                seatEntityId,
+                screen.getWorldName(),
+                screen.getX(),
+                screen.getY(),
+                screen.getZ(),
+                screen.getFacing(),
+                playerLoc.getX(),
+                playerLoc.getY(),
+                playerLoc.getZ()
+        );
         byPlayer.put(playerId, session);
         byMachine.put(machineId, session);
         return new SeatResult(true, existingPlayerSeat);
     }
 
     public synchronized @Nullable SeatSession unseatPlayer(UUID playerId, boolean sendPackets) {
+        return unseatPlayer(playerId, sendPackets, sendPackets);
+    }
+
+    public synchronized @Nullable SeatSession unseatPlayer(UUID playerId, boolean sendPackets, boolean repositionPlayer) {
         SeatSession session = byPlayer.get(playerId);
         if (session == null) {
             return null;
         }
-        removeSeatInternal(session, sendPackets);
+        removeSeatInternal(session, sendPackets, repositionPlayer);
         return session;
     }
 
@@ -102,7 +171,7 @@ public class VirtualSeatManager {
         if (!expected.equals(current)) {
             return false;
         }
-        removeSeatInternal(current, sendPackets);
+        removeSeatInternal(current, sendPackets, sendPackets);
         return true;
     }
 
@@ -111,7 +180,7 @@ public class VirtualSeatManager {
         if (current == null || !current.machineId().equals(machineId)) {
             return null;
         }
-        removeSeatInternal(current, sendPackets);
+        removeSeatInternal(current, sendPackets, sendPackets);
         return current;
     }
 
@@ -120,13 +189,13 @@ public class VirtualSeatManager {
         if (session == null) {
             return null;
         }
-        removeSeatInternal(session, true);
+        removeSeatInternal(session, true, true);
         return session;
     }
 
     public synchronized void clearAll() {
         for (SeatSession session : byPlayer.values().toArray(SeatSession[]::new)) {
-            removeSeatInternal(session, true);
+            removeSeatInternal(session, true, false);
         }
         byPlayer.clear();
         byMachine.clear();
@@ -171,7 +240,7 @@ public class VirtualSeatManager {
         return new Vector3d(seatPos.x, seatPos.y + PLAYER_RIDING_EYE_HEIGHT, seatPos.z);
     }
 
-    private void removeSeatInternal(SeatSession session, boolean sendPackets) {
+    private void removeSeatInternal(SeatSession session, boolean sendPackets, boolean repositionPlayer) {
         byPlayer.remove(session.playerId(), session);
         byMachine.remove(session.machineId(), session);
         if (!sendPackets) {
@@ -182,7 +251,59 @@ public class VirtualSeatManager {
             var pm = PacketEvents.getAPI().getPlayerManager();
             pm.sendPacket(player, new WrapperPlayServerSetPassengers(session.seatEntityId(), new int[0]));
             pm.sendPacket(player, new WrapperPlayServerDestroyEntities(session.seatEntityId()));
+            if (repositionPlayer && plugin.isEnabled()) {
+                scheduleReposition(session);
+            }
         }
+    }
+
+    private void scheduleReposition(SeatSession session) {
+        World world = Bukkit.getWorld(session.worldName());
+        if (world == null) {
+            return;
+        }
+        int chunkX = session.screenX() >> 4;
+        int chunkZ = session.screenZ() >> 4;
+        if (!world.isChunkLoaded(chunkX, chunkZ)) {
+            return;
+        }
+
+        Bukkit.getRegionScheduler().execute(plugin, world, chunkX, chunkZ, () -> {
+            if (!plugin.isEnabled() || byPlayer.containsKey(session.playerId())) {
+                return;
+            }
+            DismountPositionFinder.Position safePos = DismountPositionFinder.findSafePosition(
+                    session.screenX(),
+                    session.screenY(),
+                    session.screenZ(),
+                    session.facing(),
+                    new BukkitBlockProbe(world)
+            );
+            if (safePos == null) {
+                return;
+            }
+            Player player = Bukkit.getPlayer(session.playerId());
+            if (player == null || !player.isOnline()) {
+                return;
+            }
+            player.getScheduler().run(plugin, task -> {
+                if (!player.isOnline()
+                        || byPlayer.containsKey(session.playerId())
+                        || !player.getWorld().getName().equals(session.worldName())) {
+                    return;
+                }
+                Location current = player.getLocation();
+                Location target = new Location(
+                        world,
+                        safePos.x(),
+                        safePos.y(),
+                        safePos.z(),
+                        current.getYaw(),
+                        current.getPitch()
+                );
+                player.teleportAsync(target);
+            }, null);
+        });
     }
 
     private static float toFacingScreenYaw(BlockFace screenFacing) {
@@ -193,5 +314,57 @@ public class VirtualSeatManager {
             case WEST -> -90f;
             default -> 0f;
         };
+    }
+
+    private static final class BukkitBlockProbe implements DismountPositionFinder.BlockProbe {
+        private final World world;
+
+        private BukkitBlockProbe(World world) {
+            this.world = world;
+        }
+
+        @Override
+        public boolean isLoaded(int x, int z) {
+            int cx = x >> 4;
+            int cz = z >> 4;
+            return Bukkit.isOwnedByCurrentRegion(world, cx, cz) && world.isChunkLoaded(cx, cz);
+        }
+
+        @Override
+        public boolean isPassable(int x, int y, int z) {
+            if (y < world.getMinHeight()) {
+                return false;
+            }
+            if (y >= world.getMaxHeight()) {
+                return true;
+            }
+            return world.getBlockAt(x, y, z).isPassable();
+        }
+
+        @Override
+        public boolean isHazardous(int x, int y, int z) {
+            if (y < world.getMinHeight() || y >= world.getMaxHeight()) {
+                return false;
+            }
+            return HAZARDOUS_MATERIALS.contains(world.getBlockAt(x, y, z).getType());
+        }
+
+        @Override
+        public double supportTopOffset(int x, int y, int z) {
+            if (y < world.getMinHeight() || y >= world.getMaxHeight()) {
+                return Double.NaN;
+            }
+            Block block = world.getBlockAt(x, y, z);
+            if (block.isPassable()) {
+                return Double.NaN;
+            }
+            double maxY = Double.NaN;
+            for (BoundingBox box : block.getCollisionShape().getBoundingBoxes()) {
+                if (Double.isNaN(maxY) || box.getMaxY() > maxY) {
+                    maxY = box.getMaxY();
+                }
+            }
+            return maxY;
+        }
     }
 }
