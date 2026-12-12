@@ -4,6 +4,7 @@ import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.sabafly.slotmachine.config.MessageService;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
@@ -34,14 +35,15 @@ public class TicketService {
         this.messages = messages;
     }
 
-    public ItemStack createTicket(long coins) {
+    public ItemStack createTicket(Player player, long coins) {
         ItemStack item = new ItemStack(Material.PAPER);
         ItemMeta meta = item.getItemMeta();
         String today = LocalDate.now().format(DateTimeFormatter.ISO_DATE);
         meta.displayName(messages.get("item.ticket-name"));
         meta.lore(messages.getList("item.ticket-lore",
                 Placeholder.unparsed("date", today),
-                Placeholder.unparsed("coins", String.valueOf(coins))));
+                Placeholder.unparsed("coins", String.valueOf(coins)),
+                Placeholder.component("player", player.displayName())));
         PersistentDataContainer pdc = meta.getPersistentDataContainer();
         pdc.set(typeKey, PersistentDataType.STRING, "TICKET");
         pdc.set(coinKey, PersistentDataType.LONG, coins);

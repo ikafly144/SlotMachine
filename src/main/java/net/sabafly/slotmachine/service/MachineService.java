@@ -1120,7 +1120,7 @@ public class MachineService {
         long coins = cashout.coins();
         long games = cashout.games();
         if (coins > 0) {
-            ItemStack ticket = ticketService.createTicket(coins);
+            ItemStack ticket = ticketService.createTicket(player, coins);
             player.getScheduler().run(plugin, task -> {
                 var leftovers = player.getInventory().addItem(ticket);
                 leftovers.values().forEach(item -> player.getWorld().dropItemNaturally(player.getLocation(), item));
