@@ -35,6 +35,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.logging.Level;
 
 public class SlotMachineCommand {
     private final SlotMachine plugin;
@@ -243,7 +244,10 @@ public class SlotMachineCommand {
                                                     .append(status));
                                         }
                                     }).exceptionally(ex -> {
-                                        plugin.getLogger().warning("Failed to list machines: " + ex.getMessage());
+                                        plugin.getLogger().log(Level.WARNING, "Failed to list machines", ex);
+                                        if (!(sender instanceof Player p) || p.isOnline()) {
+                                            sender.sendMessage(Component.text("データベースエラーによりマシン一覧の取得に失敗しました。", NamedTextColor.RED));
+                                        }
                                         return null;
                                     });
                                     return 1;
@@ -276,7 +280,10 @@ public class SlotMachineCommand {
                                                     sender.sendMessage(messages.get("command.machine-not-found"));
                                                 }
                                             }).exceptionally(ex -> {
-                                                plugin.getLogger().warning("Failed to remove machine " + raw + ": " + ex.getMessage());
+                                                plugin.getLogger().log(Level.WARNING, "Failed to remove machine " + raw, ex);
+                                                if (!(sender instanceof Player p) || p.isOnline()) {
+                                                    sender.sendMessage(Component.text("データベースエラーによりマシンの撤去に失敗しました。", NamedTextColor.RED));
+                                                }
                                                 return null;
                                             });
                                             return 1;

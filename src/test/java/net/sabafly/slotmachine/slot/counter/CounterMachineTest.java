@@ -2,6 +2,7 @@ package net.sabafly.slotmachine.slot.counter;
 
 import net.kyori.adventure.key.Key;
 import net.sabafly.slotmachine.slot.MachineContext;
+import net.sabafly.slotmachine.slot.SlotStats;
 import net.sabafly.slotmachine.slot.SlotMachineEngine;
 import net.sabafly.slotmachine.sound.SlotSound;
 import org.jetbrains.annotations.Nullable;
@@ -87,5 +88,22 @@ class CounterMachineTest {
         assertEquals(128 * 128, map.length);
         assertFalse(engine.getOverlayLines(12L).isEmpty());
         assertFalse(engine.getOverlayItems(12L).isEmpty());
+    }
+
+    @Test
+    void idleCounterThrottlesMapAndOverlayUpdatesBetweenQuantizedSteps() {
+        CounterMachineEngine prizeEngine = new CounterMachineEngine(
+                PrizeCounterMachineType.ID, CounterMachineEngine.CounterKind.PRIZE_COUNTER, new SlotStats()
+        );
+        CounterScreenRenderer prizeRenderer = new CounterScreenRenderer(CounterMachineEngine.CounterKind.PRIZE_COUNTER);
+
+        // Within ticks 0..4, overlay items and map frame must stay identical (0 bytes/packets sent)
+        var items0 = prizeEngine.getOverlayItems(0L);
+        var items4 = prizeEngine.getOverlayItems(4L);
+        assertEquals(items0, items4, "Overlay items must stay quantized across 5-tick window");
+
+        byte[] frame0 = prizeRenderer.render(prizeEngine, 0L, -1, -1);
+        byte[] frame9 = prizeRenderer.render(prizeEngine, 9L, -1, -1);
+        assertArrayEquals(frame0, frame9, "Idle counter screen must stay identical across 10-tick window");
     }
 }

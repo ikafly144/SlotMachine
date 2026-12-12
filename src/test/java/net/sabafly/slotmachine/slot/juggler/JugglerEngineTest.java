@@ -499,4 +499,39 @@ class JugglerEngineTest {
         assertFalse(engine.getReel(ReelPosition.RIGHT).isRunning());
         assertEquals(SlotStatus.IDLE, engine.getStatus());
     }
+
+    @Test
+    void midSpinStatePersistsAndRestoresAcrossChunkReload() {
+        JugglerMachineType type = new JugglerMachineType();
+        JugglerEngine engine = (JugglerEngine) type.createEngine(
+                1, 10, 0, 0, 0, null, new net.sabafly.slotmachine.slot.SlotStats()
+        );
+        // Trigger spin via lever (past initial wait time)
+        engine.handleSeatInput(true, false, false, false, false, 10_000L, MachineContext.NOOP);
+        assertEquals(SlotStatus.PLAYING, engine.getStatus());
+
+        // Stop left reel only, leaving center & right running
+        engine.handleSeatInput(false, false, true, false, false, 10_100L, MachineContext.NOOP);
+        assertTrue(engine.getReel(ReelPosition.LEFT).isStopped());
+        assertTrue(engine.getReel(ReelPosition.CENTER).isRunning());
+        assertTrue(engine.getReel(ReelPosition.RIGHT).isRunning());
+        int stoppedLeftIdx = engine.getReel(ReelPosition.LEFT).getCount();
+
+        // Snapshot (simulating chunk unload) and restore (simulating chunk reload)
+        MachineSnapshot snap = engine.snapshot();
+        JugglerEngine restored = (JugglerEngine) type.createEngine(
+                snap.settingId(), snap.coin(), snap.tray(), snap.payOut(),
+                snap.gameCount(), snap.stateJson(), snap.stats()
+        );
+        assertEquals(SlotStatus.PLAYING, restored.getStatus());
+        assertTrue(restored.getReel(ReelPosition.LEFT).isStopped());
+        assertEquals(stoppedLeftIdx, restored.getReel(ReelPosition.LEFT).getCount());
+        assertTrue(restored.getReel(ReelPosition.CENTER).isRunning());
+        assertTrue(restored.getReel(ReelPosition.RIGHT).isRunning());
+
+        // Player can finish stopping the remaining reels and complete the game
+        restored.handleSeatInput(false, true, false, false, false, 10_200L, MachineContext.NOOP);
+        restored.handleSeatInput(false, false, false, true, false, 10_300L, MachineContext.NOOP);
+        assertEquals(SlotStatus.IDLE, restored.getStatus());
+    }
 }

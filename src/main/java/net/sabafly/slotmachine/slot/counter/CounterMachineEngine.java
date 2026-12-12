@@ -174,8 +174,9 @@ public class CounterMachineEngine implements SlotMachineEngine {
 
     @Override
     public List<OverlayItem> getOverlayItems(long tick) {
-        float spin = (float) ((tick % 80) * (Math.PI * 2.0 / 80.0));
-        double bob = Math.sin(tick * 0.12) * 0.025;
+        long animTick = (tick / 5L) * 5L;
+        float spin = (float) ((animTick % 80) * (Math.PI * 2.0 / 80.0));
+        double bob = Math.sin(animTick * 0.12) * 0.025;
         if (kind == CounterKind.PRIZE_COUNTER) {
             return List.of(
                     new OverlayItem("showcase_main", 0.0, 0.04 + bob, 0.11, 0.30f, spin, "nether_star", true),

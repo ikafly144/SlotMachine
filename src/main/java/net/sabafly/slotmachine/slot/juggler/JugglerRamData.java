@@ -2,7 +2,10 @@ package net.sabafly.slotmachine.slot.juggler;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonSyntaxException;
+import net.sabafly.slotmachine.slot.SlotStatus;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.Arrays;
 
 public class JugglerRamData {
     private static final Gson GSON = new Gson();
@@ -16,6 +19,12 @@ public class JugglerRamData {
     public @Nullable Flag bonusFlag;
     public boolean bonusAnnounced;
     public boolean replay;
+
+    // Optional mid-spin persistence fields (restored on chunk reload / server restart)
+    public @Nullable SlotStatus savedStatus;
+    public @Nullable SpinOutcome savedSpinOutcome;
+    public @Nullable int[] savedReelIndices;
+    public @Nullable boolean[] savedReelRunning;
 
     public JugglerRamData() {
     }
@@ -43,7 +52,7 @@ public class JugglerRamData {
     }
 
     public JugglerRamData copy() {
-        return new JugglerRamData(
+        JugglerRamData c = new JugglerRamData(
                 coin,
                 tray,
                 payOut,
@@ -54,6 +63,11 @@ public class JugglerRamData {
                 bonusAnnounced,
                 replay
         );
+        c.savedStatus = savedStatus;
+        c.savedSpinOutcome = savedSpinOutcome;
+        c.savedReelIndices = savedReelIndices != null ? Arrays.copyOf(savedReelIndices, savedReelIndices.length) : null;
+        c.savedReelRunning = savedReelRunning != null ? Arrays.copyOf(savedReelRunning, savedReelRunning.length) : null;
+        return c;
     }
 
     public String toStateJson() {
@@ -64,7 +78,13 @@ public class JugglerRamData {
                 bonusCoinCount,
                 bonusFlag != null ? bonusFlag.name() : null,
                 bonusAnnounced,
-                replay
+                replay,
+                savedStatus != null ? savedStatus.name() : null,
+                savedSpinOutcome != null ? savedSpinOutcome.flag().name() : null,
+                savedSpinOutcome != null && savedSpinOutcome.withCherry(),
+                savedSpinOutcome != null && savedSpinOutcome.earlyAnnounce(),
+                savedReelIndices != null ? Arrays.copyOf(savedReelIndices, savedReelIndices.length) : null,
+                savedReelRunning != null ? Arrays.copyOf(savedReelRunning, savedReelRunning.length) : null
         );
         return GSON.toJson(state);
     }
@@ -99,6 +119,19 @@ public class JugglerRamData {
             ram.bonusFlag = parseFlag(state.bonusFlag);
             ram.bonusAnnounced = state.bonusAnnounced;
             ram.replay = state.replay;
+            ram.savedStatus = parseStatus(state.status);
+            if (state.spinFlag != null) {
+                Flag parsedSpin = parseFlag(state.spinFlag);
+                if (parsedSpin != null) {
+                    ram.savedSpinOutcome = new SpinOutcome(parsedSpin, state.spinCherry, state.spinEarly);
+                }
+            }
+            if (state.reelIndices != null && state.reelIndices.length == 3) {
+                ram.savedReelIndices = Arrays.copyOf(state.reelIndices, 3);
+            }
+            if (state.reelRunning != null && state.reelRunning.length == 3) {
+                ram.savedReelRunning = Arrays.copyOf(state.reelRunning, 3);
+            }
         } catch (JsonSyntaxException ignored) {
             // Fall back to clean Juggler-specific state if JSON is malformed
         }
@@ -116,6 +149,17 @@ public class JugglerRamData {
         }
     }
 
+    private static @Nullable SlotStatus parseStatus(@Nullable String name) {
+        if (name == null || name.isBlank()) {
+            return null;
+        }
+        try {
+            return SlotStatus.valueOf(name);
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
+    }
+
     private record SerializedState(
             @Nullable String estFlag,
             boolean estCherry,
@@ -123,7 +167,13 @@ public class JugglerRamData {
             int bonusCoinCount,
             @Nullable String bonusFlag,
             boolean bonusAnnounced,
-            boolean replay
+            boolean replay,
+            @Nullable String status,
+            @Nullable String spinFlag,
+            boolean spinCherry,
+            boolean spinEarly,
+            @Nullable int[] reelIndices,
+            @Nullable boolean[] reelRunning
     ) {
     }
 }

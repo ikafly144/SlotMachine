@@ -406,10 +406,24 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
                 ? new Color(168, 85, 247, 150)
                 : new Color(251, 146, 60, 150);
         g.setColor(emberColor);
-        for (int i = 0; i < 12; i++) {
-            int ex = left + 10 + ((i * 19 + 5) % (w - 18));
-            int ey = top + h - 6 - (int) ((tick * (1 + (i % 2)) + i * 13) % (h - 10));
-            g.fillRect(ex, ey, 2, 2);
+        boolean idleAmbient = st.phase == PachinkoState.Phase.IDLE
+                && st.mode == PachinkoState.Mode.NORMAL
+                && !st.seated;
+        if (idleAmbient) {
+            // Low-frequency, lower-band ambient embers keep DirtyRect compact and bandwidth minimal while idle
+            long ambientStep = tick / 10L;
+            int bandHeight = 20;
+            for (int i = 0; i < 6; i++) {
+                int ex = left + 16 + ((i * 13 + 3) % (w - 32));
+                int ey = top + h - 6 - (int) ((ambientStep * (1 + (i % 2)) + i * 5) % bandHeight);
+                g.fillRect(ex, ey, 2, 2);
+            }
+        } else {
+            for (int i = 0; i < 12; i++) {
+                int ex = left + 10 + ((i * 19 + 5) % (w - 18));
+                int ey = top + h - 6 - (int) ((tick * (1 + (i % 2)) + i * 13) % (h - 10));
+                g.fillRect(ex, ey, 2, 2);
+            }
         }
 
         // Subtle pulsing crimson tension bar at the bottom of the LCD during ST LAST 3 spins

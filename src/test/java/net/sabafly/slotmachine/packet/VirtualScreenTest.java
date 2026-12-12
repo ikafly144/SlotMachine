@@ -122,4 +122,22 @@ class VirtualScreenTest {
         );
         assertFalse(VirtualScreenManager.isPoseViewingScreen(otherWorld, screen));
     }
+
+    @Test
+    void poseVisibilityUsesRenderedPlaneOffsetForShallowFrontAngles() {
+        // Invisible screen at (0, 64, 0) facing SOUTH (+Z): rendered plane sits at z = 0.5 - 0.492 = 0.008
+        VirtualScreen screen = new VirtualScreen(
+                UUID.randomUUID(), "world", 0, 64, 0, BlockFace.SOUTH, false, false, null
+        );
+        UUID playerId = UUID.randomUUID();
+        // Eye at (2.5, 64.5, 0.1) looking directly toward screen center (0.5, 64.5, 0.5)
+        double dx = 0.5 - 2.5;
+        double dz = 0.5 - 0.1;
+        double len = Math.hypot(dx, dz);
+        VirtualScreenManager.PlayerPose shallowFront = new VirtualScreenManager.PlayerPose(
+                playerId, "world", 2.5, 64.5, 0.1, dx / len, 0.0, dz / len
+        );
+        assertTrue(VirtualScreenManager.isPoseViewingScreen(shallowFront, screen),
+                "Player on the front side of the offset invisible frame plane must be counted as viewing");
+    }
 }

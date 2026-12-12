@@ -491,6 +491,9 @@ public class VirtualOverlayDisplay {
         Quaternion4f rot = new Quaternion4f(0f, (float) Math.sin(half), 0f, (float) Math.cos(half));
 
         List<EntityData<?>> metadata = List.of(
+                new EntityData<>(8, EntityDataTypes.INT, 0),  // interpolation delay
+                new EntityData<>(9, EntityDataTypes.INT, 5),  // transformation interpolation duration (5 ticks)
+                new EntityData<>(10, EntityDataTypes.INT, 5), // pos/rot interpolation duration (5 ticks)
                 new EntityData<>(12, EntityDataTypes.VECTOR3F, new Vector3f(item.scale(), item.scale(), item.scale())),
                 new EntityData<>(13, EntityDataTypes.QUATERNION, rot),
                 new EntityData<>(15, EntityDataTypes.BYTE, (byte) 0), // FIXED billboard

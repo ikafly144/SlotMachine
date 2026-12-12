@@ -219,10 +219,15 @@ public class VirtualScreenManager extends PacketListenerAbstract {
                     VirtualSeatManager.SeatSession removedSeat = seatManager.unseatPlayerAtMachine(
                             playerId, screen.getMachineId(), false
                     );
-                    if (removedSeat != null && seatInputHandler != null) {
+                    SeatInputHandler handler = seatInputHandler;
+                    if (removedSeat != null && handler != null) {
                         Player player = Bukkit.getPlayer(playerId);
                         if (player != null && player.isOnline()) {
-                            seatInputHandler.onSeatInput(player, removedSeat.machineId(), false, false, false, false, false, true);
+                            player.getScheduler().run(plugin, task -> {
+                                if (player.isOnline()) {
+                                    handler.onSeatInput(player, removedSeat.machineId(), false, false, false, false, false, true);
+                                }
+                            }, null);
                         }
                     }
                 }
@@ -258,12 +263,20 @@ public class VirtualScreenManager extends PacketListenerAbstract {
             return true;
         }
 
-        // Front-face check: player eye must be on the front side of the screen's facing plane
+        // Front-face check against the actual rendered map plane (applying visible/invisible frame offset)
         BlockFace facing = screen.getFacing();
         double nx = facing.getModX();
         double ny = facing.getModY();
         double nz = facing.getModZ();
-        double frontDot = (-dx) * nx + (-dy) * ny + (-dz) * nz;
+        double planeOffset = screen.isVisible()
+                ? VirtualScreen.VISIBLE_FRAME_PLANE_OFFSET
+                : VirtualScreen.INVISIBLE_FRAME_PLANE_OFFSET;
+        double planeCenterX = (screen.getX() + 0.5) - nx * planeOffset;
+        double planeCenterY = (screen.getY() + 0.5) - ny * planeOffset;
+        double planeCenterZ = (screen.getZ() + 0.5) - nz * planeOffset;
+        double frontDot = (pose.eyeX() - planeCenterX) * nx
+                + (pose.eyeY() - planeCenterY) * ny
+                + (pose.eyeZ() - planeCenterZ) * nz;
         if (frontDot < -0.35) {
             return false;
         }
