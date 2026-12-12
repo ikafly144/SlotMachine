@@ -8,6 +8,7 @@ import net.sabafly.slotmachine.database.DatabaseManager;
 import net.sabafly.slotmachine.database.H2MachineRepository;
 import net.sabafly.slotmachine.database.H2MedalRepository;
 import net.sabafly.slotmachine.listener.AdminToolListener;
+import net.sabafly.slotmachine.listener.MachineChunkListener;
 import net.sabafly.slotmachine.listener.MenuListener;
 import net.sabafly.slotmachine.menu.ConfigMenu;
 import net.sabafly.slotmachine.packet.VirtualScreenManager;
@@ -137,6 +138,10 @@ public final class SlotMachine extends JavaPlugin {
         );
         getServer().getPluginManager().registerEvents(
                 new AdminToolListener(adminItemService, machineService, messageService),
+                this
+        );
+        getServer().getPluginManager().registerEvents(
+                new MachineChunkListener(machineService),
                 this
         );
         getServer().getPluginManager().registerEvents(

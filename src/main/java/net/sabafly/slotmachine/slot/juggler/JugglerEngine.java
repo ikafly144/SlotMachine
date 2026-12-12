@@ -68,11 +68,36 @@ public class JugglerEngine implements SlotMachineEngine {
         this.settingId = Math.max(1, Math.min(settingSet.size(), settingId));
         this.ram = ram;
         this.stats = stats;
-        this.reels = new Reel[]{
-                new Reel(wheelSet.getPatterns(ReelPosition.LEFT), ReelPosition.LEFT),
-                new Reel(wheelSet.getPatterns(ReelPosition.CENTER), ReelPosition.CENTER),
-                new Reel(wheelSet.getPatterns(ReelPosition.RIGHT), ReelPosition.RIGHT)
-        };
+        if (ram.savedReelIndices != null && ram.savedReelIndices.length == 3) {
+            this.reels = new Reel[]{
+                    new Reel(wheelSet.getPatterns(ReelPosition.LEFT), ReelPosition.LEFT, ram.savedReelIndices[0]),
+                    new Reel(wheelSet.getPatterns(ReelPosition.CENTER), ReelPosition.CENTER, ram.savedReelIndices[1]),
+                    new Reel(wheelSet.getPatterns(ReelPosition.RIGHT), ReelPosition.RIGHT, ram.savedReelIndices[2])
+            };
+        } else {
+            this.reels = new Reel[]{
+                    new Reel(wheelSet.getPatterns(ReelPosition.LEFT), ReelPosition.LEFT),
+                    new Reel(wheelSet.getPatterns(ReelPosition.CENTER), ReelPosition.CENTER),
+                    new Reel(wheelSet.getPatterns(ReelPosition.RIGHT), ReelPosition.RIGHT)
+            };
+        }
+        if (ram.savedStatus == SlotStatus.PLAYING && ram.savedReelRunning != null && ram.savedReelRunning.length == 3) {
+            boolean anyRunning = false;
+            for (int i = 0; i < 3; i++) {
+                if (ram.savedReelRunning[i]) {
+                    this.reels[i].start();
+                    anyRunning = true;
+                }
+            }
+            if (anyRunning) {
+                this.status = SlotStatus.PLAYING;
+                this.spinOutcome = ram.savedSpinOutcome != null ? ram.savedSpinOutcome : ram.estOutcome;
+            }
+        } else if (ram.savedStatus == SlotStatus.WAITING) {
+            this.status = SlotStatus.WAITING;
+        } else if (ram.savedStatus == SlotStatus.MAINTENANCE) {
+            this.status = SlotStatus.MAINTENANCE;
+        }
     }
 
     @Override
@@ -248,13 +273,30 @@ public class JugglerEngine implements SlotMachineEngine {
         }
     }
 
+    private void syncTransientStateToRam() {
+        ram.savedStatus = status;
+        ram.savedSpinOutcome = (status == SlotStatus.PLAYING) ? spinOutcome : null;
+        ram.savedReelIndices = new int[]{
+                reels[0].getCount(),
+                reels[1].getCount(),
+                reels[2].getCount()
+        };
+        ram.savedReelRunning = new boolean[]{
+                reels[0].isRunning(),
+                reels[1].isRunning(),
+                reels[2].isRunning()
+        };
+    }
+
     @Override
     public synchronized String serializeState() {
+        syncTransientStateToRam();
         return ram.toStateJson();
     }
 
     @Override
     public synchronized MachineSnapshot snapshot() {
+        syncTransientStateToRam();
         return new MachineSnapshot(
                 settingId,
                 ram.coin,

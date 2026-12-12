@@ -34,11 +34,15 @@ import java.util.function.LongFunction;
 public class VirtualScreen {
     private static final AtomicInteger NEXT_ENTITY_ID = new AtomicInteger(1_500_000_000);
     private static final AtomicInteger NEXT_MAP_ID = new AtomicInteger(500_000);
+    private static final int MAP_SIZE = 128;
+    private static final int MAP_PIXELS = MAP_SIZE * MAP_SIZE;
 
     // Visible ItemFrame map surface sits 7/16 (0.4375) from block center towards supporting wall.
     // Invisible ItemFrame has no wooden backing so the rendered map quad sits flush near 0.492.
     public static final double VISIBLE_FRAME_PLANE_OFFSET = 0.4375;
     public static final double INVISIBLE_FRAME_PLANE_OFFSET = 0.492;
+
+    public record DirtyRect(int x, int y, int width, int height, byte[] data) {}
 
     private final UUID machineId;
     private final int entityId;
@@ -56,8 +60,9 @@ public class VirtualScreen {
 
     private final Object viewerLock = new Object();
     private final Set<UUID> viewers = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> staleViewers = ConcurrentHashMap.newKeySet();
     private volatile boolean destroyed = false;
-    private volatile byte[] currentData = new byte[128 * 128];
+    private final byte[] currentData = new byte[MAP_PIXELS];
 
     public VirtualScreen(
             UUID machineId,
@@ -144,6 +149,14 @@ public class VirtualScreen {
         return z;
     }
 
+    public int getChunkX() {
+        return x >> 4;
+    }
+
+    public int getChunkZ() {
+        return z >> 4;
+    }
+
     public BlockFace getFacing() {
         return facing;
     }
@@ -170,6 +183,18 @@ public class VirtualScreen {
         return Collections.unmodifiableSet(viewers);
     }
 
+    public boolean hasViewers() {
+        return !viewers.isEmpty();
+    }
+
+    public boolean hasViewer(UUID playerUuid) {
+        return viewers.contains(playerUuid);
+    }
+
+    public boolean hasStaleViewers() {
+        return !staleViewers.isEmpty();
+    }
+
     public void updateTray(long trayCoins) {
         synchronized (viewerLock) {
             if (destroyed) {
@@ -194,17 +219,135 @@ public class VirtualScreen {
         }
     }
 
+    /**
+     * Computes the tightest changed bounding box between two 128x128 map buffers,
+     * or returns {@code null} when both buffers are identical.
+     */
+    public static @Nullable DirtyRect computeDirtyRect(byte[] prev, byte[] next) {
+        if (prev.length != MAP_PIXELS || next.length != MAP_PIXELS) {
+            throw new IllegalArgumentException("Map buffers must be " + MAP_PIXELS + " bytes");
+        }
+        int minX = MAP_SIZE;
+        int minY = MAP_SIZE;
+        int maxX = -1;
+        int maxY = -1;
+
+        for (int py = 0; py < MAP_SIZE; py++) {
+            int rowOffset = py * MAP_SIZE;
+            for (int px = 0; px < MAP_SIZE; px++) {
+                int idx = rowOffset + px;
+                if (prev[idx] != next[idx]) {
+                    if (px < minX) minX = px;
+                    if (px > maxX) maxX = px;
+                    if (py < minY) minY = py;
+                    if (py > maxY) maxY = py;
+                }
+            }
+        }
+
+        if (maxX < minX) {
+            return null;
+        }
+
+        int width = maxX - minX + 1;
+        int height = maxY - minY + 1;
+        byte[] subData;
+        if (width == MAP_SIZE && height == MAP_SIZE) {
+            subData = Arrays.copyOf(next, MAP_PIXELS);
+        } else {
+            subData = new byte[width * height];
+            for (int row = 0; row < height; row++) {
+                System.arraycopy(next, (minY + row) * MAP_SIZE + minX, subData, row * width, width);
+            }
+        }
+        return new DirtyRect(minX, minY, width, height, subData);
+    }
+
     public void updateBytes(byte[] newBytes) {
-        if (destroyed || Arrays.equals(this.currentData, newBytes)) {
+        updateBytes(newBytes, null);
+    }
+
+    /**
+     * Updates the screen buffer and sends a minimal dirty-rect map packet to active recipients.
+     * Viewers not in {@code activeRecipients} (when non-null) are skipped to save bandwidth and
+     * marked stale so they receive a single full-frame sync once they look back at the screen.
+     */
+    public void updateBytes(byte[] newBytes, @Nullable Set<UUID> activeRecipients) {
+        synchronized (viewerLock) {
+            if (destroyed) {
+                return;
+            }
+            DirtyRect dirty = computeDirtyRect(this.currentData, newBytes);
+            if (dirty == null) {
+                if (activeRecipients != null && !staleViewers.isEmpty()) {
+                    syncStaleViewersLocked(activeRecipients);
+                }
+                return;
+            }
+
+            System.arraycopy(newBytes, 0, this.currentData, 0, MAP_PIXELS);
+            if (viewers.isEmpty()) {
+                return;
+            }
+
+            WrapperPlayServerMapData dirtyPacket = null;
+            WrapperPlayServerMapData fullPacket = null;
+            var pm = PacketEvents.getAPI().getPlayerManager();
+
+            for (UUID viewerId : viewers) {
+                if (activeRecipients != null && !activeRecipients.contains(viewerId)) {
+                    staleViewers.add(viewerId);
+                    continue;
+                }
+                Player player = Bukkit.getPlayer(viewerId);
+                if (player == null || !player.isOnline()) {
+                    continue;
+                }
+                if (staleViewers.remove(viewerId)) {
+                    if (fullPacket == null) {
+                        fullPacket = createFullMapPacket(Arrays.copyOf(this.currentData, MAP_PIXELS));
+                    }
+                    pm.sendPacket(player, fullPacket);
+                } else {
+                    if (dirtyPacket == null) {
+                        dirtyPacket = createPartialMapPacket(dirty);
+                    }
+                    pm.sendPacket(player, dirtyPacket);
+                }
+            }
+        }
+    }
+
+    /**
+     * Sends a one-shot full-frame sync to any previously throttled viewer that is now actively viewing.
+     */
+    public void syncStaleViewers(Set<UUID> activeRecipients) {
+        if (destroyed || staleViewers.isEmpty() || activeRecipients.isEmpty()) {
             return;
         }
-        this.currentData = Arrays.copyOf(newBytes, newBytes.length);
-        WrapperPlayServerMapData mapPacket = createMapPacket(this.currentData);
-        for (UUID viewerId : viewers) {
-            Player player = Bukkit.getPlayer(viewerId);
-            if (player != null && player.isOnline()) {
-                PacketEvents.getAPI().getPlayerManager().sendPacket(player, mapPacket);
+        synchronized (viewerLock) {
+            if (destroyed || staleViewers.isEmpty()) {
+                return;
             }
+            syncStaleViewersLocked(activeRecipients);
+        }
+    }
+
+    private void syncStaleViewersLocked(Set<UUID> activeRecipients) {
+        WrapperPlayServerMapData fullPacket = null;
+        var pm = PacketEvents.getAPI().getPlayerManager();
+        for (UUID viewerId : activeRecipients) {
+            if (!viewers.contains(viewerId) || !staleViewers.remove(viewerId)) {
+                continue;
+            }
+            Player player = Bukkit.getPlayer(viewerId);
+            if (player == null || !player.isOnline()) {
+                continue;
+            }
+            if (fullPacket == null) {
+                fullPacket = createFullMapPacket(Arrays.copyOf(this.currentData, MAP_PIXELS));
+            }
+            pm.sendPacket(player, fullPacket);
         }
     }
 
@@ -213,6 +356,7 @@ public class VirtualScreen {
             if (destroyed || !viewers.add(player.getUniqueId())) {
                 return;
             }
+            staleViewers.remove(player.getUniqueId());
             EntityType type = glowing ? EntityTypes.GLOW_ITEM_FRAME : EntityTypes.ITEM_FRAME;
             int orientationData = toItemFrameOrientationData(facing);
             float yaw = toYaw(facing);
@@ -245,7 +389,7 @@ public class VirtualScreen {
             metadata.add(new EntityData<>(itemDataIndex, EntityDataTypes.ITEMSTACK, mapItem));
 
             WrapperPlayServerEntityMetadata metaPacket = new WrapperPlayServerEntityMetadata(entityId, metadata);
-            WrapperPlayServerMapData mapPacket = createMapPacket(this.currentData);
+            WrapperPlayServerMapData mapPacket = createFullMapPacket(Arrays.copyOf(this.currentData, MAP_PIXELS));
 
             var pm = PacketEvents.getAPI().getPlayerManager();
             pm.sendPacket(player, spawnPacket);
@@ -260,6 +404,7 @@ public class VirtualScreen {
 
     public void destroyFor(Player player) {
         synchronized (viewerLock) {
+            staleViewers.remove(player.getUniqueId());
             if (!viewers.remove(player.getUniqueId())) {
                 return;
             }
@@ -276,6 +421,7 @@ public class VirtualScreen {
         synchronized (viewerLock) {
             this.destroyed = true;
             Set<UUID> snapshot = Set.copyOf(viewers);
+            staleViewers.clear();
             WrapperPlayServerDestroyEntities destroyPacket = new WrapperPlayServerDestroyEntities(entityId);
             for (UUID viewerId : snapshot) {
                 viewers.remove(viewerId);
@@ -293,6 +439,7 @@ public class VirtualScreen {
 
     public void removeViewerSilently(UUID playerUuid) {
         viewers.remove(playerUuid);
+        staleViewers.remove(playerUuid);
     }
 
     /**
@@ -361,18 +508,33 @@ public class VirtualScreen {
         return new int[]{px, py};
     }
 
-    private WrapperPlayServerMapData createMapPacket(byte[] data) {
+    private WrapperPlayServerMapData createFullMapPacket(byte[] data) {
         return new WrapperPlayServerMapData(
                 mapId,
                 (byte) 0,
                 true,
                 false,
                 Collections.emptyList(),
-                128,
-                128,
+                MAP_SIZE,
+                MAP_SIZE,
                 0,
                 0,
                 data
+        );
+    }
+
+    private WrapperPlayServerMapData createPartialMapPacket(DirtyRect dirty) {
+        return new WrapperPlayServerMapData(
+                mapId,
+                (byte) 0,
+                true,
+                false,
+                Collections.emptyList(),
+                dirty.width(),
+                dirty.height(),
+                dirty.x(),
+                dirty.y(),
+                dirty.data()
         );
     }
 

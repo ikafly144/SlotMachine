@@ -9,6 +9,8 @@ import io.papermc.paper.command.brigadier.Commands;
 import io.papermc.paper.command.brigadier.argument.ArgumentTypes;
 import io.papermc.paper.command.brigadier.argument.resolvers.selector.PlayerSelectorArgumentResolver;
 import net.kyori.adventure.key.Key;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.sabafly.slotmachine.Permissions;
 import net.sabafly.slotmachine.SlotMachine;
@@ -33,6 +35,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.logging.Level;
 
 public class SlotMachineCommand {
     private final SlotMachine plugin;
@@ -219,19 +222,34 @@ public class SlotMachineCommand {
                                 .requires(src -> src.getSender().hasPermission(Permissions.MACHINE_LIST))
                                 .executes(ctx -> {
                                     CommandSender sender = ctx.getSource().getSender();
-                                    var all = machineService.getAllMachines();
-                                    sender.sendMessage(messages.get("command.machine-list-header",
-                                            Placeholder.unparsed("count", String.valueOf(all.size()))));
-                                    for (var m : all) {
-                                        sender.sendMessage(messages.get("command.machine-list-entry",
-                                                Placeholder.unparsed("id", m.id().toString()),
-                                                Placeholder.unparsed("type", m.type().id().asString()),
-                                                Placeholder.unparsed("world", m.screen().getWorldName()),
-                                                Placeholder.unparsed("x", String.valueOf(m.screen().getX())),
-                                                Placeholder.unparsed("y", String.valueOf(m.screen().getY())),
-                                                Placeholder.unparsed("z", String.valueOf(m.screen().getZ())),
-                                                Placeholder.unparsed("setting", String.valueOf(m.engine().getSettingId()))));
-                                    }
+                                    machineService.listAllMachinesAsync().thenAccept(all -> {
+                                        if (sender instanceof Player p && !p.isOnline()) {
+                                            return;
+                                        }
+                                        sender.sendMessage(messages.get("command.machine-list-header",
+                                                Placeholder.unparsed("count", String.valueOf(all.size()))));
+                                        for (var entry : all) {
+                                            var rec = entry.record();
+                                            Component status = entry.loaded()
+                                                    ? Component.text(" [Loaded]", NamedTextColor.GREEN)
+                                                    : Component.text(" [Unloaded]", NamedTextColor.DARK_GRAY);
+                                            sender.sendMessage(messages.get("command.machine-list-entry",
+                                                    Placeholder.unparsed("id", rec.id().toString()),
+                                                    Placeholder.unparsed("type", rec.machineType().asString()),
+                                                    Placeholder.unparsed("world", rec.worldName()),
+                                                    Placeholder.unparsed("x", String.valueOf(rec.x())),
+                                                    Placeholder.unparsed("y", String.valueOf(rec.y())),
+                                                    Placeholder.unparsed("z", String.valueOf(rec.z())),
+                                                    Placeholder.unparsed("setting", String.valueOf(rec.settingId())))
+                                                    .append(status));
+                                        }
+                                    }).exceptionally(ex -> {
+                                        plugin.getLogger().log(Level.WARNING, "Failed to list machines", ex);
+                                        if (!(sender instanceof Player p) || p.isOnline()) {
+                                            sender.sendMessage(Component.text("データベースエラーによりマシン一覧の取得に失敗しました。", NamedTextColor.RED));
+                                        }
+                                        return null;
+                                    });
                                     return 1;
                                 }))
                         .then(Commands.literal("remove")
@@ -244,17 +262,31 @@ public class SlotMachineCommand {
                                         .executes(ctx -> {
                                             CommandSender sender = ctx.getSource().getSender();
                                             String raw = StringArgumentType.getString(ctx, "uuid");
+                                            UUID id;
                                             try {
-                                                UUID id = UUID.fromString(raw);
-                                                if (machineService.destroyMachine(id)) {
+                                                id = UUID.fromString(raw);
+                                            } catch (IllegalArgumentException ignored) {
+                                                sender.sendMessage(messages.get("command.machine-not-found"));
+                                                return 0;
+                                            }
+                                            machineService.destroyMachineIncludingUnloaded(id).thenAccept(removed -> {
+                                                if (sender instanceof Player p && !p.isOnline()) {
+                                                    return;
+                                                }
+                                                if (removed) {
                                                     sender.sendMessage(messages.get("command.machine-removed",
                                                             Placeholder.unparsed("id", raw)));
-                                                    return 1;
+                                                } else {
+                                                    sender.sendMessage(messages.get("command.machine-not-found"));
                                                 }
-                                            } catch (IllegalArgumentException ignored) {
-                                            }
-                                            sender.sendMessage(messages.get("command.machine-not-found"));
-                                            return 0;
+                                            }).exceptionally(ex -> {
+                                                plugin.getLogger().log(Level.WARNING, "Failed to remove machine " + raw, ex);
+                                                if (!(sender instanceof Player p) || p.isOnline()) {
+                                                    sender.sendMessage(Component.text("データベースエラーによりマシンの撤去に失敗しました。", NamedTextColor.RED));
+                                                }
+                                                return null;
+                                            });
+                                            return 1;
                                         }))))
                 .build();
     }

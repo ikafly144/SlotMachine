@@ -57,13 +57,14 @@ public class CounterScreenRenderer implements SlotMachineRenderer {
         g.setPaint(new GradientPaint(0, 8, new Color(0x1E, 0x1B, 0x4B), 0, 120, new Color(0x0F, 0x17, 0x2A)));
         g.fillRect(6, 6, 116, 116);
 
-        // Animated gold LED side trims
+        // Gold cabinet border (static) + 1Hz LED side trims
         Color led = flash
                 ? Color.WHITE
-                : (((tick / 6) % 2 == 0) ? new Color(0xFB, 0xBF, 0x24) : new Color(0xD9, 0x77, 0x06));
+                : (((tick / 20) % 2 == 0) ? new Color(0xFB, 0xBF, 0x24) : new Color(0xD9, 0x77, 0x06));
         g.setColor(led);
         g.fillRect(2, 14, 3, 100);
         g.fillRect(123, 14, 3, 100);
+        g.setColor(flash ? Color.WHITE : new Color(0xD9, 0x77, 0x06));
         g.drawRect(6, 6, 115, 115);
 
         // Top marquee header
@@ -79,17 +80,18 @@ public class CounterScreenRenderer implements SlotMachineRenderer {
         g.setColor(new Color(0xFB, 0xBF, 0x24, 110));
         g.drawRect(12, 34, 103, 53);
 
-        // Soft animated spotlight rings
-        int pulse = (int) ((tick % 24) / 2);
+        // Soft animated spotlight rings (quantized to 2Hz to save map bandwidth)
+        long animStep = tick / 10L;
+        int pulse = (int) ((animStep % 6) * 2);
         g.setColor(new Color(251, 191, 36, 45));
         g.fillOval(38 - pulse / 2, 42 - pulse / 2, 52 + pulse, 38 + pulse);
         g.setColor(new Color(254, 243, 199, 70));
         g.drawOval(44, 46, 40, 30);
 
-        // Subtle gold sparkles
+        // Subtle gold sparkles (2Hz)
         for (int i = 0; i < 6; i++) {
-            int sx = 18 + ((i * 19 + (int) (tick / 2)) % 92);
-            int sy = 38 + ((i * 13 + (int) (tick / 3)) % 44);
+            int sx = 18 + ((i * 19 + (int) (animStep * 5)) % 92);
+            int sy = 38 + ((i * 13 + (int) (animStep * 3)) % 44);
             g.setColor((i % 2 == 0) ? new Color(0xFE, 0xF0, 0x8A) : Color.WHITE);
             g.fillRect(sx, sy, 2, 2);
         }
@@ -115,13 +117,14 @@ public class CounterScreenRenderer implements SlotMachineRenderer {
         g.setPaint(new GradientPaint(0, 8, new Color(0x06, 0x4E, 0x3B), 0, 120, new Color(0x02, 0x2C, 0x22)));
         g.fillRect(6, 6, 116, 116);
 
-        // Animated emerald LED side strips
+        // Emerald cabinet border (static) + 1Hz LED side strips
         Color led = flash
                 ? Color.WHITE
-                : (((tick / 6) % 2 == 0) ? new Color(0x34, 0xD3, 0x99) : new Color(0x05, 0x96, 0x69));
+                : (((tick / 20) % 2 == 0) ? new Color(0x34, 0xD3, 0x99) : new Color(0x05, 0x96, 0x69));
         g.setColor(led);
         g.fillRect(2, 14, 3, 100);
         g.fillRect(123, 14, 3, 100);
+        g.setColor(flash ? Color.WHITE : new Color(0x05, 0x96, 0x69));
         g.drawRect(6, 6, 115, 115);
 
         // Top sign header
