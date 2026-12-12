@@ -851,7 +851,7 @@ public class MachineService {
             switch (adminItemType) {
                 case ADMIN_WAND -> {
                     if (!player.hasPermission(AdminItemService.PERM_ADMIN_WAND)) {
-                        player.sendMessage(messages.get("command.no-permission"));
+                        player.sendMessage(messages.get(player, "command.no-permission"));
                         return;
                     }
                     if (adminInspectHandler != null) {
@@ -860,14 +860,14 @@ public class MachineService {
                 }
                 case SETTING_WAND -> {
                     if (!player.hasPermission(AdminItemService.PERM_SETTING_WAND)) {
-                        player.sendMessage(messages.get("command.no-permission"));
+                        player.sendMessage(messages.get(player, "command.no-permission"));
                         return;
                     }
                     if (player.isSneaking()) {
-                        int nextMode = adminItemService.cycleSettingWand(mainHand);
+                        int nextMode = adminItemService.cycleSettingWand(mainHand, player.locale());
                         player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 1f, 1.2f));
-                        player.sendMessage(messages.get("slot.setting-wand-cycled",
-                                Placeholder.unparsed("setting", adminItemService.formatSettingLabelForDisplay(nextMode))));
+                        player.sendMessage(messages.get(player, "slot.setting-wand-cycled",
+                                Placeholder.unparsed("setting", adminItemService.formatSettingLabelForDisplay(nextMode, player.locale()))));
                         return;
                     }
                     int mode = adminItemService.getSettingWandValue(mainHand);
@@ -877,12 +877,12 @@ public class MachineService {
                         int rolled = ThreadLocalRandom.current().nextInt(1, maxSetting + 1);
                         int applied = engine.setSettingId(rolled);
                         player.playSound(Sound.sound(Key.key("entity.experience_orb.pickup"), Sound.Source.MASTER, 1f, 1.2f));
-                        player.sendMessage(messages.get("slot.setting-random-applied",
+                        player.sendMessage(messages.get(player, "slot.setting-random-applied",
                                 Placeholder.unparsed("setting", String.valueOf(applied))));
                     } else {
                         int applied = engine.setSettingId(mode);
                         player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 1f, 1.2f));
-                        player.sendMessage(messages.get("slot.setting-applied",
+                        player.sendMessage(messages.get(player, "slot.setting-applied",
                                 Placeholder.unparsed("setting", String.valueOf(applied))));
                     }
                 }
@@ -898,7 +898,7 @@ public class MachineService {
                 : Permissions.PLAY;
         if (!player.hasPermission(requiredPerm)) {
             if (machine.engine().requiresPurchasePermissionOnly()) {
-                player.sendMessage(messages.get("command.no-permission"));
+                player.sendMessage(messages.get(player, "command.no-permission"));
             }
             return;
         }
@@ -988,7 +988,7 @@ public class MachineService {
             public void requestOpenPrizeMenu() {
                 if (player != null && prizeMenuOpener != null) {
                     if (!player.hasPermission(Permissions.PURCHASE)) {
-                        player.sendMessage(messages.get("command.no-permission"));
+                        player.sendMessage(messages.get(player, "command.no-permission"));
                         return;
                     }
                     prizeMenuOpener.accept(player);
@@ -999,7 +999,7 @@ public class MachineService {
             public void requestOpenExchangeMenu() {
                 if (player != null && exchangeMenuOpener != null) {
                     if (!player.hasPermission(Permissions.PURCHASE)) {
-                        player.sendMessage(messages.get("command.no-permission"));
+                        player.sendMessage(messages.get(player, "command.no-permission"));
                         return;
                     }
                     exchangeMenuOpener.accept(player);
@@ -1104,11 +1104,11 @@ public class MachineService {
         if (response.transactionSuccess()) {
             engine.addMedals(lend.count);
             engine.addPayInStat(lend.count);
-            player.sendMessage(messages.get("slot.lend-success",
+            player.sendMessage(messages.get(player, "slot.lend-success",
                     Placeholder.unparsed("count", String.valueOf(lend.count)),
                     Placeholder.unparsed("balance", economy.format(response.balance))));
         } else {
-            player.sendMessage(messages.get("slot.lend-failed",
+            player.sendMessage(messages.get(player, "slot.lend-failed",
                     Placeholder.unparsed("balance", economy.format(response.balance))));
         }
     }
@@ -1126,7 +1126,7 @@ public class MachineService {
                 leftovers.values().forEach(item -> player.getWorld().dropItemNaturally(player.getLocation(), item));
             }, () -> engine.restoreCashedOutCoins(cashout.creditCoins(), cashout.trayCoins(), coins));
         }
-        player.sendMessage(messages.get("slot.cashout",
+        player.sendMessage(messages.get(player, "slot.cashout",
                 Placeholder.unparsed("games", String.valueOf(games)),
                 Placeholder.unparsed("coins", String.valueOf(coins))));
     }
@@ -1151,11 +1151,11 @@ public class MachineService {
                     engine.addMedals(amount);
                     engine.addPayInStat(amount);
                 }
-                player.sendMessage(messages.get("slot.withdraw-success",
+                player.sendMessage(messages.get(player, "slot.withdraw-success",
                         Placeholder.unparsed("count", String.valueOf(amount)),
                         Placeholder.unparsed("balance", String.valueOf(result.remainingBalance()))));
             } else {
-                player.sendMessage(messages.get("slot.withdraw-failed",
+                player.sendMessage(messages.get(player, "slot.withdraw-failed",
                         Placeholder.unparsed("balance", String.valueOf(result.remainingBalance()))));
             }
         });

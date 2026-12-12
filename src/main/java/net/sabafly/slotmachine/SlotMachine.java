@@ -61,8 +61,8 @@ public final class SlotMachine extends JavaPlugin {
         }
 
         this.messageService = new MessageService(getDataFolder().toPath(), getLogger());
-        if (!this.messageService.load()) {
-            getLogger().warning("Failed to load messages.yml; falling back to default message keys.");
+        if (!this.messageService.load(config.defaultLocale)) {
+            getLogger().warning("Failed to load language files; falling back to default message keys.");
         }
 
         this.economyService = EconomyService.fromServer(getServer());
@@ -89,8 +89,8 @@ public final class SlotMachine extends JavaPlugin {
         this.machineRegistry = new SlotMachineRegistry();
         this.machineRegistry.register(new JugglerMachineType());
         this.machineRegistry.register(new PachinkoMachineType(() -> config.pachinko.ballsPerMedal));
-        this.machineRegistry.register(new PrizeCounterMachineType());
-        this.machineRegistry.register(new ExchangeBoothMachineType());
+        this.machineRegistry.register(new PrizeCounterMachineType(messageService));
+        this.machineRegistry.register(new ExchangeBoothMachineType(messageService));
 
         var medalRepo = new H2MedalRepository(databaseManager);
         var machineRepo = new H2MachineRepository(databaseManager);
@@ -119,7 +119,7 @@ public final class SlotMachine extends JavaPlugin {
                 machineRegistry
         );
         this.machineService.setAdminInspectHandler((player, machine) ->
-                player.openInventory(new ConfigMenu(this, machine, messageService).getInventory()));
+                player.openInventory(new ConfigMenu(this, player, machine, messageService).getInventory()));
         this.machineService.setPrizeMenuOpener(player -> player.getScheduler().run(this, task -> {
             PrizeMenu menu = new PrizeMenu(this, player, 1, medalService, prizeService, ticketService, messageService);
             player.openInventory(menu.getInventory());
@@ -203,7 +203,7 @@ public final class SlotMachine extends JavaPlugin {
 
     public boolean reloadAllConfigs() {
         boolean configOk = loadConfigFile();
-        boolean messagesOk = messageService == null || messageService.load();
+        boolean messagesOk = messageService == null || messageService.load(config.defaultLocale);
         return configOk && messagesOk;
     }
 
@@ -227,6 +227,7 @@ public final class SlotMachine extends JavaPlugin {
                 this.config = loaded;
             } else {
                 // Mutate existing config instance fields so injected services see updated values
+                this.config.defaultLocale = loaded.defaultLocale;
                 this.config.database = loaded.database;
                 this.config.lend = loaded.lend;
                 this.config.prize = loaded.prize;

@@ -49,24 +49,24 @@ public class AdminToolListener implements Listener {
                 if (!player.isSneaking()) return;
                 event.setCancelled(true);
                 if (!player.hasPermission(AdminItemService.PERM_SETTING_WAND)) {
-                    player.sendMessage(messages.get("command.no-permission"));
+                    player.sendMessage(messages.get(player, "command.no-permission"));
                     return;
                 }
-                int nextMode = adminItemService.cycleSettingWand(item);
+                int nextMode = adminItemService.cycleSettingWand(item, player.locale());
                 player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 1f, 1.2f));
-                player.sendMessage(messages.get("slot.setting-wand-cycled",
-                        Placeholder.unparsed("setting", adminItemService.formatSettingLabelForDisplay(nextMode))));
+                player.sendMessage(messages.get(player, "slot.setting-wand-cycled",
+                        Placeholder.unparsed("setting", adminItemService.formatSettingLabelForDisplay(nextMode, player.locale()))));
             }
             case PLACER -> {
                 if (player.isSneaking()) {
                     event.setCancelled(true);
                     if (!player.hasPermission(AdminItemService.PERM_PLACER)) {
-                        player.sendMessage(messages.get("command.no-permission"));
+                        player.sendMessage(messages.get(player, "command.no-permission"));
                         return;
                     }
-                    SlotMachineType next = adminItemService.cyclePlacerMachineType(item);
+                    SlotMachineType next = adminItemService.cyclePlacerMachineType(item, player.locale());
                     player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 1f, 1.2f));
-                    player.sendMessage(messages.get("slot.placer-type-cycled",
+                    player.sendMessage(messages.get(player, "slot.placer-type-cycled",
                             Placeholder.unparsed("type", next.displayName()),
                             Placeholder.unparsed("type_id", next.id().asString())));
                     return;
@@ -74,14 +74,14 @@ public class AdminToolListener implements Listener {
                 if (action != Action.RIGHT_CLICK_BLOCK) return;
                 event.setCancelled(true);
                 if (!player.hasPermission(AdminItemService.PERM_PLACER)) {
-                    player.sendMessage(messages.get("command.no-permission"));
+                    player.sendMessage(messages.get(player, "command.no-permission"));
                     return;
                 }
                 Block clicked = event.getClickedBlock();
                 if (clicked == null) return;
                 BlockFace face = event.getBlockFace();
                 if (face.getModY() != 0) {
-                    player.sendMessage(messages.get("slot.placer-horizontal-only"));
+                    player.sendMessage(messages.get(player, "slot.placer-horizontal-only"));
                     return;
                 }
                 Block target = clicked.getRelative(face);
@@ -95,14 +95,14 @@ public class AdminToolListener implements Listener {
                         machineTypeId
                 );
                 if (created == null) {
-                    player.sendMessage(messages.get("slot.machine-already-exists"));
+                    player.sendMessage(messages.get(player, "slot.machine-already-exists"));
                     return;
                 }
                 if (player.getGameMode() != GameMode.CREATIVE) {
                     item.setAmount(item.getAmount() - 1);
                 }
                 player.playSound(Sound.sound(Key.key("block.wood.place"), Sound.Source.MASTER, 1f, 1f));
-                player.sendMessage(messages.get("slot.machine-created"));
+                player.sendMessage(messages.get(player, "slot.machine-created"));
             }
             case ADMIN_WAND -> {
                 // Handled on virtual machine click in MachineService

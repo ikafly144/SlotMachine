@@ -3,8 +3,6 @@ package net.sabafly.slotmachine.menu;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.milkbowl.vault.economy.EconomyResponse;
 import net.sabafly.slotmachine.config.MessageService;
@@ -41,7 +39,7 @@ public class ExchangeMenu extends BaseMenu {
             EconomyService economy,
             MessageService messages
     ) {
-        super(plugin, 54, messages.get("menu.exchange-title"));
+        super(plugin, 54, messages.get(player, "menu.exchange-title"));
         this.player = player;
         this.prizeService = prizeService;
         this.economy = economy;
@@ -85,39 +83,32 @@ public class ExchangeMenu extends BaseMenu {
         // Slot 45: Deposit all special prizes from player inventory
         inv.setItem(45, createControlItem(
                 Material.HOPPER,
-                Component.text("特殊景品をすべて投入", NamedTextColor.AQUA, TextDecoration.BOLD)
-                        .decoration(TextDecoration.ITALIC, false),
-                List.of(
-                        Component.text("インベントリ内の特殊景品を", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
-                        Component.text("一括で査定トレイに入れます", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false)
-                ),
+                messages.get(player, "menu.exchange-insert-all-name"),
+                messages.getList(player, "menu.exchange-insert-all-lore"),
                 "EXCHANGE_DEPOSIT_ALL",
                 false
         ));
 
         // Slot 49: Live appraisal readout
         List<Component> appraisalLore = new ArrayList<>();
-        appraisalLore.add(Component.text("大景品: " + appraisal.largeCount() + "個", NamedTextColor.GOLD)
-                .decoration(TextDecoration.ITALIC, false));
-        appraisalLore.add(Component.text("中景品: " + appraisal.mediumCount() + "個", NamedTextColor.YELLOW)
-                .decoration(TextDecoration.ITALIC, false));
-        appraisalLore.add(Component.text("小景品: " + appraisal.smallCount() + "個", NamedTextColor.WHITE)
-                .decoration(TextDecoration.ITALIC, false));
+        appraisalLore.add(messages.get(player, "menu.exchange-appraisal-large",
+                Placeholder.unparsed("count", String.valueOf(appraisal.largeCount()))));
+        appraisalLore.add(messages.get(player, "menu.exchange-appraisal-medium",
+                Placeholder.unparsed("count", String.valueOf(appraisal.mediumCount()))));
+        appraisalLore.add(messages.get(player, "menu.exchange-appraisal-small",
+                Placeholder.unparsed("count", String.valueOf(appraisal.smallCount()))));
         appraisalLore.add(Component.empty());
-        appraisalLore.add(Component.text("合計査定額: ", NamedTextColor.GRAY)
-                .append(Component.text(String.format("%,d %s", appraisal.totalValue(), economy.currencyNamePlural()),
-                        appraisal.totalValue() > 0 ? NamedTextColor.GREEN : NamedTextColor.DARK_GRAY,
-                        TextDecoration.BOLD))
-                .decoration(TextDecoration.ITALIC, false));
+        appraisalLore.add(messages.get(player, "menu.exchange-appraisal-total",
+                Placeholder.unparsed("total", String.format("%,d", appraisal.totalValue())),
+                Placeholder.unparsed("currency", economy.currencyNamePlural())));
         if (appraisal.nonExchangeableCount() > 0) {
-            appraisalLore.add(Component.text("※対象外アイテム " + appraisal.nonExchangeableCount() + "種は返却されます", NamedTextColor.RED)
-                    .decoration(TextDecoration.ITALIC, false));
+            appraisalLore.add(messages.get(player, "menu.exchange-appraisal-non-exchangeable",
+                    Placeholder.unparsed("count", String.valueOf(appraisal.nonExchangeableCount()))));
         }
 
         inv.setItem(49, createControlItem(
                 Material.EMERALD,
-                Component.text("リアルタイム査定額", NamedTextColor.GREEN, TextDecoration.BOLD)
-                        .decoration(TextDecoration.ITALIC, false),
+                messages.get(player, "menu.exchange-appraisal-name"),
                 appraisalLore,
                 "NONE",
                 appraisal.totalValue() > 0
@@ -127,16 +118,12 @@ public class ExchangeMenu extends BaseMenu {
         boolean canConfirm = appraisal.totalValue() > 0;
         inv.setItem(51, createControlItem(
                 canConfirm ? Material.LIME_CONCRETE : Material.GRAY_CONCRETE,
-                Component.text(
-                        canConfirm ? "✔ 換金を確定する" : "特殊景品を置いてください",
-                        canConfirm ? NamedTextColor.GREEN : NamedTextColor.GRAY,
-                        TextDecoration.BOLD
-                ).decoration(TextDecoration.ITALIC, false),
+                messages.get(player, canConfirm ? "menu.exchange-confirm-name" : "menu.exchange-confirm-disabled-name"),
                 canConfirm
-                        ? List.of(Component.text(String.format("%,d %s を受け取ります", appraisal.totalValue(), economy.currencyNamePlural()),
-                        NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false))
-                        : List.of(Component.text("上段トレイに特殊景品を入れてください", NamedTextColor.DARK_GRAY)
-                        .decoration(TextDecoration.ITALIC, false)),
+                        ? messages.getList(player, "menu.exchange-confirm-lore",
+                                Placeholder.unparsed("total", String.format("%,d", appraisal.totalValue())),
+                                Placeholder.unparsed("currency", economy.currencyNamePlural()))
+                        : messages.getList(player, "menu.exchange-confirm-disabled-lore"),
                 "EXCHANGE_CONFIRM",
                 canConfirm
         ));
@@ -144,10 +131,8 @@ public class ExchangeMenu extends BaseMenu {
         // Slot 53: Cancel and return all items
         inv.setItem(53, createControlItem(
                 Material.RED_CONCRETE,
-                Component.text("✖ キャンセルして返却", NamedTextColor.RED, TextDecoration.BOLD)
-                        .decoration(TextDecoration.ITALIC, false),
-                List.of(Component.text("トレイのアイテムをすべて返却して閉じます", NamedTextColor.GRAY)
-                        .decoration(TextDecoration.ITALIC, false)),
+                messages.get(player, "menu.exchange-cancel-name"),
+                messages.getList(player, "menu.exchange-cancel-lore"),
                 "EXCHANGE_CANCEL",
                 false
         ));
@@ -215,7 +200,7 @@ public class ExchangeMenu extends BaseMenu {
                 inv.setItem(slot, null);
             }
             player.playSound(Sound.sound(Key.key("entity.player.levelup"), Sound.Source.MASTER, 0.9f, 1.3f));
-            player.sendMessage(messages.get("menu.exchange-paid",
+            player.sendMessage(messages.get(player, "menu.exchange-paid",
                     Placeholder.unparsed("amount", String.format("%,d", totalDeposit)),
                     Placeholder.unparsed("currency", economy.currencyNamePlural())));
             plugin.getLogger().info(player.getName() + " exchanged prizes for " + totalDeposit + " " + economy.currencyNamePlural());
@@ -227,7 +212,7 @@ public class ExchangeMenu extends BaseMenu {
                     inv.setItem(slot, null);
                 }
             }
-            player.sendMessage(messages.get("menu.exchange-failed"));
+            player.sendMessage(messages.get(player, "menu.exchange-failed"));
             plugin.getLogger().warning("Failed to deposit " + totalDeposit + " for " + player.getName() + ": " + response.errorMessage);
         }
 
@@ -269,7 +254,7 @@ public class ExchangeMenu extends BaseMenu {
             unreturned.values().forEach(drop -> player.getWorld().dropItemNaturally(player.getLocation(), drop));
         }
         if (notifyRemaining) {
-            player.sendMessage(messages.get("menu.exchange-remaining-items"));
+            player.sendMessage(messages.get(player, "menu.exchange-remaining-items"));
         }
     }
 

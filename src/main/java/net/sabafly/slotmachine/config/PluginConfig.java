@@ -12,6 +12,9 @@ public class PluginConfig {
     @Setting("_version")
     public int version = 4;
 
+    @Setting("default-locale")
+    public volatile String defaultLocale = "en_US";
+
     public volatile Database database = new Database();
     public volatile Lend lend = new Lend();
     public volatile Prize prize = new Prize();
