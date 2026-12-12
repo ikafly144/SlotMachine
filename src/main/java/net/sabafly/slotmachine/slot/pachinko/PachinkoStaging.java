@@ -443,22 +443,25 @@ public final class PachinkoStaging {
                 AllyType strongAlly = rng.nextInt(100) < 60 ? AllyType.PLAYER : AllyType.IRON_GOLEM;
                 WitherAttack atk = rng.nextBoolean() ? WitherAttack.BLUE_SKULL : WitherAttack.WITHER_ARMOR;
                 int digit = rng.nextBoolean() ? 7 : 3;
+                boolean hasPush = rng.nextInt(100) < 92;
                 return new ReserveEntry(
                         true, true, PachinkoSpec.BIG_ROUNDS, true,
                         rng.nextInt(100) < 55 ? ReserveColor.RED : ReserveColor.GREEN,
-                        3, lowWeapon, atk, strongAlly, true, false, true,
+                        3, lowWeapon, atk, strongAlly, hasPush, false, true,
                         digit, line, CutInColor.RAINBOW, false, false
                 );
             }
 
-            int digit = pickJackpotDigit(rng, rounds, enterSt);
+            int digit = pickJackpotDigit(rng, rounds, enterSt, stMode);
             int finalRounds = (digit == 7) ? PachinkoSpec.BIG_ROUNDS : rounds;
             boolean finalEnterSt = (digit == 7) || enterSt;
             // ~40% of 10R jackpots start as 4R and dramatically promote to 10R!
             boolean promoteTo10R = (finalRounds >= PachinkoSpec.BIG_ROUNDS) && rng.nextInt(100) < 40;
 
             boolean revival = rng.nextInt(100) < (stMode ? 22 : 25);
-            int skullCount = stMode ? 0 : (rng.nextInt(100) < 70 ? 3 : 2);
+            int rSkullHit = rng.nextInt(100);
+            int skullCount = stMode ? 0 : (rSkullHit < 70 ? 3 : (rSkullHit < 90 ? 2 : (rSkullHit < 95 ? 1 : 0)));
+            boolean hasPush = rng.nextInt(100) < 92;
             ReserveColor color = pickJackpotColor(rng, revival);
             WeaponTier weapon = pickJackpotWeapon(rng, revival);
             WitherAttack attack = pickJackpotAttack(rng, revival);
@@ -467,21 +470,22 @@ public final class PachinkoStaging {
 
             return new ReserveEntry(
                     true, true, finalRounds, finalEnterSt,
-                    color, skullCount, weapon, attack, ally, true, revival, false,
+                    color, skullCount, weapon, attack, ally, hasPush, revival, false,
                     digit, line, cutIn, false, promoteTo10R
             );
         }
 
         if (reach) {
-            int digit = pickMissReachDigit(rng);
+            int digit = pickMissReachDigit(rng, stMode);
             int rSkull = rng.nextInt(100);
-            int skullCount = stMode ? 0 : (rSkull < 25 ? 2 : (rSkull < 55 ? 1 : 0));
+            int skullCount = stMode ? 0 : (rSkull < 20 ? 3 : (rSkull < 40 ? 2 : (rSkull < 65 ? 1 : 0)));
             ReserveColor color = pickMissReachColor(rng);
             WeaponTier weapon = pickMissWeapon(rng);
             WitherAttack attack = pickMissAttack(rng);
             AllyType ally = pickMissAlly(rng);
-            boolean hasPush = rng.nextInt(100) < 65;
-            CutInColor cutIn = rng.nextInt(100) < 75 ? CutInColor.BLUE : CutInColor.RED;
+            boolean hasPush = rng.nextInt(100) < 90;
+            int rCi = rng.nextInt(100);
+            CutInColor cutIn = rCi < 91 ? CutInColor.BLUE : (rCi < 99 ? CutInColor.RED : CutInColor.GOLD);
             return new ReserveEntry(
                     false, true, 0, false,
                     color, skullCount, weapon, attack, ally, hasPush, false, false,
@@ -490,7 +494,7 @@ public final class PachinkoStaging {
         }
 
         int r = rng.nextInt(100);
-        ReserveColor color = r < 72 ? ReserveColor.WHITE : (r < 93 ? ReserveColor.BLUE : ReserveColor.GREEN);
+        ReserveColor color = r < 86 ? ReserveColor.WHITE : (r < 98 ? ReserveColor.BLUE : ReserveColor.GREEN);
         return new ReserveEntry(
                 false, false, 0, false,
                 color, 0, WeaponTier.IRON_SWORD, WitherAttack.BLACK_SKULL, AllyType.NONE, false, false, false,
@@ -501,10 +505,10 @@ public final class PachinkoStaging {
     private static CutInColor pickJackpotCutIn(RandomGenerator rng, boolean revival) {
         int r = rng.nextInt(100);
         if (revival) {
-            return r < 50 ? CutInColor.BLUE : CutInColor.RED;
+            return r < 60 ? CutInColor.BLUE : CutInColor.RED;
         }
-        if (r < 20) return CutInColor.RAINBOW;
-        if (r < 68) return CutInColor.GOLD;
+        if (r < 15) return CutInColor.RAINBOW;
+        if (r < 60) return CutInColor.GOLD;
         return CutInColor.RED;
     }
 
@@ -520,29 +524,43 @@ public final class PachinkoStaging {
         return PayLine.DIAG_UP;
     }
 
-    private static int pickJackpotDigit(RandomGenerator rng, int rounds, boolean enterSt) {
+    private static int pickJackpotDigit(RandomGenerator rng, int rounds, boolean enterSt, boolean stMode) {
+        int[] odds = {1, 5, 9};
+        int[] evens = {2, 4, 6, 8};
+        if (stMode) {
+            int r = rng.nextInt(100);
+            if (rounds >= PachinkoSpec.BIG_ROUNDS) {
+                if (r < 60) return 7;
+                if (r < 85) return 3;
+                return odds[rng.nextInt(odds.length)];
+            }
+            if (r < 45) return evens[rng.nextInt(evens.length)];
+            if (r < 80) return odds[rng.nextInt(odds.length)];
+            if (r < 95) return 3;
+            return 7;
+        }
         if (rounds >= PachinkoSpec.BIG_ROUNDS && rng.nextInt(100) < 65) return 7;
         int r = rng.nextInt(100);
         if (enterSt) {
             if (r < 35) return 7;
             if (r < 62) return 3;
-            int[] odds = {1, 5, 9};
             return odds[rng.nextInt(odds.length)];
         }
-        int[] evens = {2, 4, 6, 8};
         return evens[rng.nextInt(evens.length)];
     }
 
-    private static int pickMissReachDigit(RandomGenerator rng) {
+    private static int pickMissReachDigit(RandomGenerator rng, boolean stMode) {
+        int[] evens = {2, 4, 6, 8};
+        int[] odds = {1, 5, 9};
         int r = rng.nextInt(100);
-        if (r < 62) {
-            int[] evens = {2, 4, 6, 8};
-            return evens[rng.nextInt(evens.length)];
+        if (stMode) {
+            if (r < 45) return evens[rng.nextInt(evens.length)];
+            if (r < 80) return odds[rng.nextInt(odds.length)];
+            if (r < 95) return 3;
+            return 7;
         }
-        if (r < 88) {
-            int[] odds = {1, 5, 9};
-            return odds[rng.nextInt(odds.length)];
-        }
+        if (r < 62) return evens[rng.nextInt(evens.length)];
+        if (r < 88) return odds[rng.nextInt(odds.length)];
         if (r < 97) return 3;
         return 7;
     }
@@ -554,17 +572,17 @@ public final class PachinkoStaging {
             if (r < 70) return ReserveColor.GREEN;
             return ReserveColor.RED;
         }
-        if (r < 18) return ReserveColor.RAINBOW;
-        if (r < 64) return ReserveColor.RED;
+        if (r < 15) return ReserveColor.RAINBOW;
+        if (r < 60) return ReserveColor.RED;
         if (r < 90) return ReserveColor.GREEN;
         return ReserveColor.BLUE;
     }
 
     private static ReserveColor pickMissReachColor(RandomGenerator rng) {
         int r = rng.nextInt(100);
-        if (r < 42) return ReserveColor.WHITE;
-        if (r < 74) return ReserveColor.BLUE;
-        if (r < 93) return ReserveColor.GREEN;
+        if (r < 50) return ReserveColor.WHITE;
+        if (r < 79) return ReserveColor.BLUE;
+        if (r < 94) return ReserveColor.GREEN;
         return ReserveColor.RED;
     }
 

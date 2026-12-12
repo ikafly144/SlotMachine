@@ -798,4 +798,50 @@ class PachinkoEngineTest {
         assertTrue(lastTicks > fastTicks + 15,
                 "LAST 3 ST spin (" + lastTicks + "t) must be slower & more suspenseful than fast ST (" + fastTicks + "t)");
     }
+
+    @Test
+    void realMachineStagingBalanceAllowsNonDeterministicHotCuesAndPreservesPremiers() {
+        Random rng = new Random(20261213L);
+        int normalSkull3Hits = 0, normalSkull3Misses = 0;
+        int normalGoldCiHits = 0, normalGoldCiMisses = 0;
+        int normalNoPushHits = 0;
+        int stEvenHits = 0, stEvenMisses = 0;
+
+        for (int i = 0; i < 40_000; i++) {
+            PachinkoStaging.ReserveEntry n = PachinkoStaging.createReserve(rng, false);
+            if (n.color() == PachinkoStaging.ReserveColor.RAINBOW) {
+                assertTrue(n.jackpot(), "Rainbow reserve must guarantee jackpot");
+            }
+            if (n.reach() && !n.blackout()) {
+                if (n.cutIn() == PachinkoStaging.CutInColor.RAINBOW) {
+                    assertTrue(n.jackpot(), "Rainbow cut-in must guarantee jackpot");
+                }
+                if (n.skullCount() == 3) {
+                    if (n.jackpot()) normalSkull3Hits++; else normalSkull3Misses++;
+                }
+                if (n.cutIn() == PachinkoStaging.CutInColor.GOLD) {
+                    if (n.jackpot()) normalGoldCiHits++; else normalGoldCiMisses++;
+                }
+                if (!n.hasPushChance() && n.jackpot()) {
+                    normalNoPushHits++;
+                }
+            }
+        }
+
+        for (int i = 0; i < 10_000; i++) {
+            PachinkoStaging.ReserveEntry s = PachinkoStaging.createReserve(rng, true);
+            if (s.reach() && !s.blackout() && s.reachDigit() % 2 == 0) {
+                if (s.jackpot()) stEvenHits++; else stEvenMisses++;
+            }
+        }
+
+        assertTrue(normalSkull3Hits > 0 && normalSkull3Misses > 0,
+                "Normal skull x3 should have both hits and misses (hot, not guaranteed)");
+        assertTrue(normalGoldCiHits > 0 && normalGoldCiMisses > 0,
+                "Gold cut-in should have both hits and misses (hot, not guaranteed)");
+        assertTrue(normalNoPushHits > 0,
+                "Non-PUSH reaches should still be able to win (no 0% dead cue)");
+        assertTrue(stEvenHits > 0 && stEvenMisses > 0,
+                "ST even-digit reaches should be able to win (no 0% dead cue)");
+    }
 }
