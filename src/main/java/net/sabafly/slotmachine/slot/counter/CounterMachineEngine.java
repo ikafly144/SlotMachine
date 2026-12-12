@@ -17,7 +17,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 
 /**
- * Lightweight interactive kiosk/counter machine engine used for
+ * Lightweight interactive service-window / teller counter engine used for
  * the Prize Counter (景品交換所) and Exchange Booth (換金所).
  */
 public class CounterMachineEngine implements SlotMachineEngine {
@@ -26,6 +26,43 @@ public class CounterMachineEngine implements SlotMachineEngine {
         PRIZE_COUNTER,
         EXCHANGE_BOOTH
     }
+
+    private static final List<OverlayLine> PRIZE_OVERLAY_LINES = List.of(
+            new OverlayLine(
+                    "sign",
+                    0.0, 0.44, 0.03, 0.18f, 0x882A1B12, true,
+                    Component.text("景品交換所", NamedTextColor.GOLD, TextDecoration.BOLD)
+            ),
+            new OverlayLine(
+                    "hint",
+                    0.0, -0.39, 0.03, 0.12f, 0x661C120C, false,
+                    Component.text("クリックで受付", NamedTextColor.GRAY)
+            )
+    );
+
+    private static final List<OverlayLine> EXCHANGE_OVERLAY_LINES = List.of(
+            new OverlayLine(
+                    "sign",
+                    0.0, 0.44, 0.03, 0.18f, 0x880B2E22, true,
+                    Component.text("換金所", NamedTextColor.GREEN, TextDecoration.BOLD)
+            ),
+            new OverlayLine(
+                    "hint",
+                    0.0, -0.39, 0.03, 0.12f, 0x6614191F, false,
+                    Component.text("クリックで換金", NamedTextColor.GRAY)
+            )
+    );
+
+    // Static resting props on the showcase shelves and pass-through trays (0 idle entity packets/sec)
+    private static final List<OverlayItem> PRIZE_OVERLAY_ITEMS = List.of(
+            new OverlayItem("tray_sample", 0.0, -0.17, 0.06, 0.16f, 0.35f, "gold_ingot", false),
+            new OverlayItem("shelf_left", -0.22, 0.02, 0.05, 0.14f, -0.25f, "diamond", false),
+            new OverlayItem("shelf_right", 0.22, 0.02, 0.05, 0.14f, 0.25f, "nether_star", true)
+    );
+
+    private static final List<OverlayItem> EXCHANGE_OVERLAY_ITEMS = List.of(
+            new OverlayItem("tray_cash", 0.0, -0.17, 0.06, 0.16f, 0.30f, "emerald", false)
+    );
 
     private final Key typeId;
     private final CounterKind kind;
@@ -156,39 +193,12 @@ public class CounterMachineEngine implements SlotMachineEngine {
 
     @Override
     public List<OverlayLine> getOverlayLines(long tick) {
-        if (kind == CounterKind.PRIZE_COUNTER) {
-            Component title = Component.text("★ 景品交換所 ★", NamedTextColor.GOLD, TextDecoration.BOLD);
-            Component sub = Component.text("クリックで景品交換", NamedTextColor.YELLOW);
-            return List.of(
-                    new OverlayLine("header", 0.0, 0.43, 0.04, 0.23f, 0xCC1E1B4B, true, title),
-                    new OverlayLine("hint", 0.0, -0.34, 0.04, 0.16f, 0xAA0F172A, true, sub)
-            );
-        }
-        Component title = Component.text("★ 換金所 ★", NamedTextColor.GREEN, TextDecoration.BOLD);
-        Component sub = Component.text("クリックで特殊景品を換金", NamedTextColor.AQUA);
-        return List.of(
-                new OverlayLine("header", 0.0, 0.43, 0.04, 0.23f, 0xCC064E3B, true, title),
-                new OverlayLine("hint", 0.0, -0.34, 0.04, 0.16f, 0xAA022C22, true, sub)
-        );
+        return kind == CounterKind.PRIZE_COUNTER ? PRIZE_OVERLAY_LINES : EXCHANGE_OVERLAY_LINES;
     }
 
     @Override
     public List<OverlayItem> getOverlayItems(long tick) {
-        long animTick = (tick / 5L) * 5L;
-        float spin = (float) ((animTick % 80) * (Math.PI * 2.0 / 80.0));
-        double bob = Math.sin(animTick * 0.12) * 0.025;
-        if (kind == CounterKind.PRIZE_COUNTER) {
-            return List.of(
-                    new OverlayItem("showcase_main", 0.0, 0.04 + bob, 0.11, 0.30f, spin, "nether_star", true),
-                    new OverlayItem("showcase_left", -0.26, -0.04 - bob * 0.6, 0.08, 0.18f, -spin * 0.8f, "gold_ingot", true),
-                    new OverlayItem("showcase_right", 0.26, -0.04 - bob * 0.6, 0.08, 0.18f, spin * 0.8f, "diamond", true)
-            );
-        }
-        return List.of(
-                new OverlayItem("showcase_main", 0.0, 0.04 + bob, 0.11, 0.30f, spin, "emerald", true),
-                new OverlayItem("showcase_left", -0.26, -0.04 - bob * 0.6, 0.08, 0.18f, -spin * 0.8f, "gold_block", false),
-                new OverlayItem("showcase_right", 0.26, -0.04 - bob * 0.6, 0.08, 0.18f, spin * 0.8f, "emerald_block", false)
-        );
+        return kind == CounterKind.PRIZE_COUNTER ? PRIZE_OVERLAY_ITEMS : EXCHANGE_OVERLAY_ITEMS;
     }
 
     @Override
@@ -203,12 +213,13 @@ public class CounterMachineEngine implements SlotMachineEngine {
         synchronized (this) {
             clickFlashTicks = 10;
         }
-        context.playPlayerSound(Key.key("minecraft:ui.button.click"), 1.0f, 1.15f);
         if (kind == CounterKind.PRIZE_COUNTER) {
-            context.spawnParticle("end_rod", 0.0, 0.04, 0.14, 10, 0.20, 0.04);
+            context.playPlayerSound(Key.key("minecraft:block.note_block.bell"), 0.8f, 1.45f);
+            context.spawnParticle("end_rod", 0.0, -0.16, 0.10, 5, 0.12, 0.02);
             context.requestOpenPrizeMenu();
         } else {
-            context.spawnParticle("happy_villager", 0.0, 0.04, 0.14, 10, 0.20, 0.04);
+            context.playPlayerSound(Key.key("minecraft:entity.experience_orb.pickup"), 0.6f, 1.25f);
+            context.spawnParticle("happy_villager", 0.0, -0.16, 0.10, 5, 0.12, 0.02);
             context.requestOpenExchangeMenu();
         }
     }

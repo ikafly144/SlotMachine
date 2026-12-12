@@ -1,9 +1,10 @@
 package net.sabafly.slotmachine.slot.counter;
 
 import net.kyori.adventure.key.Key;
+import net.sabafly.slotmachine.packet.VirtualScreen;
 import net.sabafly.slotmachine.slot.MachineContext;
-import net.sabafly.slotmachine.slot.SlotStats;
 import net.sabafly.slotmachine.slot.SlotMachineEngine;
+import net.sabafly.slotmachine.slot.SlotStats;
 import net.sabafly.slotmachine.sound.SlotSound;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -40,12 +41,16 @@ class CounterMachineTest {
             @Override public void requestOpenExchangeMenu() { openedExchange.set(true); }
         };
 
+        byte[] idleMap = type.renderer().render(engine, 10L, -1, -1);
         engine.handleClick(64, 100, false, 1000L, ctx);
         assertTrue(openedPrize.get());
         assertFalse(openedExchange.get());
 
         CounterMachineEngine ce = (CounterMachineEngine) engine;
         assertTrue(ce.getClickFlashTicks() > 0);
+        byte[] flashMap = type.renderer().render(engine, 10L, 64, 100);
+        assertNotNull(VirtualScreen.computeDirtyRect(idleMap, flashMap), "Click should visibly highlight the window");
+
         for (int t = 0; t < 15; t++) {
             engine.tick(t, 1000L + t * 50L, ctx);
         }
@@ -80,9 +85,13 @@ class CounterMachineTest {
             @Override public void requestOpenExchangeMenu() { openedExchange.set(true); }
         };
 
+        byte[] idleMap = type.renderer().render(engine, 12L, -1, -1);
         engine.handleClick(64, 100, false, 1000L, ctx);
         assertFalse(openedPrize.get());
         assertTrue(openedExchange.get());
+
+        byte[] flashMap = type.renderer().render(engine, 12L, 64, 100);
+        assertNotNull(VirtualScreen.computeDirtyRect(idleMap, flashMap), "Click should visibly highlight the window");
 
         byte[] map = type.renderer().render(engine, 12L, 64, 100);
         assertEquals(128 * 128, map.length);
@@ -91,19 +100,33 @@ class CounterMachineTest {
     }
 
     @Test
-    void idleCounterThrottlesMapAndOverlayUpdatesBetweenQuantizedSteps() {
-        CounterMachineEngine prizeEngine = new CounterMachineEngine(
-                PrizeCounterMachineType.ID, CounterMachineEngine.CounterKind.PRIZE_COUNTER, new SlotStats()
-        );
-        CounterScreenRenderer prizeRenderer = new CounterScreenRenderer(CounterMachineEngine.CounterKind.PRIZE_COUNTER);
+    void idleCountersKeepStaticOverlayPropsAndCompactLowFrequencyAmbientMapDiffs() {
+        for (CounterMachineEngine.CounterKind kind : CounterMachineEngine.CounterKind.values()) {
+            CounterMachineEngine engine = new CounterMachineEngine(
+                    kind == CounterMachineEngine.CounterKind.PRIZE_COUNTER
+                            ? PrizeCounterMachineType.ID
+                            : ExchangeBoothMachineType.ID,
+                    kind,
+                    new SlotStats()
+            );
+            CounterScreenRenderer renderer = new CounterScreenRenderer(kind);
 
-        // Within ticks 0..4, overlay items and map frame must stay identical (0 bytes/packets sent)
-        var items0 = prizeEngine.getOverlayItems(0L);
-        var items4 = prizeEngine.getOverlayItems(4L);
-        assertEquals(items0, items4, "Overlay items must stay quantized across 5-tick window");
+            // Overlay props and signage are completely static across arbitrary ticks (0 idle entity packets)
+            assertEquals(engine.getOverlayItems(0L), engine.getOverlayItems(17L), kind + " props must be static");
+            assertEquals(engine.getOverlayItems(0L), engine.getOverlayItems(500L), kind + " props must be static");
+            assertEquals(engine.getOverlayLines(0L), engine.getOverlayLines(500L), kind + " signage must be static");
 
-        byte[] frame0 = prizeRenderer.render(prizeEngine, 0L, -1, -1);
-        byte[] frame9 = prizeRenderer.render(prizeEngine, 9L, -1, -1);
-        assertArrayEquals(frame0, frame9, "Idle counter screen must stay identical across 10-tick window");
+            // Map screen stays identical within the 30-tick ambient window
+            byte[] frame0 = renderer.render(engine, 0L, -1, -1);
+            byte[] frame29 = renderer.render(engine, CounterScreenRenderer.AMBIENT_STEP_TICKS - 1, -1, -1);
+            assertArrayEquals(frame0, frame29, kind + " screen must stay identical across 30-tick ambient window");
+
+            // Ambient toggle at tick 30 must touch only a compact region (low bandwidth)
+            byte[] frame30 = renderer.render(engine, CounterScreenRenderer.AMBIENT_STEP_TICKS, -1, -1);
+            VirtualScreen.DirtyRect dirty = VirtualScreen.computeDirtyRect(frame0, frame30);
+            assertNotNull(dirty, kind + " should have subtle ambient lamp animation");
+            int area = dirty.width() * dirty.height();
+            assertTrue(area <= 2500, kind + " ambient dirty rect too large: " + dirty.width() + "x" + dirty.height() + " (" + area + " px)");
+        }
     }
 }
