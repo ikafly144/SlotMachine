@@ -26,5 +26,13 @@ public interface SlotMachineType {
         return createEngine(defaultSetting(), 0L, 0L, 0L, 0L, null, new SlotStats());
     }
 
+    /**
+     * Whether this machine type should be displayed using a glowing item frame
+     * so its cabinet/LCD screen renders at full brightness regardless of ambient light.
+     */
+    default boolean glowingFrame() {
+        return false;
+    }
+
     SlotMachineRenderer renderer();
 }

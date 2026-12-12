@@ -55,6 +55,11 @@ public class JugglerMachineType implements SlotMachineType {
     }
 
     @Override
+    public boolean glowingFrame() {
+        return true;
+    }
+
+    @Override
     public SlotMachineRenderer renderer() {
         return renderer;
     }
