@@ -221,7 +221,6 @@ public class MachineService {
         screenManager.setSeatInputHandler(null);
         if (tickTask != null) tickTask.cancel();
         if (saveTask != null) saveTask.cancel();
-        saveAll();
         dbExecutor.shutdown();
         try {
             if (!dbExecutor.awaitTermination(5, TimeUnit.SECONDS)) {
@@ -231,6 +230,7 @@ public class MachineService {
             Thread.currentThread().interrupt();
             dbExecutor.shutdownNow();
         }
+        saveAll();
         machines.clear();
         machinesByChunk.clear();
         loadedChunks.clear();
@@ -293,6 +293,9 @@ public class MachineService {
     }
 
     private void enqueueChunkIo(MachineRepository.ChunkCoord coord, Runnable task) {
+        if (stopping || dbExecutor.isShutdown()) {
+            return;
+        }
         chunkIoChains.compute(coord, (key, existing) -> {
             CompletableFuture<Void> base = (existing != null && !existing.isDone())
                     ? existing
@@ -491,7 +494,7 @@ public class MachineService {
                     return null;
                 }
             }
-            if (repository.existsAt(worldName, x, y, z)) {
+            if (isOccupiedChunk(worldName, x >> 4, z >> 4) && repository.existsAt(worldName, x, y, z)) {
                 return null;
             }
             UUID id = UUID.randomUUID();
@@ -555,7 +558,9 @@ public class MachineService {
             synchronized (removed.dbLock) {
                 repository.deleteById(id);
             }
-            if (repository.findByChunk(coord.worldName(), coord.chunkX(), coord.chunkZ()).isEmpty()) {
+            Set<UUID> liveInChunk = machinesByChunk.get(coord);
+            if ((liveInChunk == null || liveInChunk.isEmpty())
+                    && repository.findByChunk(coord.worldName(), coord.chunkX(), coord.chunkZ()).isEmpty()) {
                 unmarkChunkOccupied(coord.worldName(), coord.chunkX(), coord.chunkZ());
             }
         });
@@ -569,6 +574,9 @@ public class MachineService {
         if (destroyMachine(id)) {
             return CompletableFuture.completedFuture(true);
         }
+        if (stopping || dbExecutor.isShutdown()) {
+            return CompletableFuture.completedFuture(false);
+        }
         return CompletableFuture.supplyAsync(() -> {
             var existing = repository.findById(id);
             if (existing.isEmpty()) {
@@ -579,7 +587,10 @@ public class MachineService {
             if (deleted) {
                 int cx = rec.x() >> 4;
                 int cz = rec.z() >> 4;
-                if (repository.findByChunk(rec.worldName(), cx, cz).isEmpty()) {
+                MachineRepository.ChunkCoord coord = new MachineRepository.ChunkCoord(rec.worldName(), cx, cz);
+                Set<UUID> liveInChunk = machinesByChunk.get(coord);
+                if ((liveInChunk == null || liveInChunk.isEmpty())
+                        && repository.findByChunk(rec.worldName(), cx, cz).isEmpty()) {
                     unmarkChunkOccupied(rec.worldName(), cx, cz);
                 }
             }
@@ -591,6 +602,9 @@ public class MachineService {
      * Lists all machines from the database, merging live state for machines currently loaded in memory.
      */
     public CompletableFuture<List<MachineListEntry>> listAllMachinesAsync() {
+        if (stopping || dbExecutor.isShutdown()) {
+            return CompletableFuture.completedFuture(Collections.emptyList());
+        }
         return CompletableFuture.supplyAsync(() -> {
             List<MachineRecord> dbRecords = repository.findAll();
             Map<UUID, MachineListEntry> merged = new LinkedHashMap<>();
@@ -663,8 +677,6 @@ public class MachineService {
                     // so zero map packets are sent until a player turns back toward the machine.
                     screen.updateBytes(bytes, Collections.emptySet());
                 }
-            } else if (screen.hasStaleViewers() && viewedByPlayer) {
-                screen.syncStaleViewers(viewingPlayers);
             }
         }
     }

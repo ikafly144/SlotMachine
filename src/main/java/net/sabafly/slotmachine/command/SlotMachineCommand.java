@@ -222,6 +222,9 @@ public class SlotMachineCommand {
                                 .executes(ctx -> {
                                     CommandSender sender = ctx.getSource().getSender();
                                     machineService.listAllMachinesAsync().thenAccept(all -> {
+                                        if (sender instanceof Player p && !p.isOnline()) {
+                                            return;
+                                        }
                                         sender.sendMessage(messages.get("command.machine-list-header",
                                                 Placeholder.unparsed("count", String.valueOf(all.size()))));
                                         for (var entry : all) {
@@ -239,6 +242,9 @@ public class SlotMachineCommand {
                                                     Placeholder.unparsed("setting", String.valueOf(rec.settingId())))
                                                     .append(status));
                                         }
+                                    }).exceptionally(ex -> {
+                                        plugin.getLogger().warning("Failed to list machines: " + ex.getMessage());
+                                        return null;
                                     });
                                     return 1;
                                 }))
@@ -260,12 +266,18 @@ public class SlotMachineCommand {
                                                 return 0;
                                             }
                                             machineService.destroyMachineIncludingUnloaded(id).thenAccept(removed -> {
+                                                if (sender instanceof Player p && !p.isOnline()) {
+                                                    return;
+                                                }
                                                 if (removed) {
                                                     sender.sendMessage(messages.get("command.machine-removed",
                                                             Placeholder.unparsed("id", raw)));
                                                 } else {
                                                     sender.sendMessage(messages.get("command.machine-not-found"));
                                                 }
+                                            }).exceptionally(ex -> {
+                                                plugin.getLogger().warning("Failed to remove machine " + raw + ": " + ex.getMessage());
+                                                return null;
                                             });
                                             return 1;
                                         }))))
