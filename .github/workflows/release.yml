@@ -94,7 +94,12 @@ jobs:
             ARGS+=(--prerelease)
           fi
 
-          gh release create "${ARGS[@]}"
+          if gh release view "$TAG_NAME" > /dev/null 2>&1; then
+            echo "GitHub Release ${TAG_NAME} already exists; reusing it and ensuring JAR asset is uploaded."
+            gh release upload "$TAG_NAME" "$JAR_PATH" --clobber
+          else
+            gh release create "${ARGS[@]}"
+          fi
 
           gh release view "$TAG_NAME" --json body,url > release_info.json
           python3 - << 'EOF'
