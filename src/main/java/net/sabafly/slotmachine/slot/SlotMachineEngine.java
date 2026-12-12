@@ -71,6 +71,14 @@ public interface SlotMachineEngine {
         return false;
     }
 
+    default boolean showTray() {
+        return true;
+    }
+
+    default boolean requiresPurchasePermissionOnly() {
+        return false;
+    }
+
     default boolean isSeatedClickButton(int px, int py) {
         return false;
     }

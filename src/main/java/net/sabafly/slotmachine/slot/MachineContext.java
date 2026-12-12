@@ -21,6 +21,12 @@ public interface MachineContext {
 
     void requestWithdraw();
 
+    default void requestOpenPrizeMenu() {
+    }
+
+    default void requestOpenExchangeMenu() {
+    }
+
     default void spawnParticle(
             String particleKey,
             double rightOffset,

@@ -51,7 +51,7 @@ public class VirtualScreen {
     private final BlockFace facing;
     private final boolean visible;
     private final boolean glowing;
-    private final VirtualTrayDisplay trayDisplay;
+    private final @Nullable VirtualTrayDisplay trayDisplay;
     private final VirtualOverlayDisplay overlayDisplay;
 
     private final Object viewerLock = new Object();
@@ -85,6 +85,22 @@ public class VirtualScreen {
             LongFunction<Component> trayTextFormatter,
             boolean compactTray
     ) {
+        this(machineId, worldName, x, y, z, facing, visible, glowing, trayTextFormatter, compactTray, true);
+    }
+
+    public VirtualScreen(
+            UUID machineId,
+            String worldName,
+            int x,
+            int y,
+            int z,
+            BlockFace facing,
+            boolean visible,
+            boolean glowing,
+            LongFunction<Component> trayTextFormatter,
+            boolean compactTray,
+            boolean showTray
+    ) {
         this.machineId = machineId;
         this.entityId = NEXT_ENTITY_ID.incrementAndGet();
         this.entityUuid = UUID.randomUUID();
@@ -96,7 +112,7 @@ public class VirtualScreen {
         this.facing = facing;
         this.visible = visible;
         this.glowing = glowing;
-        this.trayDisplay = new VirtualTrayDisplay(x, y, z, facing, trayTextFormatter, compactTray);
+        this.trayDisplay = showTray ? new VirtualTrayDisplay(x, y, z, facing, trayTextFormatter, compactTray) : null;
         this.overlayDisplay = new VirtualOverlayDisplay(x, y, z, facing, visible);
     }
 
@@ -159,7 +175,9 @@ public class VirtualScreen {
             if (destroyed) {
                 return;
             }
-            trayDisplay.updateTray(trayCoins, viewers);
+            if (trayDisplay != null) {
+                trayDisplay.updateTray(trayCoins, viewers);
+            }
         }
     }
 
@@ -233,7 +251,9 @@ public class VirtualScreen {
             pm.sendPacket(player, spawnPacket);
             pm.sendPacket(player, metaPacket);
             pm.sendPacket(player, mapPacket);
-            trayDisplay.spawnFor(player);
+            if (trayDisplay != null) {
+                trayDisplay.spawnFor(player);
+            }
             overlayDisplay.spawnFor(player);
         }
     }
@@ -245,7 +265,9 @@ public class VirtualScreen {
             }
             WrapperPlayServerDestroyEntities destroyPacket = new WrapperPlayServerDestroyEntities(entityId);
             PacketEvents.getAPI().getPlayerManager().sendPacket(player, destroyPacket);
-            trayDisplay.destroyFor(player);
+            if (trayDisplay != null) {
+                trayDisplay.destroyFor(player);
+            }
             overlayDisplay.destroyFor(player);
         }
     }
@@ -262,7 +284,9 @@ public class VirtualScreen {
                     PacketEvents.getAPI().getPlayerManager().sendPacket(player, destroyPacket);
                 }
             }
-            trayDisplay.destroyForAll(snapshot);
+            if (trayDisplay != null) {
+                trayDisplay.destroyForAll(snapshot);
+            }
             overlayDisplay.destroyForAll(snapshot);
         }
     }

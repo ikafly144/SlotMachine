@@ -97,6 +97,8 @@ paperPluginYaml {
                 "slotmachine.place" to true,
                 "slotmachine.reload" to true,
                 "slotmachine.give" to true,
+                "slotmachine.command.prize_menu" to true,
+                "slotmachine.command.exchange" to true,
                 "slotmachine.prize_menu.others" to true,
                 "slotmachine.exchange.others" to true,
                 "slotmachine.medal" to true,
@@ -121,6 +123,14 @@ paperPluginYaml {
         }
         register("slotmachine.give") {
             description = "Give SlotMachine admin items"
+            default = Permission.Default.OP
+        }
+        register("slotmachine.command.prize_menu") {
+            description = "Open the prize menu via command"
+            default = Permission.Default.OP
+        }
+        register("slotmachine.command.exchange") {
+            description = "Open the exchange menu via command"
             default = Permission.Default.OP
         }
         register("slotmachine.prize_menu.others") {

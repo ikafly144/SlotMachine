@@ -21,6 +21,7 @@ import net.sabafly.slotmachine.service.EconomyService;
 import net.sabafly.slotmachine.service.MachineService;
 import net.sabafly.slotmachine.service.MedalService;
 import net.sabafly.slotmachine.service.PrizeService;
+import net.sabafly.slotmachine.service.TicketService;
 import net.sabafly.slotmachine.slot.SlotMachineRegistry;
 import net.sabafly.slotmachine.slot.SlotMachineType;
 import org.bukkit.Bukkit;
@@ -38,6 +39,7 @@ public class SlotMachineCommand {
     private final MedalService medalService;
     private final MachineService machineService;
     private final PrizeService prizeService;
+    private final TicketService ticketService;
     private final EconomyService economy;
     private final MessageService messages;
     private final AdminItemService adminItemService;
@@ -48,6 +50,7 @@ public class SlotMachineCommand {
             MedalService medalService,
             MachineService machineService,
             PrizeService prizeService,
+            TicketService ticketService,
             EconomyService economy,
             MessageService messages,
             AdminItemService adminItemService,
@@ -57,6 +60,7 @@ public class SlotMachineCommand {
         this.medalService = medalService;
         this.machineService = machineService;
         this.prizeService = prizeService;
+        this.ticketService = ticketService;
         this.economy = economy;
         this.messages = messages;
         this.adminItemService = adminItemService;
@@ -112,11 +116,11 @@ public class SlotMachineCommand {
                                                     return executeGivePlacer(sender, target, ctx.getArgument("type", Key.class));
                                                 })))))
                 .then(Commands.literal("prize_menu")
-                        .requires(src -> src.getSender().hasPermission(Permissions.PURCHASE)
+                        .requires(src -> src.getSender().hasPermission(Permissions.COMMAND_PRIZE_MENU)
                                 || src.getSender().hasPermission(Permissions.PRIZE_MENU_OTHERS))
                         .executes(ctx -> {
                             CommandSender sender = ctx.getSource().getSender();
-                            if (!sender.hasPermission(Permissions.PURCHASE)) {
+                            if (!sender.hasPermission(Permissions.COMMAND_PRIZE_MENU)) {
                                 sender.sendMessage(messages.get("command.no-permission"));
                                 return 0;
                             }
@@ -136,11 +140,11 @@ public class SlotMachineCommand {
                                     return 1;
                                 })))
                 .then(Commands.literal("exchange")
-                        .requires(src -> src.getSender().hasPermission(Permissions.PURCHASE)
+                        .requires(src -> src.getSender().hasPermission(Permissions.COMMAND_EXCHANGE)
                                 || src.getSender().hasPermission(Permissions.EXCHANGE_OTHERS))
                         .executes(ctx -> {
                             CommandSender sender = ctx.getSource().getSender();
-                            if (!sender.hasPermission(Permissions.PURCHASE)) {
+                            if (!sender.hasPermission(Permissions.COMMAND_EXCHANGE)) {
                                 sender.sendMessage(messages.get("command.no-permission"));
                                 return 0;
                             }
@@ -321,7 +325,7 @@ public class SlotMachineCommand {
 
     private void openPrizeMenu(Player player) {
         player.getScheduler().run(plugin, task -> {
-            PrizeMenu menu = new PrizeMenu(plugin, player, 1, medalService, prizeService, messages);
+            PrizeMenu menu = new PrizeMenu(plugin, player, 1, medalService, prizeService, ticketService, messages);
             player.openInventory(menu.getInventory());
         }, null);
     }

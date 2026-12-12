@@ -39,6 +39,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.BooleanSupplier;
 
 public class MachineService {
@@ -127,6 +128,8 @@ public class MachineService {
     private ScheduledTask tickTask;
     private ScheduledTask saveTask;
     private BiConsumer<Player, ManagedMachine> adminInspectHandler;
+    private volatile @Nullable Consumer<Player> prizeMenuOpener;
+    private volatile @Nullable Consumer<Player> exchangeMenuOpener;
 
     public MachineService(
             Plugin plugin,
@@ -154,6 +157,14 @@ public class MachineService {
 
     public void setAdminInspectHandler(BiConsumer<Player, ManagedMachine> handler) {
         this.adminInspectHandler = handler;
+    }
+
+    public void setPrizeMenuOpener(@Nullable Consumer<Player> prizeMenuOpener) {
+        this.prizeMenuOpener = prizeMenuOpener;
+    }
+
+    public void setExchangeMenuOpener(@Nullable Consumer<Player> exchangeMenuOpener) {
+        this.exchangeMenuOpener = exchangeMenuOpener;
     }
 
     public SlotMachineRegistry getRegistry() {
@@ -216,9 +227,12 @@ public class MachineService {
                     rec.frameVisible(),
                     rec.frameGlowing(),
                     this::formatTrayCount,
-                    engine.useCompactTray()
+                    engine.useCompactTray(),
+                    engine.showTray()
             );
-            screen.updateTray(engine.getTray());
+            if (engine.showTray()) {
+                screen.updateTray(engine.getTray());
+            }
             screen.updateOverlay(engine.getOverlayLines(0L), engine.getOverlayItems(0L), engine.getOverlayMobs(0L));
             ManagedMachine managed = new ManagedMachine(rec.id(), type, engine, screen);
             machines.put(rec.id(), managed);
@@ -274,7 +288,8 @@ public class MachineService {
                     false,
                     false,
                     this::formatTrayCount,
-                    engine.useCompactTray()
+                    engine.useCompactTray(),
+                    engine.showTray()
             );
             screen.updateOverlay(engine.getOverlayLines(0L), engine.getOverlayItems(0L), engine.getOverlayMobs(0L));
             ManagedMachine managed = new ManagedMachine(id, type, engine, screen);
@@ -405,7 +420,15 @@ public class MachineService {
             return;
         }
 
-        if (!player.hasPermission(Permissions.PLAY)) return;
+        String requiredPerm = machine.engine().requiresPurchasePermissionOnly()
+                ? Permissions.PURCHASE
+                : Permissions.PLAY;
+        if (!player.hasPermission(requiredPerm)) {
+            if (machine.engine().requiresPurchasePermissionOnly()) {
+                player.sendMessage(messages.get("command.no-permission"));
+            }
+            return;
+        }
 
         machine.markActive(px, py);
         if (machine.engine().isDebug()) {
@@ -474,6 +497,28 @@ public class MachineService {
             public void requestWithdraw() {
                 if (player != null) {
                     handleWithdraw(player, machine);
+                }
+            }
+
+            @Override
+            public void requestOpenPrizeMenu() {
+                if (player != null && prizeMenuOpener != null) {
+                    if (!player.hasPermission(Permissions.PURCHASE)) {
+                        player.sendMessage(messages.get("command.no-permission"));
+                        return;
+                    }
+                    prizeMenuOpener.accept(player);
+                }
+            }
+
+            @Override
+            public void requestOpenExchangeMenu() {
+                if (player != null && exchangeMenuOpener != null) {
+                    if (!player.hasPermission(Permissions.PURCHASE)) {
+                        player.sendMessage(messages.get("command.no-permission"));
+                        return;
+                    }
+                    exchangeMenuOpener.accept(player);
                 }
             }
 
