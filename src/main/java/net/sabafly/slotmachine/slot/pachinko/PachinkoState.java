@@ -6,6 +6,8 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.random.RandomGenerator;
 
 public class PachinkoState {
     private static final Gson GSON = new Gson();
@@ -217,19 +219,46 @@ public class PachinkoState {
         return parsed;
     }
 
+    public void randomizeInitialReels(RandomGenerator rng) {
+        applyStoppedReelIndices(PachinkoStaging.pickRandomNonWinIndices(rng));
+    }
+
+    public void applyStoppedReelIndices(int[] indices) {
+        int c0 = PachinkoStaging.wrapIndex(indices[0]);
+        int c1 = PachinkoStaging.wrapIndex(indices[1]);
+        int c2 = PachinkoStaging.wrapIndex(indices[2]);
+        this.targetIndices = new int[]{c0, c1, c2};
+        this.reelOffset = new double[]{c0, c1, c2};
+        this.reelStopStartOffset = new double[]{c0, c1, c2};
+        this.reelStopTargetOffset = new double[]{c0, c1, c2};
+        this.displayDigits = new int[]{
+                PachinkoStaging.digitAt(0, c0),
+                PachinkoStaging.digitAt(1, c1),
+                PachinkoStaging.digitAt(2, c2)
+        };
+        this.reelStopped = new boolean[]{true, true, true};
+        this.reelStopping = new boolean[]{false, false, false};
+    }
+
+    private static PachinkoState createRandomizedDefault() {
+        PachinkoState state = new PachinkoState();
+        state.randomizeInitialReels(ThreadLocalRandom.current());
+        return state;
+    }
+
     public static PachinkoState fromJson(@Nullable String json) {
         if (json == null || json.isBlank()) {
-            return new PachinkoState();
+            return createRandomizedDefault();
         }
         try {
             PachinkoState parsed = GSON.fromJson(json, PachinkoState.class);
             if (parsed == null) {
-                return new PachinkoState();
+                return createRandomizedDefault();
             }
             parsed.sanitize();
             return parsed;
         } catch (JsonSyntaxException e) {
-            return new PachinkoState();
+            return createRandomizedDefault();
         }
     }
 
