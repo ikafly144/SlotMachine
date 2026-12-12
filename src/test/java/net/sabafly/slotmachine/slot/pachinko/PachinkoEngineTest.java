@@ -15,6 +15,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -416,9 +417,13 @@ class PachinkoEngineTest {
         };
 
         Set<PachinkoState.Phase> visited = EnumSet.noneOf(PachinkoState.Phase.class);
+        int hpOnRevivalEntry = -1;
         for (int t = 0; t < 3000; t++) {
             engine.tickWithRandom(t, rng, ctx);
             PachinkoState cur = engine.getStateSnapshot();
+            if (cur.phase == PachinkoState.Phase.REVIVAL && hpOnRevivalEntry < 0) {
+                hpOnRevivalEntry = cur.playerHp;
+            }
             visited.add(cur.phase);
             if (cur.phase == PachinkoState.Phase.JACKPOT_INTRO) {
                 break;
@@ -426,6 +431,8 @@ class PachinkoEngineTest {
         }
         assertTrue(visited.contains(PachinkoState.Phase.BATTLE_DEFEAT));
         assertTrue(visited.contains(PachinkoState.Phase.REVIVAL));
+        assertEquals(PachinkoState.MAX_PLAYER_HP, hpOnRevivalEntry,
+                "Entering REVIVAL must immediately restore playerHp to MAX_PLAYER_HP");
         assertTrue(spawnedParticles.contains("totem_of_undying"));
     }
 
@@ -765,6 +772,8 @@ class PachinkoEngineTest {
             fastTicks = t + 1;
             if (fastEngine.getStateSnapshot().stRemaining == 7) break;
         }
+        assertEquals(7, fastEngine.getStateSnapshot().stRemaining,
+                "Fast ST spin must finish and decrement stRemaining from 8 to 7");
         assertFalse(fastSounds.contains(SlotSound.PACHINKO_ST_HEARTBEAT),
                 "Fast ST zone (>3 remaining) must not play heartbeat SE");
 
@@ -793,6 +802,8 @@ class PachinkoEngineTest {
             lastTicks = t + 1;
             if (lastEngine.getStateSnapshot().stRemaining == 1) break;
         }
+        assertEquals(1, lastEngine.getStateSnapshot().stRemaining,
+                "LAST 3 ST spin must finish and decrement stRemaining from 2 to 1");
         assertTrue(lastSounds.contains(SlotSound.PACHINKO_ST_HEARTBEAT),
                 "LAST 3 ST tension zone must play PACHINKO_ST_HEARTBEAT");
         assertTrue(lastTicks > fastTicks + 15,
@@ -843,5 +854,172 @@ class PachinkoEngineTest {
                 "Non-PUSH reaches should still be able to win (no 0% dead cue)");
         assertTrue(stEvenHits > 0 && stEvenMisses > 0,
                 "ST even-digit reaches should be able to win (no 0% dead cue)");
+    }
+
+    @Test
+    void normalDrawnHesoReserveDoesNotDecrementStRemaining() {
+        PachinkoState st = new PachinkoState();
+        st.mode = PachinkoState.Mode.ST;
+        st.stRemaining = 5;
+        PachinkoStaging.ReserveEntry normalMiss = new PachinkoStaging.ReserveEntry(
+                false, false, 0, false, PachinkoStaging.ReserveColor.WHITE, 0,
+                PachinkoStaging.WeaponTier.IRON_SWORD, PachinkoStaging.WitherAttack.BLUE_SKULL,
+                PachinkoStaging.AllyType.NONE, false, false, false, 2,
+                PachinkoStaging.PayLine.CENTER, PachinkoStaging.CutInColor.BLUE, false, false, false
+        );
+        st.hesoReserves.add(normalMiss);
+
+        PachinkoEngine engine = new PachinkoEngine(
+                PachinkoMachineType.ID, 4, st, new SlotStats(), () -> 5
+        );
+        Random rng = new Random(11);
+        for (int t = 0; t < 250; t++) {
+            engine.tickWithRandom(t, rng, MachineContext.NOOP);
+            PachinkoState snap = engine.getStateSnapshot();
+            if (snap.hesoReserves.isEmpty() && snap.phase == PachinkoState.Phase.IDLE) {
+                break;
+            }
+        }
+        assertEquals(5, engine.getStateSnapshot().stRemaining,
+                "Normal-drawn heso reserve must not consume an ST spin");
+
+        // Now enqueue a denchu ST reserve and verify stRemaining decrements to 4
+        PachinkoStaging.ReserveEntry stMiss = new PachinkoStaging.ReserveEntry(
+                false, false, 0, false, PachinkoStaging.ReserveColor.WHITE, 0,
+                PachinkoStaging.WeaponTier.IRON_SWORD, PachinkoStaging.WitherAttack.BLUE_SKULL,
+                PachinkoStaging.AllyType.NONE, false, false, false, 2,
+                PachinkoStaging.PayLine.CENTER, PachinkoStaging.CutInColor.BLUE, false, false, true
+        );
+        st.denchuReserves.add(stMiss);
+        for (int t = 250; t < 500; t++) {
+            engine.tickWithRandom(t, rng, MachineContext.NOOP);
+            if (engine.getStateSnapshot().stRemaining == 4) {
+                break;
+            }
+        }
+        assertEquals(4, engine.getStateSnapshot().stRemaining,
+                "Denchu ST reserve must decrement stRemaining");
+    }
+
+    @Test
+    void cancelPlayPausesReserveConsumptionUntilResumed() {
+        PachinkoState st = new PachinkoState();
+        st.hesoReserves.add(new PachinkoStaging.ReserveEntry(
+                false, false, 0, false, PachinkoStaging.ReserveColor.WHITE, 0,
+                PachinkoStaging.WeaponTier.IRON_SWORD, PachinkoStaging.WitherAttack.BLUE_SKULL,
+                PachinkoStaging.AllyType.NONE, false, false, false, 2,
+                PachinkoStaging.PayLine.CENTER, PachinkoStaging.CutInColor.BLUE, false, false, false
+        ));
+        PachinkoEngine engine = new PachinkoEngine(
+                PachinkoMachineType.ID, 4, st, new SlotStats(), () -> 5
+        );
+
+        engine.cancelPlay();
+        Random rng = new Random(21);
+        for (int t = 0; t < 30; t++) {
+            engine.tickWithRandom(t, rng, MachineContext.NOOP);
+        }
+        PachinkoState paused = engine.getStateSnapshot();
+        assertEquals(PachinkoState.Phase.IDLE, paused.phase,
+                "Reserves must stay paused after cancelPlay()");
+        assertEquals(1, paused.hesoReserves.size(),
+                "Queued reserve must not be consumed while pausedByCancel is active");
+
+        engine.onSeatChanged(true);
+        for (int t = 30; t < 40; t++) {
+            engine.tickWithRandom(t, rng, MachineContext.NOOP);
+        }
+        assertNotEquals(PachinkoState.Phase.IDLE, engine.getStateSnapshot().phase,
+                "Reseating should resume reserve consumption");
+    }
+
+    @Test
+    void conversionRateLocksWhileBalanceHeldAndRestoresExactStatsOnRollback() {
+        AtomicInteger configuredRate = new AtomicInteger(5);
+        SlotStats stats = new SlotStats();
+        PachinkoEngine engine = new PachinkoEngine(
+                PachinkoMachineType.ID, 4, new PachinkoState(), stats, configuredRate::get
+        );
+
+        engine.addMedals(10); // 50 balls at rate 5
+        for (int t = 0; t < 20; t++) {
+            engine.tickWithRandom(t, new Random(1), MachineContext.NOOP);
+        }
+        assertEquals(50, engine.getCredit());
+
+        // Simulate config reload changing rate to 10 while balance is still held
+        configuredRate.set(10);
+        assertEquals(5, engine.getBallsPerMedal(),
+                "Rate must stay locked at 5 while ball balance is non-zero");
+
+        CashoutResult res = engine.tryCashOut();
+        assertNotNull(res);
+        assertEquals(10, res.coins(), "Cashout must use locked rate (50 / 5 = 10 medals)");
+        assertEquals(10, stats.totalPayOut);
+
+        // Simulate cashout failure rollback with exact cashed-out medals
+        engine.restoreCashedOutCoins(res.creditCoins(), res.trayCoins(), res.coins());
+        assertEquals(50, engine.getCredit());
+        assertEquals(0, stats.totalPayOut,
+                "Rollback must subtract exact cashedOutMedals from totalPayOut");
+        assertEquals(5, engine.getBallsPerMedal(),
+                "Rate remains locked after rollback because balance is restored");
+
+        // Complete cashout to 0 balls -> rate unlocks to new configured value (10)
+        CashoutResult finalCashout = engine.tryCashOut();
+        assertNotNull(finalCashout);
+        assertEquals(0, engine.getCredit());
+        assertEquals(0, engine.getTray());
+        assertEquals(10, engine.getBallsPerMedal(),
+                "Once balance reaches 0, new configured rate (10) must take effect");
+    }
+
+    @Test
+    void machineTypeRestoreClearsTransientSeatedAndShootingFlags() {
+        PachinkoMachineType type = new PachinkoMachineType(() -> 5);
+        PachinkoState st = new PachinkoState();
+        st.seated = true;
+        st.shooting = true;
+        PachinkoEngine original = new PachinkoEngine(
+                PachinkoMachineType.ID, 4, st, new SlotStats(), () -> 5
+        );
+        MachineSnapshot snapshot = original.snapshot();
+
+        PachinkoEngine restored = (PachinkoEngine) type.createEngine(
+                snapshot.settingId(), snapshot.coin(), snapshot.tray(), snapshot.payOut(),
+                snapshot.gameCount(), snapshot.stateJson(), snapshot.stats()
+        );
+        PachinkoState restoredState = restored.getStateSnapshot();
+        assertFalse(restoredState.seated, "Restored machine must not retain stale seated=true");
+        assertFalse(restoredState.shooting, "Restored machine must not retain stale shooting=true");
+    }
+
+    @Test
+    void stResultRevivalUpdatesTargetIndicesToWinningSevenLine() {
+        PachinkoState st = new PachinkoState();
+        st.mode = PachinkoState.Mode.ST;
+        st.stRemaining = 0;
+        st.phase = PachinkoState.Phase.ST_RESULT;
+        st.phaseTicks = 50;
+        st.stResultRevival = true;
+        st.targetIndices = new int[]{0, 1, 2}; // non-winning miss indices
+
+        PachinkoEngine engine = new PachinkoEngine(
+                PachinkoMachineType.ID, 4, st, new SlotStats(), () -> 5
+        );
+        Random rng = new Random(99);
+        for (int t = 0; t < 10; t++) {
+            engine.tickWithRandom(t, rng, MachineContext.NOOP);
+            if (engine.getStateSnapshot().phase == PachinkoState.Phase.REVIVAL) {
+                break;
+            }
+        }
+        PachinkoState after = engine.getStateSnapshot();
+        assertEquals(PachinkoState.Phase.REVIVAL, after.phase);
+        assertEquals(7, after.currentReachDigit);
+        assertEquals(PachinkoStaging.PayLine.CENTER, after.currentPayLine);
+        assertEquals(7, PachinkoStaging.digitAt(0, after.targetIndices[0]));
+        assertEquals(7, PachinkoStaging.digitAt(1, after.targetIndices[1]));
+        assertEquals(7, PachinkoStaging.digitAt(2, after.targetIndices[2]));
     }
 }

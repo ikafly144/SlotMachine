@@ -32,21 +32,24 @@ public class VirtualSeatManager {
     public record SeatSession(UUID playerId, UUID machineId, int seatEntityId) {
     }
 
+    public record SeatResult(boolean seated, @Nullable SeatSession replacedSession) {
+    }
+
     private final Map<UUID, SeatSession> byPlayer = new ConcurrentHashMap<>();
     private final Map<UUID, SeatSession> byMachine = new ConcurrentHashMap<>();
 
-    public synchronized boolean seat(Player player, VirtualScreen screen) {
+    public synchronized SeatResult seat(Player player, VirtualScreen screen) {
         UUID playerId = player.getUniqueId();
         UUID machineId = screen.getMachineId();
 
         SeatSession existingMachineSeat = byMachine.get(machineId);
         if (existingMachineSeat != null) {
             if (existingMachineSeat.playerId().equals(playerId)) {
-                return true;
+                return new SeatResult(true, null);
             }
             Player occupant = Bukkit.getPlayer(existingMachineSeat.playerId());
             if (occupant != null && occupant.isOnline()) {
-                return false;
+                return new SeatResult(false, null);
             }
             removeSeatInternal(existingMachineSeat, false);
         }
@@ -85,7 +88,7 @@ public class VirtualSeatManager {
         SeatSession session = new SeatSession(playerId, machineId, seatEntityId);
         byPlayer.put(playerId, session);
         byMachine.put(machineId, session);
-        return true;
+        return new SeatResult(true, existingPlayerSeat);
     }
 
     public synchronized @Nullable SeatSession unseatPlayer(UUID playerId, boolean sendPackets) {
@@ -95,6 +98,24 @@ public class VirtualSeatManager {
         }
         removeSeatInternal(session, sendPackets);
         return session;
+    }
+
+    public synchronized boolean unseatIfMatches(SeatSession expected, boolean sendPackets) {
+        SeatSession current = byPlayer.get(expected.playerId());
+        if (!expected.equals(current)) {
+            return false;
+        }
+        removeSeatInternal(current, sendPackets);
+        return true;
+    }
+
+    public synchronized @Nullable SeatSession unseatPlayerAtMachine(UUID playerId, UUID machineId, boolean sendPackets) {
+        SeatSession current = byPlayer.get(playerId);
+        if (current == null || !current.machineId().equals(machineId)) {
+            return null;
+        }
+        removeSeatInternal(current, sendPackets);
+        return current;
     }
 
     public synchronized @Nullable SeatSession unseatMachine(UUID machineId) {

@@ -64,6 +64,7 @@ item:
 
 display:
   tray-count: "<gold><bold><count>枚</bold></gold>"
+  tray-count-balls: "<gold><bold><count>玉</bold></gold>"
 
 menu:
   prize-title: "<dark_gray>景品交換所 (ページ <page>/<max_page>)</dark_gray>"

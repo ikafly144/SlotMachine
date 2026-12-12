@@ -105,10 +105,24 @@ public class PachinkoEngine implements SlotMachineEngine {
         this.state = state;
         this.stats = stats;
         this.ballsPerMedalSupplier = ballsPerMedalSupplier;
+        if ((state.coin > 0 || state.tray > 0 || state.payOut > 0) && state.lockedBallsPerMedal <= 0) {
+            state.lockedBallsPerMedal = Math.max(1, ballsPerMedalSupplier.getAsInt());
+        }
     }
 
-    public int getBallsPerMedal() {
+    public synchronized int getBallsPerMedal() {
+        if (hasAnyBallBalance()) {
+            if (state.lockedBallsPerMedal <= 0) {
+                state.lockedBallsPerMedal = Math.max(1, ballsPerMedalSupplier.getAsInt());
+            }
+            return state.lockedBallsPerMedal;
+        }
+        state.lockedBallsPerMedal = 0;
         return Math.max(1, ballsPerMedalSupplier.getAsInt());
+    }
+
+    private boolean hasAnyBallBalance() {
+        return state.coin > 0 || state.tray > 0 || state.payOut > 0 || animator.activeBallCount() > 0;
     }
 
     @Override
@@ -127,6 +141,11 @@ public class PachinkoEngine implements SlotMachineEngine {
     }
 
     @Override
+    public String trayCountMessageKey() {
+        return "display.tray-count-balls";
+    }
+
+    @Override
     public synchronized boolean isSeatedClickButton(int px, int py) {
         PachinkoScreenRenderer.ButtonAction action = PachinkoScreenRenderer.hitTest(px, py);
         if (action == null) {
@@ -141,7 +160,9 @@ public class PachinkoEngine implements SlotMachineEngine {
     @Override
     public synchronized void onSeatChanged(boolean seated) {
         state.seated = seated;
-        if (!seated) {
+        if (seated) {
+            state.pausedByCancel = false;
+        } else {
             state.shooting = false;
             prevInputLeft = false;
             prevInputRight = false;
@@ -170,6 +191,9 @@ public class PachinkoEngine implements SlotMachineEngine {
             triggerPushReveal(context);
         }
 
+        if (jump) {
+            state.pausedByCancel = false;
+        }
         if (jump && (state.coin + state.tray) <= 0) {
             if (!prevInputJump) {
                 context.playPlayerSound(Key.key("block.note_block.didgeridoo"), 0.9f, 1.0f);
@@ -601,6 +625,8 @@ public class PachinkoEngine implements SlotMachineEngine {
     @Override
     public synchronized void addPayout(long amount) {
         if (amount > 0) {
+            int rate = getBallsPerMedal();
+            state.lockedBallsPerMedal = rate;
             state.payOut += amount;
         }
     }
@@ -608,7 +634,9 @@ public class PachinkoEngine implements SlotMachineEngine {
     @Override
     public synchronized void addMedals(long medals) {
         if (medals > 0) {
-            state.payOut += medals * getBallsPerMedal();
+            int rate = getBallsPerMedal();
+            state.lockedBallsPerMedal = rate;
+            state.payOut += medals * rate;
         }
     }
 
@@ -647,6 +675,9 @@ public class PachinkoEngine implements SlotMachineEngine {
 
         state.tray -= trayDeducted;
         state.coin -= creditDeducted;
+        if (!hasAnyBallBalance()) {
+            state.lockedBallsPerMedal = 0;
+        }
         if (wholeMedals > 0) {
             stats.totalPayOut += wholeMedals;
         }
@@ -657,20 +688,32 @@ public class PachinkoEngine implements SlotMachineEngine {
     public synchronized void restoreCashedOutCoins(long creditAmount, long trayAmount) {
         long rate = getBallsPerMedal();
         long restoredBalls = Math.max(0L, creditAmount) + Math.max(0L, trayAmount);
+        restoreCashedOutCoins(creditAmount, trayAmount, restoredBalls / rate);
+    }
+
+    @Override
+    public synchronized void restoreCashedOutCoins(long creditAmount, long trayAmount, long cashedOutMedals) {
+        long restoredBalls = Math.max(0L, creditAmount) + Math.max(0L, trayAmount);
+        if (restoredBalls > 0 && state.lockedBallsPerMedal <= 0) {
+            long inferredRate = cashedOutMedals > 0 ? Math.max(1L, restoredBalls / cashedOutMedals) : getBallsPerMedal();
+            state.lockedBallsPerMedal = (int) Math.min(Integer.MAX_VALUE, inferredRate);
+        }
         if (creditAmount > 0) {
             state.coin += creditAmount;
         }
         if (trayAmount > 0) {
             state.tray += trayAmount;
         }
-        if (restoredBalls > 0) {
-            stats.totalPayOut = Math.max(0L, stats.totalPayOut - (restoredBalls / rate));
+        if (cashedOutMedals > 0) {
+            stats.totalPayOut = Math.max(0L, stats.totalPayOut - cashedOutMedals);
         }
     }
 
     @Override
     public synchronized void cancelPlay() {
         state.shooting = false;
+        state.pausedByCancel = true;
+        state.currentSpinConsumesSt = false;
         animator.clearBalls();
         state.phase = PachinkoState.Phase.IDLE;
         state.phaseTicks = 0;
@@ -713,6 +756,9 @@ public class PachinkoEngine implements SlotMachineEngine {
         state.rushStreak = 0;
         state.rushTotalPayout = 0;
         state.stResultRevival = false;
+        state.lockedBallsPerMedal = 0;
+        state.currentSpinConsumesSt = false;
+        state.pausedByCancel = false;
         state.hesoReserves.clear();
         state.denchuReserves.clear();
         state.phase = PachinkoState.Phase.IDLE;
@@ -901,6 +947,7 @@ public class PachinkoEngine implements SlotMachineEngine {
     private void handleBallHit(PachinkoBallAnimator.HitType hit, RandomGenerator rng, MachineContext context) {
         switch (hit) {
             case HESO -> {
+                state.pausedByCancel = false;
                 state.payOut += PachinkoSpec.HESO_PAYOUT;
                 if (state.hesoReserves.size() < PachinkoSpec.MAX_RESERVES) {
                     PachinkoStaging.ReserveEntry entry = createReserveEntry(rng, state.mode == PachinkoState.Mode.ST);
@@ -916,6 +963,7 @@ public class PachinkoEngine implements SlotMachineEngine {
                 }
             }
             case DENCHU -> {
+                state.pausedByCancel = false;
                 state.payOut += PachinkoSpec.DENCHU_PAYOUT;
                 if (state.denchuReserves.size() < PachinkoSpec.MAX_RESERVES) {
                     PachinkoStaging.ReserveEntry entry = createReserveEntry(rng, true);
@@ -967,10 +1015,14 @@ public class PachinkoEngine implements SlotMachineEngine {
         boolean inSt = state.mode == PachinkoState.Mode.ST;
         switch (state.phase) {
             case IDLE -> {
+                if (state.pausedByCancel) {
+                    return;
+                }
                 if (!state.denchuReserves.isEmpty()) {
-                    startDigitalSpin(state.denchuReserves.remove(0), rng);
+                    startDigitalSpin(state.denchuReserves.remove(0), true, rng);
                 } else if (!state.hesoReserves.isEmpty()) {
-                    startDigitalSpin(state.hesoReserves.remove(0), rng);
+                    PachinkoStaging.ReserveEntry entry = state.hesoReserves.remove(0);
+                    startDigitalSpin(entry, entry.stDrawn(), rng);
                 }
             }
             case SPINNING -> {
@@ -1379,6 +1431,14 @@ public class PachinkoEngine implements SlotMachineEngine {
                     state.currentSpinEnterSt = true;
                     state.currentSpinPromote = false;
                     state.currentSpinRevival = false;
+                    state.currentReachDigit = 7;
+                    state.currentPayLine = PachinkoStaging.PayLine.CENTER;
+                    state.targetIndices = PachinkoStaging.computeTargetIndices(
+                            rng, true, true, 7, PachinkoStaging.PayLine.CENTER
+                    );
+                    state.doubleReach = PachinkoStaging.evaluateReachLines(
+                            state.targetIndices[0], state.targetIndices[2]
+                    ).size() >= 2;
                     state.phase = PachinkoState.Phase.REVIVAL;
                     state.phaseTicks = 0;
                     state.pushFlashTicks = 12;
@@ -1491,7 +1551,9 @@ public class PachinkoEngine implements SlotMachineEngine {
         state.playerHp = PachinkoState.MAX_PLAYER_HP;
         state.witherHp = PachinkoState.MAX_WITHER_HP;
 
-        if (state.mode == PachinkoState.Mode.ST) {
+        boolean consumesSt = state.currentSpinConsumesSt;
+        state.currentSpinConsumesSt = false;
+        if (state.mode == PachinkoState.Mode.ST && consumesSt) {
             state.stRemaining--;
             if (state.stRemaining <= 0) {
                 state.stRemaining = 0;
@@ -1578,9 +1640,10 @@ public class PachinkoEngine implements SlotMachineEngine {
         state.displayDigits[col] = PachinkoStaging.digitAt(col, idx);
     }
 
-    private void startDigitalSpin(PachinkoStaging.ReserveEntry entry, RandomGenerator rng) {
+    private void startDigitalSpin(PachinkoStaging.ReserveEntry entry, boolean consumesSt, RandomGenerator rng) {
         state.gameCount++;
         stats.totalGameCount++;
+        state.currentSpinConsumesSt = consumesSt;
 
         PachinkoStaging.ReserveEntry active = entry;
         if (debugForce != null && debugForce != DebugForce.ST_RESULT_REVIVAL) {

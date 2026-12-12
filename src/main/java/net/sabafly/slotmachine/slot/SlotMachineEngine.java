@@ -52,6 +52,10 @@ public interface SlotMachineEngine {
 
     void restoreCashedOutCoins(long creditAmount, long trayAmount);
 
+    default void restoreCashedOutCoins(long creditAmount, long trayAmount, long cashedOutMedals) {
+        restoreCashedOutCoins(creditAmount, trayAmount);
+    }
+
     void cancelPlay();
 
     void resetRam();
@@ -73,6 +77,10 @@ public interface SlotMachineEngine {
 
     default boolean showTray() {
         return true;
+    }
+
+    default String trayCountMessageKey() {
+        return "display.tray-count";
     }
 
     default boolean requiresPurchasePermissionOnly() {

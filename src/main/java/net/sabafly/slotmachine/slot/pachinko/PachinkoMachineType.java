@@ -50,6 +50,8 @@ public class PachinkoMachineType implements SlotMachineType {
             SlotStats stats
     ) {
         PachinkoState state = PachinkoState.fromState(coin, tray, payOut, gameCount, stateJson);
+        state.seated = false;
+        state.shooting = false;
         return new PachinkoEngine(
                 ID,
                 settingId,

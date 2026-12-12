@@ -190,21 +190,19 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
         // 4. Shoot lane indicator LEDs on lower-right side strip (2 lanes: LEFT / RIGHT)
         drawLaneIndicatorLed(g, st, tick);
 
-        // 5. Setting-adjusted nails & pockets (hidden during silent blackout!)
+        // 5 & 6. Setting-adjusted nails, pockets, and front-glass balls (hidden during silent blackout!)
         if (st.phase != PachinkoState.Phase.BLACKOUT || st.phaseTicks >= 38) {
             drawNailsAndPockets(g, snap);
-        }
-
-        // 6. Front-glass 2-3px silver pachinko balls
-        for (PachinkoBall ball : snap.balls()) {
-            int bx = (int) Math.round(ball.x);
-            int by = (int) Math.round(ball.y);
-            g.setColor(BALL_SHADOW);
-            g.fillRect(bx - 1, by - 1, 3, 3);
-            g.setColor(BALL_BODY);
-            g.fillOval(bx - 1, by - 1, 3, 3);
-            g.setColor(BALL_SHINE);
-            g.fillRect(bx - 1, by - 1, 1, 1);
+            for (PachinkoBall ball : snap.balls()) {
+                int bx = (int) Math.round(ball.x);
+                int by = (int) Math.round(ball.y);
+                g.setColor(BALL_SHADOW);
+                g.fillRect(bx - 1, by - 1, 3, 3);
+                g.setColor(BALL_BODY);
+                g.fillOval(bx - 1, by - 1, 3, 3);
+                g.setColor(BALL_SHINE);
+                g.fillRect(bx - 1, by - 1, 1, 1);
+            }
         }
 
         g.dispose();
@@ -865,10 +863,12 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
     }
 
     private void drawPaylineBeams(Graphics2D g, PachinkoState st, int centerRowY, long tick) {
-        List<PachinkoStaging.PayLine> lines = PachinkoStaging.evaluateReachLines(
-                (int) Math.floor(st.reelOffset[0]),
-                (int) Math.floor(st.reelOffset[2])
-        );
+        int c0 = (int) Math.floor(st.reelOffset[0]);
+        int c1 = (int) Math.floor(st.reelOffset[1]);
+        int c2 = (int) Math.floor(st.reelOffset[2]);
+        List<PachinkoStaging.PayLine> lines = st.reelStopped[1]
+                ? PachinkoStaging.evaluateWinningLines(c0, c1, c2)
+                : PachinkoStaging.evaluateReachLines(c0, c2);
         if (lines.isEmpty()) return;
 
         boolean emphasize = st.phase == PachinkoState.Phase.REACH_ANNOUNCE;

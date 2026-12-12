@@ -6,6 +6,9 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.function.BooleanSupplier;
 
 import java.util.List;
 
@@ -428,6 +431,16 @@ public class SlotSound {
     }
 
     public void playAt(Plugin plugin, Location location, int initialDelayTicks, Runnable onComplete) {
+        playAt(plugin, location, initialDelayTicks, null, onComplete);
+    }
+
+    public void playAt(
+            Plugin plugin,
+            Location location,
+            int initialDelayTicks,
+            @Nullable BooleanSupplier shouldContinue,
+            @Nullable Runnable onComplete
+    ) {
         if (location == null || location.getWorld() == null) return;
         int cumulative = Math.max(0, initialDelayTicks);
         for (Note note : notes) {
@@ -435,6 +448,9 @@ public class SlotSound {
             int scheduledTick = Math.max(1, cumulative);
             Sound adventureSound = Sound.sound(note.soundKey(), Sound.Source.AMBIENT, note.volume(), note.pitch());
             Bukkit.getRegionScheduler().runDelayed(plugin, location, task -> {
+                if (shouldContinue != null && !shouldContinue.getAsBoolean()) {
+                    return;
+                }
                 for (Player player : location.getWorld().getPlayers()) {
                     if (player.getLocation().distanceSquared(location) <= 48.0 * 48.0) {
                         player.playSound(adventureSound, location.getX(), location.getY(), location.getZ());

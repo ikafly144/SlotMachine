@@ -194,8 +194,31 @@ public final class PachinkoStaging {
             PayLine payLine,
             CutInColor cutIn,
             boolean blackout,
-            boolean promoteTo10R
+            boolean promoteTo10R,
+            boolean stDrawn
     ) {
+        public ReserveEntry(
+                boolean jackpot,
+                boolean reach,
+                int rounds,
+                boolean enterSt,
+                ReserveColor color,
+                int skullCount,
+                WeaponTier weapon,
+                WitherAttack witherAttack,
+                AllyType ally,
+                boolean hasPushChance,
+                boolean revival,
+                boolean ruleBreak,
+                int reachDigit,
+                PayLine payLine,
+                CutInColor cutIn,
+                boolean blackout,
+                boolean promoteTo10R
+        ) {
+            this(jackpot, reach, rounds, enterSt, color, skullCount, weapon, witherAttack, ally,
+                    hasPushChance, revival, ruleBreak, reachDigit, payLine, cutIn, blackout, promoteTo10R, false);
+        }
     }
 
     private PachinkoStaging() {
@@ -433,7 +456,7 @@ public final class PachinkoStaging {
                         rng.nextInt(100) < 50 ? ReserveColor.RED : ReserveColor.WHITE,
                         0, WeaponTier.ENCHANTED_NETHERITE_SWORD, WitherAttack.BLACK_SKULL, AllyType.PLAYER,
                         false, false, false,
-                        7, PayLine.CENTER, CutInColor.RAINBOW, true, false
+                        7, PayLine.CENTER, CutInColor.RAINBOW, true, false, stMode
                 );
             }
 
@@ -471,7 +494,7 @@ public final class PachinkoStaging {
             return new ReserveEntry(
                     true, true, finalRounds, finalEnterSt,
                     color, skullCount, weapon, attack, ally, hasPush, revival, false,
-                    digit, line, cutIn, false, promoteTo10R
+                    digit, line, cutIn, false, promoteTo10R, stMode
             );
         }
 
@@ -489,7 +512,7 @@ public final class PachinkoStaging {
             return new ReserveEntry(
                     false, true, 0, false,
                     color, skullCount, weapon, attack, ally, hasPush, false, false,
-                    digit, line, cutIn, false, false
+                    digit, line, cutIn, false, false, stMode
             );
         }
 
@@ -498,7 +521,7 @@ public final class PachinkoStaging {
         return new ReserveEntry(
                 false, false, 0, false,
                 color, 0, WeaponTier.IRON_SWORD, WitherAttack.BLACK_SKULL, AllyType.NONE, false, false, false,
-                2, PayLine.CENTER, CutInColor.BLUE, false, false
+                2, PayLine.CENTER, CutInColor.BLUE, false, false, stMode
         );
     }
 

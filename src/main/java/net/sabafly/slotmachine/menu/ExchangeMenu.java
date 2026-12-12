@@ -180,6 +180,7 @@ public class ExchangeMenu extends BaseMenu {
         Inventory inv = getInventory();
         int totalDeposit = 0;
         List<Integer> exchangedSlots = new ArrayList<>();
+        List<Integer> nonExchangeableSlots = new ArrayList<>();
         List<ItemStack> leftovers = new ArrayList<>();
 
         for (int i = 0; i < TRAY_SIZE; i++) {
@@ -190,14 +191,21 @@ public class ExchangeMenu extends BaseMenu {
                 totalDeposit += value;
                 exchangedSlots.add(i);
             } else {
-                leftovers.add(item.clone());
-                inv.setItem(i, null);
+                nonExchangeableSlots.add(i);
             }
         }
 
         if (totalDeposit <= 0) {
             player.playSound(Sound.sound(Key.key("entity.villager.no"), Sound.Source.MASTER, 0.8f, 1.0f));
             return;
+        }
+
+        for (int slot : nonExchangeableSlots) {
+            ItemStack item = inv.getItem(slot);
+            if (item != null && !item.getType().isAir()) {
+                leftovers.add(item.clone());
+                inv.setItem(slot, null);
+            }
         }
 
         finalized = true;

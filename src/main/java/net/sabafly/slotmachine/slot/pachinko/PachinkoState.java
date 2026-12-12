@@ -68,6 +68,9 @@ public class PachinkoState {
     public int rushStreak = 0;
     public int rushTotalPayout = 0;
     public boolean stResultRevival = false;
+    public int lockedBallsPerMedal = 0;
+    public boolean currentSpinConsumesSt = false;
+    public boolean pausedByCancel = false;
 
     public List<PachinkoStaging.ReserveEntry> hesoReserves = new ArrayList<>();
     public List<PachinkoStaging.ReserveEntry> denchuReserves = new ArrayList<>();
@@ -145,6 +148,9 @@ public class PachinkoState {
         c.rushStreak = rushStreak;
         c.rushTotalPayout = rushTotalPayout;
         c.stResultRevival = stResultRevival;
+        c.lockedBallsPerMedal = lockedBallsPerMedal;
+        c.currentSpinConsumesSt = currentSpinConsumesSt;
+        c.pausedByCancel = pausedByCancel;
         c.hesoReserves = new ArrayList<>(hesoReserves);
         c.denchuReserves = new ArrayList<>(denchuReserves);
         c.phase = phase;
@@ -255,6 +261,7 @@ public class PachinkoState {
         if (rushStreak < 0) rushStreak = 0;
         if (rushTotalPayout < 0) rushTotalPayout = 0;
         if (stRemaining < 0) stRemaining = 0;
+        if (lockedBallsPerMedal < 0) lockedBallsPerMedal = 0;
         if (playerHp < 0 || playerHp > MAX_PLAYER_HP) playerHp = MAX_PLAYER_HP;
         if (witherHp < 0 || witherHp > MAX_WITHER_HP) witherHp = MAX_WITHER_HP;
         if (witherEffectTicks < 0) witherEffectTicks = 0;
@@ -291,7 +298,7 @@ public class PachinkoState {
         return new PachinkoStaging.ReserveEntry(
                 e.jackpot(), e.reach(), e.rounds(), e.enterSt(),
                 col, skulls, wp, atk, ally, e.hasPushChance(), e.revival(), e.ruleBreak(),
-                digit, line, cutIn, e.blackout(), e.promoteTo10R()
+                digit, line, cutIn, e.blackout(), e.promoteTo10R(), e.stDrawn()
         );
     }
 }

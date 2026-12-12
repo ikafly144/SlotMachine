@@ -12,6 +12,7 @@ import net.sabafly.slotmachine.config.PluginConfig;
 import net.sabafly.slotmachine.database.MachineRepository;
 import net.sabafly.slotmachine.packet.VirtualScreen;
 import net.sabafly.slotmachine.packet.VirtualScreenManager;
+import net.sabafly.slotmachine.packet.VirtualSeatManager;
 import net.sabafly.slotmachine.slot.CashoutResult;
 import net.sabafly.slotmachine.slot.MachineContext;
 import net.sabafly.slotmachine.slot.MachineRecord;
@@ -226,7 +227,7 @@ public class MachineService {
                     BlockFace.valueOf(rec.facing()),
                     rec.frameVisible(),
                     rec.frameGlowing(),
-                    this::formatTrayCount,
+                    count -> formatTrayCount(engine, count),
                     engine.useCompactTray(),
                     engine.showTray()
             );
@@ -287,7 +288,7 @@ public class MachineService {
                     facing,
                     false,
                     false,
-                    this::formatTrayCount,
+                    count -> formatTrayCount(engine, count),
                     engine.useCompactTray(),
                     engine.showTray()
             );
@@ -306,8 +307,8 @@ public class MachineService {
         }
     }
 
-    private Component formatTrayCount(long trayCoins) {
-        return messages.get("display.tray-count", Placeholder.unparsed("count", String.valueOf(trayCoins)));
+    private Component formatTrayCount(SlotMachineEngine engine, long trayCoins) {
+        return messages.get(engine.trayCountMessageKey(), Placeholder.unparsed("count", String.valueOf(trayCoins)));
     }
 
     public boolean destroyMachine(UUID id) {
@@ -363,6 +364,9 @@ public class MachineService {
         if (shift) {
             machine.engine().onSeatChanged(false);
             player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 0.7f, 0.75f));
+            return;
+        }
+        if (!player.hasPermission(Permissions.PLAY)) {
             return;
         }
         machine.engine().handleSeatInput(forward, backward, left, right, jump, System.currentTimeMillis(), createContext(machine, player));
@@ -438,7 +442,18 @@ public class MachineService {
         SlotMachineEngine engine = machine.engine();
         if (engine.supportsSeating() && !isAttack && !engine.isSeatedClickButton(px, py)) {
             if (!screenManager.getSeatManager().isSeatedAt(player.getUniqueId(), machine.id())) {
-                if (screenManager.getSeatManager().seat(player, screen)) {
+                VirtualSeatManager.SeatResult seatResult = screenManager.getSeatManager().seat(player, screen);
+                if (seatResult.replacedSession() != null) {
+                    ManagedMachine previous = machines.get(seatResult.replacedSession().machineId());
+                    if (previous != null) {
+                        previous.engine().onSeatChanged(false);
+                    }
+                }
+                if (seatResult.seated()) {
+                    if (machine.destroyed || !machines.containsKey(machine.id())) {
+                        screenManager.getSeatManager().unseatPlayerAtMachine(player.getUniqueId(), machine.id(), true);
+                        return;
+                    }
                     engine.onSeatChanged(true);
                     player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 0.8f, 1.15f));
                 }
@@ -539,12 +554,15 @@ public class MachineService {
                 BlockFace face = machine.screen().getFacing();
                 double fx = face.getModX();
                 double fz = face.getModZ();
-                double rx = -fz;
-                double rz = fx;
+                double rx = fz;
+                double rz = -fx;
+                double baseOffset = machine.screen().isVisible()
+                        ? VirtualScreen.VISIBLE_FRAME_PLANE_OFFSET
+                        : VirtualScreen.INVISIBLE_FRAME_PLANE_OFFSET;
                 Location target = base.clone().add(
-                        0.5 + fx * forwardOffset + rx * rightOffset,
-                        0.5 + upOffset,
-                        0.5 + fz * forwardOffset + rz * rightOffset
+                        -fx * baseOffset + fx * forwardOffset + rx * rightOffset,
+                        upOffset,
+                        -fz * baseOffset + fz * forwardOffset + rz * rightOffset
                 );
                 Bukkit.getRegionScheduler().execute(plugin, target, () ->
                         target.getWorld().spawnParticle(particle, target, Math.max(1, count), spread, spread, spread, speed)
@@ -569,6 +587,7 @@ public class MachineService {
             case "enchant" -> Particle.ENCHANT;
             case "electric_spark" -> Particle.ELECTRIC_SPARK;
             case "explosion" -> Particle.EXPLOSION;
+            case "happy_villager" -> Particle.HAPPY_VILLAGER;
             default -> null;
         };
     }
@@ -598,7 +617,8 @@ public class MachineService {
             return;
         }
         if (shouldContinue.getAsBoolean()) {
-            loopSound.playAt(plugin, loc, barDelayTicks, () ->
+            BooleanSupplier activeGuard = () -> !machine.destroyed && machines.containsKey(machine.id()) && shouldContinue.getAsBoolean();
+            loopSound.playAt(plugin, loc, barDelayTicks, activeGuard, () ->
                     scheduleNextBgmBar(machine, loopSound, barDelayTicks, shouldContinue, endSound));
         } else {
             machine.bgmActive = false;
@@ -635,7 +655,7 @@ public class MachineService {
             player.getScheduler().run(plugin, task -> {
                 var leftovers = player.getInventory().addItem(ticket);
                 leftovers.values().forEach(item -> player.getWorld().dropItemNaturally(player.getLocation(), item));
-            }, () -> engine.restoreCashedOutCoins(cashout.creditCoins(), cashout.trayCoins()));
+            }, () -> engine.restoreCashedOutCoins(cashout.creditCoins(), cashout.trayCoins(), coins));
         }
         player.sendMessage(messages.get("slot.cashout",
                 Placeholder.unparsed("games", String.valueOf(games)),

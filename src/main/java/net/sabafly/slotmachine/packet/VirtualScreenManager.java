@@ -117,6 +117,12 @@ public class VirtualScreenManager extends PacketListenerAbstract {
                 if (screen.isDestroyed() || !player.isOnline()) return;
                 if (!player.getWorld().equals(screenLoc.getWorld())) {
                     screen.destroyFor(player);
+                    VirtualSeatManager.SeatSession removedSeat = seatManager.unseatPlayerAtMachine(
+                            player.getUniqueId(), screen.getMachineId(), false
+                    );
+                    if (removedSeat != null && seatInputHandler != null) {
+                        seatInputHandler.onSeatInput(player, removedSeat.machineId(), false, false, false, false, false, true);
+                    }
                     return;
                 }
                 double distSq = player.getLocation().distanceSquared(screenLoc);
@@ -221,10 +227,19 @@ public class VirtualScreenManager extends PacketListenerAbstract {
         SeatInputHandler handler = this.seatInputHandler;
         player.getScheduler().run(plugin, task -> {
             if (shift) {
-                seatManager.unseatPlayer(player.getUniqueId(), true);
+                if (!seatManager.unseatIfMatches(session, true)) {
+                    return;
+                }
+                if (handler != null) {
+                    handler.onSeatInput(player, session.machineId(), false, false, false, false, false, true);
+                }
+                return;
+            }
+            if (!session.equals(seatManager.getSessionForPlayer(player.getUniqueId()))) {
+                return;
             }
             if (handler != null) {
-                handler.onSeatInput(player, session.machineId(), forward, backward, left, right, jump, shift);
+                handler.onSeatInput(player, session.machineId(), forward, backward, left, right, jump, false);
             }
         }, null);
     }

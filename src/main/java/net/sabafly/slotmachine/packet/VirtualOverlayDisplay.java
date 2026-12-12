@@ -96,7 +96,9 @@ public class VirtualOverlayDisplay {
         double rx = nz;
         double rz = -nx;
 
-        double baseOffset = visibleFrame ? 0.4375 : 0.492;
+        double baseOffset = visibleFrame
+                ? VirtualScreen.VISIBLE_FRAME_PLANE_OFFSET
+                : VirtualScreen.INVISIBLE_FRAME_PLANE_OFFSET;
         double planeCenterX = (x + 0.5) - nx * baseOffset;
         double planeCenterY = y + 0.5;
         double planeCenterZ = (z + 0.5) - nz * baseOffset;
@@ -558,6 +560,11 @@ public class VirtualOverlayDisplay {
             case "totem_of_undying" -> ItemTypes.TOTEM_OF_UNDYING;
             case "beacon" -> ItemTypes.BEACON;
             case "player_head" -> ItemTypes.PLAYER_HEAD;
+            case "gold_ingot" -> ItemTypes.GOLD_INGOT;
+            case "diamond" -> ItemTypes.DIAMOND;
+            case "emerald" -> ItemTypes.EMERALD;
+            case "gold_block" -> ItemTypes.GOLD_BLOCK;
+            case "emerald_block" -> ItemTypes.EMERALD_BLOCK;
             default -> ItemTypes.NETHER_STAR;
         };
     }

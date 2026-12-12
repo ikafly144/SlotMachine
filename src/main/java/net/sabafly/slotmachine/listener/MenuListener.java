@@ -170,12 +170,14 @@ public class MenuListener implements Listener {
                 PrizeService.PrizeEntry entry = prizeMenu.getPrizeAtSlot(event.getRawSlot());
                 if (entry == null) return;
                 int unitPrice = entry.price();
-                if (unitPrice <= 0) return;
+                if (unitPrice < 0) return;
 
                 boolean shift = event.isShiftClick();
                 long balance = medalService.getBalance(player.getUniqueId());
-                int requestedCount = shift ? (int) Math.max(1L, Math.min(MAX_BULK_PURCHASE, balance / unitPrice)) : 1;
-                int totalCost = unitPrice * requestedCount;
+                int requestedCount = (shift && unitPrice > 0)
+                        ? (int) Math.max(1L, Math.min(MAX_BULK_PURCHASE, balance / unitPrice))
+                        : 1;
+                long totalCost = (long) unitPrice * requestedCount;
 
                 if (medalService.tryPurchase(player.getUniqueId(), player.getName(), totalCost)) {
                     for (int i = 0; i < requestedCount; i++) {
@@ -226,6 +228,7 @@ public class MenuListener implements Listener {
                 // Deposit all valid tickets from the player's inventory in one click
                 long totalAdded = 0L;
                 int expiredCount = 0;
+                java.util.List<Integer> ticketSlots = new java.util.ArrayList<>();
                 ItemStack[] storage = player.getInventory().getStorageContents();
                 for (int i = 0; i < storage.length; i++) {
                     ItemStack stack = storage[i];
@@ -241,11 +244,14 @@ public class MenuListener implements Listener {
                             ? Long.MAX_VALUE
                             : parsed.coins() * stackAmount;
                     totalAdded = (totalAdded > Long.MAX_VALUE - add) ? Long.MAX_VALUE : totalAdded + add;
-                    player.getInventory().setItem(i, null);
+                    ticketSlots.add(i);
                 }
 
                 if (totalAdded > 0L) {
                     long nextBalance = medalService.addMedal(player.getUniqueId(), player.getName(), totalAdded);
+                    for (int slot : ticketSlots) {
+                        player.getInventory().setItem(slot, null);
+                    }
                     prizeMenu.refresh();
                     player.sendMessage(messages.get("menu.prize-ticket-added",
                             Placeholder.unparsed("amount", String.format("%,d", totalAdded)),
