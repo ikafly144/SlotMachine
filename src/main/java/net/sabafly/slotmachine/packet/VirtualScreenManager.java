@@ -11,17 +11,36 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientIn
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerInput;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class VirtualScreenManager extends PacketListenerAbstract {
     public static final double MAX_VIEW_DIST_SQUARED = 48.0 * 48.0;
+    // cos(65°) ≈ 0.4226: covers a ~130° forward cone so screens visible on widescreen monitors stay at 20 FPS
+    // while machines behind the player stay in eco mode and skip map packets.
+    public static final double VIEW_FOV_COS_THRESHOLD = 0.42;
+    private static final double CLOSE_RANGE_SQUARED = 1.5 * 1.5;
+
+    public record PlayerPose(
+            UUID playerId,
+            String worldName,
+            double eyeX,
+            double eyeY,
+            double eyeZ,
+            double lookX,
+            double lookY,
+            double lookZ
+    ) {}
 
     @FunctionalInterface
     public interface ScreenClickHandler {
@@ -43,6 +62,7 @@ public class VirtualScreenManager extends PacketListenerAbstract {
     private final Map<UUID, VirtualScreen> byMachineId = new ConcurrentHashMap<>();
     private final Map<Integer, VirtualScreen> byEntityId = new ConcurrentHashMap<>();
     private final Map<ClickKey, Long> lastClickTimeMs = new ConcurrentHashMap<>();
+    private final Map<UUID, PlayerPose> playerPoses = new ConcurrentHashMap<>();
 
     public VirtualScreenManager(Plugin plugin, ScreenClickHandler clickHandler) {
         super(PacketListenerPriority.NORMAL);
@@ -71,6 +91,7 @@ public class VirtualScreenManager extends PacketListenerAbstract {
         byMachineId.clear();
         byEntityId.clear();
         lastClickTimeMs.clear();
+        playerPoses.clear();
     }
 
     public void addScreen(VirtualScreen screen) {
@@ -92,6 +113,7 @@ public class VirtualScreenManager extends PacketListenerAbstract {
     }
 
     public void handlePlayerQuit(UUID playerUuid) {
+        playerPoses.remove(playerUuid);
         lastClickTimeMs.remove(new ClickKey(playerUuid, true));
         lastClickTimeMs.remove(new ClickKey(playerUuid, false));
         VirtualSeatManager.SeatSession removedSeat = seatManager.unseatPlayer(playerUuid, false);
@@ -106,40 +128,177 @@ public class VirtualScreenManager extends PacketListenerAbstract {
         }
     }
 
-    public void updateViewersForScreen(VirtualScreen screen) {
-        if (screen.isDestroyed()) return;
-        Location screenLoc = screen.getBukkitLocation();
-        if (screenLoc == null || screenLoc.getWorld() == null) return;
-
-        for (Player player : Bukkit.getOnlinePlayers()) {
-            if (screen.isDestroyed()) return;
+    /**
+     * Samples every online player's eye location and look direction once on their Folia entity scheduler.
+     * Calling this every few ticks reduces entity-thread scheduling from O(machines * players * 20Hz)
+     * down to O(players * 4Hz).
+     */
+    public void refreshPlayerPoses() {
+        var online = Bukkit.getOnlinePlayers();
+        if (online.isEmpty()) {
+            if (!playerPoses.isEmpty()) {
+                playerPoses.clear();
+            }
+            return;
+        }
+        Set<UUID> onlineIds = new HashSet<>(online.size() * 2);
+        for (Player player : online) {
+            UUID id = player.getUniqueId();
+            onlineIds.add(id);
             player.getScheduler().run(plugin, task -> {
-                if (screen.isDestroyed() || !player.isOnline()) return;
-                if (!player.getWorld().equals(screenLoc.getWorld())) {
-                    screen.destroyFor(player);
-                    VirtualSeatManager.SeatSession removedSeat = seatManager.unseatPlayerAtMachine(
-                            player.getUniqueId(), screen.getMachineId(), false
-                    );
-                    if (removedSeat != null && seatInputHandler != null) {
-                        seatInputHandler.onSeatInput(player, removedSeat.machineId(), false, false, false, false, false, true);
-                    }
+                if (!player.isOnline()) {
+                    playerPoses.remove(id);
                     return;
                 }
-                double distSq = player.getLocation().distanceSquared(screenLoc);
-                if (distSq <= MAX_VIEW_DIST_SQUARED) {
-                    screen.spawnFor(player);
-                } else {
-                    screen.destroyFor(player);
+                Location eye = player.getEyeLocation();
+                if (eye.getWorld() == null) {
+                    playerPoses.remove(id);
+                    return;
                 }
-            }, () -> screen.removeViewerSilently(player.getUniqueId()));
+                Vector dir = eye.getDirection();
+                double len = dir.length();
+                if (len > 1e-6) {
+                    playerPoses.put(id, new PlayerPose(
+                            id,
+                            eye.getWorld().getName(),
+                            eye.getX(),
+                            eye.getY(),
+                            eye.getZ(),
+                            dir.getX() / len,
+                            dir.getY() / len,
+                            dir.getZ() / len
+                    ));
+                }
+            }, () -> playerPoses.remove(id));
+        }
+        playerPoses.keySet().removeIf(id -> !onlineIds.contains(id));
+    }
+
+    /**
+     * Updates spawn/destroy viewer state for a screen using the cached {@link PlayerPose} map
+     * without scheduling per-machine Bukkit tasks.
+     */
+    public void updateViewersForScreen(VirtualScreen screen) {
+        if (screen.isDestroyed()) return;
+
+        String worldName = screen.getWorldName();
+        double sx = screen.getX() + 0.5;
+        double sy = screen.getY() + 0.5;
+        double sz = screen.getZ() + 0.5;
+
+        for (PlayerPose pose : playerPoses.values()) {
+            if (screen.isDestroyed()) return;
+            UUID playerId = pose.playerId();
+            boolean sameWorld = worldName.equals(pose.worldName());
+            boolean inRange = false;
+            if (sameWorld) {
+                double dx = sx - pose.eyeX();
+                double dy = sy - pose.eyeY();
+                double dz = sz - pose.eyeZ();
+                inRange = (dx * dx + dy * dy + dz * dz) <= MAX_VIEW_DIST_SQUARED;
+            }
+
+            boolean isViewer = screen.hasViewer(playerId);
+            if (inRange) {
+                if (!isViewer) {
+                    Player player = Bukkit.getPlayer(playerId);
+                    if (player != null && player.isOnline()) {
+                        screen.spawnFor(player);
+                    }
+                }
+            } else if (isViewer || !sameWorld) {
+                if (isViewer) {
+                    Player player = Bukkit.getPlayer(playerId);
+                    if (player != null && player.isOnline()) {
+                        screen.destroyFor(player);
+                    } else {
+                        screen.removeViewerSilently(playerId);
+                    }
+                }
+                if (!sameWorld) {
+                    VirtualSeatManager.SeatSession removedSeat = seatManager.unseatPlayerAtMachine(
+                            playerId, screen.getMachineId(), false
+                    );
+                    if (removedSeat != null && seatInputHandler != null) {
+                        Player player = Bukkit.getPlayer(playerId);
+                        if (player != null && player.isOnline()) {
+                            seatInputHandler.onSeatInput(player, removedSeat.machineId(), false, false, false, false, false, true);
+                        }
+                    }
+                }
+            }
         }
 
         for (UUID viewerId : screen.getViewers()) {
-            Player p = Bukkit.getPlayer(viewerId);
-            if (p == null || !p.isOnline()) {
-                screen.removeViewerSilently(viewerId);
+            if (!playerPoses.containsKey(viewerId)) {
+                Player p = Bukkit.getPlayer(viewerId);
+                if (p == null || !p.isOnline()) {
+                    screen.removeViewerSilently(viewerId);
+                }
             }
         }
+    }
+
+    /**
+     * Pure geometric visibility check: returns {@code true} when the player is in the same world,
+     * within view distance, on the front side of the screen, and facing within the forward FOV cone.
+     */
+    public static boolean isPoseViewingScreen(PlayerPose pose, VirtualScreen screen) {
+        if (!screen.getWorldName().equals(pose.worldName())) {
+            return false;
+        }
+        double dx = (screen.getX() + 0.5) - pose.eyeX();
+        double dy = (screen.getY() + 0.5) - pose.eyeY();
+        double dz = (screen.getZ() + 0.5) - pose.eyeZ();
+        double distSq = dx * dx + dy * dy + dz * dz;
+        if (distSq > MAX_VIEW_DIST_SQUARED) {
+            return false;
+        }
+        if (distSq <= CLOSE_RANGE_SQUARED) {
+            return true;
+        }
+
+        // Front-face check: player eye must be on the front side of the screen's facing plane
+        BlockFace facing = screen.getFacing();
+        double nx = facing.getModX();
+        double ny = facing.getModY();
+        double nz = facing.getModZ();
+        double frontDot = (-dx) * nx + (-dy) * ny + (-dz) * nz;
+        if (frontDot < -0.35) {
+            return false;
+        }
+
+        double dist = Math.sqrt(distSq);
+        double viewDot = (dx * pose.lookX() + dy * pose.lookY() + dz * pose.lookZ()) / dist;
+        return viewDot >= VIEW_FOV_COS_THRESHOLD;
+    }
+
+    /**
+     * Returns the subset of viewers actively looking at the screen (plus any seated player).
+     */
+    public Set<UUID> getViewingPlayers(VirtualScreen screen, @Nullable UUID seatedPlayerId) {
+        Set<UUID> viewers = screen.getViewers();
+        if (viewers.isEmpty() && seatedPlayerId == null) {
+            return Collections.emptySet();
+        }
+        Set<UUID> viewing = null;
+        if (seatedPlayerId != null) {
+            viewing = new HashSet<>();
+            viewing.add(seatedPlayerId);
+        }
+        for (UUID viewerId : viewers) {
+            if (viewerId.equals(seatedPlayerId)) {
+                continue;
+            }
+            PlayerPose pose = playerPoses.get(viewerId);
+            if (pose == null || isPoseViewingScreen(pose, screen)) {
+                if (viewing == null) {
+                    viewing = new HashSet<>();
+                }
+                viewing.add(viewerId);
+            }
+        }
+        return viewing != null ? viewing : Collections.emptySet();
     }
 
     @Override

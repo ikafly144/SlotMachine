@@ -11,7 +11,10 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 public class H2MachineRepository implements MachineRepository {
@@ -35,6 +38,85 @@ public class H2MachineRepository implements MachineRepository {
             throw new RuntimeException("Failed to load machines", e);
         }
         return records;
+    }
+
+    @Override
+    public List<MachineRecord> findByChunk(String worldName, int chunkX, int chunkZ) {
+        int minX = chunkX << 4;
+        int maxX = minX + 15;
+        int minZ = chunkZ << 4;
+        int maxZ = minZ + 15;
+        String sql = "SELECT * FROM slot_machines WHERE world_name = ? AND x BETWEEN ? AND ? AND z BETWEEN ? AND ?";
+        List<MachineRecord> records = new ArrayList<>();
+        try (Connection conn = db.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, worldName);
+            ps.setInt(2, minX);
+            ps.setInt(3, maxX);
+            ps.setInt(4, minZ);
+            ps.setInt(5, maxZ);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    records.add(mapRow(rs));
+                }
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException("Failed to load machines for chunk " + worldName + " (" + chunkX + "," + chunkZ + ")", e);
+        }
+        return records;
+    }
+
+    @Override
+    public List<ChunkCoord> findOccupiedChunks() {
+        String sql = "SELECT world_name, x, z FROM slot_machines";
+        Set<ChunkCoord> chunks = new LinkedHashSet<>();
+        try (Connection conn = db.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                String worldName = rs.getString("world_name");
+                int chunkX = rs.getInt("x") >> 4;
+                int chunkZ = rs.getInt("z") >> 4;
+                chunks.add(new ChunkCoord(worldName, chunkX, chunkZ));
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException("Failed to load occupied machine chunks", e);
+        }
+        return new ArrayList<>(chunks);
+    }
+
+    @Override
+    public Optional<MachineRecord> findById(UUID id) {
+        String sql = "SELECT * FROM slot_machines WHERE id = ?";
+        try (Connection conn = db.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, id.toString());
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return Optional.of(mapRow(rs));
+                }
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException("Failed to find machine " + id, e);
+        }
+        return Optional.empty();
+    }
+
+    @Override
+    public boolean existsAt(String worldName, int x, int y, int z) {
+        String sql = "SELECT 1 FROM slot_machines WHERE world_name = ? AND x = ? AND y = ? AND z = ? LIMIT 1";
+        try (Connection conn = db.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, worldName);
+            ps.setInt(2, x);
+            ps.setInt(3, y);
+            ps.setInt(4, z);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException("Failed to check machine existence at " + worldName + " " + x + "," + y + "," + z, e);
+        }
     }
 
     static String buildSaveSql(boolean isMySql) {
@@ -119,10 +201,15 @@ public class H2MachineRepository implements MachineRepository {
 
     @Override
     public void delete(UUID id) {
+        deleteById(id);
+    }
+
+    @Override
+    public boolean deleteById(UUID id) {
         String sql = "DELETE FROM slot_machines WHERE id = ?";
         try (Connection conn = db.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, id.toString());
-            ps.executeUpdate();
+            return ps.executeUpdate() > 0;
         } catch (SQLException e) {
             throw new RuntimeException("Failed to delete machine " + id, e);
         }

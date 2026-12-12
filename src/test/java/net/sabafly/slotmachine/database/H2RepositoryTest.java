@@ -106,4 +106,49 @@ class H2RepositoryTest {
         assertTrue(mysqlMedalSql.contains("ON DUPLICATE KEY UPDATE"));
         assertFalse(mysqlMedalSql.contains("MERGE INTO"));
     }
+
+    @Test
+    void chunkQueriesHandleNegativeCoordinatesOccupiedIndexAndDeleteById() throws Exception {
+        try (DatabaseManager db = new DatabaseManager("jdbc:h2:mem:chunk_query_test;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1")) {
+            H2MachineRepository repo = new H2MachineRepository(db);
+            // Negative boundary: (-16, -1) belongs to chunk (-1, -1); (-17, 0) belongs to (-2, 0); (0, 0) belongs to (0, 0)
+            UUID negEdge = UUID.randomUUID();
+            UUID negOther = UUID.randomUUID();
+            UUID posOrigin = UUID.randomUUID();
+
+            repo.save(new MachineRecord(
+                    negEdge, "world", -1, 64, -16, "SOUTH",
+                    false, false, JugglerMachineType.ID, 1, 0, 0, 0, 0, null, new SlotStats()
+            ));
+            repo.save(new MachineRecord(
+                    negOther, "world", -17, 64, 0, "SOUTH",
+                    false, false, JugglerMachineType.ID, 1, 0, 0, 0, 0, null, new SlotStats()
+            ));
+            repo.save(new MachineRecord(
+                    posOrigin, "world_nether", 0, 70, 15, "NORTH",
+                    false, false, JugglerMachineType.ID, 2, 0, 0, 0, 0, null, new SlotStats()
+            ));
+
+            List<MachineRecord> negChunk = repo.findByChunk("world", -1, -1);
+            assertEquals(1, negChunk.size());
+            assertEquals(negEdge, negChunk.getFirst().id());
+
+            assertTrue(repo.findByChunk("world", 0, 0).isEmpty());
+            assertEquals(1, repo.findByChunk("world", -2, 0).size());
+            assertEquals(1, repo.findByChunk("world_nether", 0, 0).size());
+
+            List<MachineRepository.ChunkCoord> occupied = repo.findOccupiedChunks();
+            assertEquals(3, occupied.size());
+            assertTrue(occupied.contains(new MachineRepository.ChunkCoord("world", -1, -1)));
+            assertTrue(occupied.contains(new MachineRepository.ChunkCoord("world", -2, 0)));
+            assertTrue(occupied.contains(new MachineRepository.ChunkCoord("world_nether", 0, 0)));
+
+            assertTrue(repo.existsAt("world", -1, 64, -16));
+            assertFalse(repo.existsAt("world", -1, 65, -16));
+            assertTrue(repo.findById(negEdge).isPresent());
+            assertTrue(repo.deleteById(negEdge));
+            assertFalse(repo.deleteById(negEdge));
+            assertTrue(repo.findByChunk("world", -1, -1).isEmpty());
+        }
+    }
 }

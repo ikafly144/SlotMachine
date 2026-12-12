@@ -22,22 +22,31 @@ import net.sabafly.slotmachine.slot.SlotMachineRegistry;
 import net.sabafly.slotmachine.slot.SlotMachineType;
 import net.sabafly.slotmachine.sound.SlotSound;
 import org.bukkit.Bukkit;
+import org.bukkit.Chunk;
 import org.bukkit.Location;
 import org.bukkit.Particle;
+import org.bukkit.World;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.logging.Level;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -55,6 +64,7 @@ public class MachineService {
         private volatile int lastClickY = -1;
         private volatile boolean bgmActive = false;
         private volatile boolean destroyed = false;
+        private volatile boolean unloaded = false;
 
         public ManagedMachine(UUID id, SlotMachineType type, SlotMachineEngine engine, VirtualScreen screen) {
             this.id = id;
@@ -123,7 +133,19 @@ public class MachineService {
     private final AdminItemService adminItemService;
     private final SlotMachineRegistry registry;
 
+    public record MachineListEntry(MachineRecord record, boolean loaded) {}
+
     private final Map<UUID, ManagedMachine> machines = new ConcurrentHashMap<>();
+    private final Map<MachineRepository.ChunkCoord, Set<UUID>> machinesByChunk = new ConcurrentHashMap<>();
+    private final Map<String, Set<Long>> occupiedChunks = new ConcurrentHashMap<>();
+    private final Set<MachineRepository.ChunkCoord> loadedChunks = ConcurrentHashMap.newKeySet();
+    private final Map<MachineRepository.ChunkCoord, CompletableFuture<Void>> chunkIoChains = new ConcurrentHashMap<>();
+    private final ExecutorService dbExecutor = Executors.newSingleThreadExecutor(r -> {
+        Thread thread = new Thread(r, "SlotMachine-ChunkIO");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private volatile boolean stopping = false;
     private final Object createLock = new Object();
     private final AtomicLong tickCounter = new AtomicLong(0);
     private ScheduledTask tickTask;
@@ -173,8 +195,11 @@ public class MachineService {
     }
 
     public void start() {
+        stopping = false;
         screenManager.setSeatInputHandler(this::handleSeatInput);
-        loadAll();
+        loadOccupiedChunkIndex();
+        loadInitiallyLoadedChunks();
+        screenManager.refreshPlayerPoses();
         this.tickTask = Bukkit.getAsyncScheduler().runAtFixedRate(
                 plugin,
                 task -> tickAll(),
@@ -192,62 +217,251 @@ public class MachineService {
     }
 
     public void stop() {
+        stopping = true;
         screenManager.setSeatInputHandler(null);
         if (tickTask != null) tickTask.cancel();
         if (saveTask != null) saveTask.cancel();
         saveAll();
+        dbExecutor.shutdown();
+        try {
+            if (!dbExecutor.awaitTermination(5, TimeUnit.SECONDS)) {
+                dbExecutor.shutdownNow();
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            dbExecutor.shutdownNow();
+        }
         machines.clear();
+        machinesByChunk.clear();
+        loadedChunks.clear();
+        occupiedChunks.clear();
+        chunkIoChains.clear();
     }
 
-    public void loadAll() {
-        List<MachineRecord> records = repository.findAll();
+    private void loadOccupiedChunkIndex() {
+        occupiedChunks.clear();
+        List<MachineRepository.ChunkCoord> coords = repository.findOccupiedChunks();
+        for (MachineRepository.ChunkCoord coord : coords) {
+            markChunkOccupied(coord.worldName(), coord.chunkX(), coord.chunkZ());
+        }
+        plugin.getLogger().info("Indexed " + coords.size() + " chunk(s) containing slot machines.");
+    }
+
+    private void loadInitiallyLoadedChunks() {
         int loadedCount = 0;
-        for (MachineRecord rec : records) {
-            SlotMachineType type = registry.get(rec.machineType());
-            if (type == null) {
-                plugin.getLogger().warning("Unknown slot machine type '" + rec.machineType().asString()
-                        + "' for machine " + rec.id() + "; skipping.");
+        for (World world : Bukkit.getWorlds()) {
+            String worldName = world.getName();
+            Set<Long> worldOccupied = occupiedChunks.get(worldName);
+            if (worldOccupied == null || worldOccupied.isEmpty()) {
                 continue;
             }
-            SlotMachineEngine engine = type.createEngine(
-                    rec.settingId(),
-                    rec.coin(),
-                    rec.tray(),
-                    rec.payOut(),
-                    rec.gameCount(),
-                    rec.stateJson(),
-                    rec.stats()
-            );
-            VirtualScreen screen = new VirtualScreen(
-                    rec.id(),
-                    rec.worldName(),
-                    rec.x(),
-                    rec.y(),
-                    rec.z(),
-                    BlockFace.valueOf(rec.facing()),
-                    rec.frameVisible(),
-                    rec.frameGlowing(),
-                    count -> formatTrayCount(engine, count),
-                    engine.useCompactTray(),
-                    engine.showTray()
-            );
-            if (engine.showTray()) {
-                screen.updateTray(engine.getTray());
+            for (Chunk chunk : world.getLoadedChunks()) {
+                int cx = chunk.getX();
+                int cz = chunk.getZ();
+                if (!worldOccupied.contains(MachineRepository.ChunkCoord.pack(cx, cz))) {
+                    continue;
+                }
+                MachineRepository.ChunkCoord coord = new MachineRepository.ChunkCoord(worldName, cx, cz);
+                loadedChunks.add(coord);
+                List<MachineRecord> records = repository.findByChunk(worldName, cx, cz);
+                for (MachineRecord rec : records) {
+                    if (activateMachineRecord(rec, coord)) {
+                        loadedCount++;
+                    }
+                }
             }
-            screen.updateOverlay(engine.getOverlayLines(0L), engine.getOverlayItems(0L), engine.getOverlayMobs(0L));
-            ManagedMachine managed = new ManagedMachine(rec.id(), type, engine, screen);
-            machines.put(rec.id(), managed);
-            screenManager.addScreen(screen);
-            engine.onLoad(createContext(managed, null));
-            loadedCount++;
         }
-        plugin.getLogger().info("Loaded " + loadedCount + " slot machines from database.");
+        plugin.getLogger().info("Loaded " + loadedCount + " slot machine(s) in currently loaded chunks.");
+    }
+
+    private boolean isOccupiedChunk(String worldName, int chunkX, int chunkZ) {
+        Set<Long> chunks = occupiedChunks.get(worldName);
+        return chunks != null && chunks.contains(MachineRepository.ChunkCoord.pack(chunkX, chunkZ));
+    }
+
+    private void markChunkOccupied(String worldName, int chunkX, int chunkZ) {
+        occupiedChunks
+                .computeIfAbsent(worldName, k -> ConcurrentHashMap.newKeySet())
+                .add(MachineRepository.ChunkCoord.pack(chunkX, chunkZ));
+    }
+
+    private void unmarkChunkOccupied(String worldName, int chunkX, int chunkZ) {
+        Set<Long> chunks = occupiedChunks.get(worldName);
+        if (chunks != null) {
+            chunks.remove(MachineRepository.ChunkCoord.pack(chunkX, chunkZ));
+        }
+    }
+
+    private void enqueueChunkIo(MachineRepository.ChunkCoord coord, Runnable task) {
+        chunkIoChains.compute(coord, (key, existing) -> {
+            CompletableFuture<Void> base = (existing != null && !existing.isDone())
+                    ? existing
+                    : CompletableFuture.completedFuture(null);
+            CompletableFuture<Void> next = base.thenRunAsync(() -> {
+                try {
+                    task.run();
+                } catch (Exception e) {
+                    plugin.getLogger().log(Level.WARNING, "Chunk I/O failed for " + coord, e);
+                }
+            }, dbExecutor);
+            next.whenComplete((v, ex) -> chunkIoChains.remove(coord, next));
+            return next;
+        });
+    }
+
+    private boolean activateMachineRecord(MachineRecord rec, MachineRepository.ChunkCoord coord) {
+        if (machines.containsKey(rec.id())) {
+            return false;
+        }
+        SlotMachineType type = registry.get(rec.machineType());
+        if (type == null) {
+            plugin.getLogger().warning("Unknown slot machine type '" + rec.machineType().asString()
+                    + "' for machine " + rec.id() + "; skipping.");
+            return false;
+        }
+        SlotMachineEngine engine = type.createEngine(
+                rec.settingId(),
+                rec.coin(),
+                rec.tray(),
+                rec.payOut(),
+                rec.gameCount(),
+                rec.stateJson(),
+                rec.stats()
+        );
+        VirtualScreen screen = new VirtualScreen(
+                rec.id(),
+                rec.worldName(),
+                rec.x(),
+                rec.y(),
+                rec.z(),
+                BlockFace.valueOf(rec.facing()),
+                rec.frameVisible(),
+                rec.frameGlowing(),
+                count -> formatTrayCount(engine, count),
+                engine.useCompactTray(),
+                engine.showTray()
+        );
+        if (engine.showTray()) {
+            screen.updateTray(engine.getTray());
+        }
+        screen.updateOverlay(engine.getOverlayLines(0L), engine.getOverlayItems(0L), engine.getOverlayMobs(0L));
+        ManagedMachine managed = new ManagedMachine(rec.id(), type, engine, screen);
+        if (machines.putIfAbsent(rec.id(), managed) != null) {
+            return false;
+        }
+        machinesByChunk.computeIfAbsent(coord, k -> ConcurrentHashMap.newKeySet()).add(rec.id());
+        screenManager.addScreen(screen);
+        engine.onLoad(createContext(managed, null));
+        return true;
+    }
+
+    public void onChunkLoad(String worldName, int chunkX, int chunkZ) {
+        if (stopping) {
+            return;
+        }
+        MachineRepository.ChunkCoord coord = new MachineRepository.ChunkCoord(worldName, chunkX, chunkZ);
+        loadedChunks.add(coord);
+        if (!isOccupiedChunk(worldName, chunkX, chunkZ)) {
+            return;
+        }
+        enqueueChunkIo(coord, () -> {
+            if (stopping || !loadedChunks.contains(coord)) {
+                return;
+            }
+            List<MachineRecord> records = repository.findByChunk(worldName, chunkX, chunkZ);
+            if (stopping || !loadedChunks.contains(coord)) {
+                return;
+            }
+            if (records.isEmpty()) {
+                unmarkChunkOccupied(worldName, chunkX, chunkZ);
+                return;
+            }
+            for (MachineRecord rec : records) {
+                if (stopping || !loadedChunks.contains(coord)) {
+                    break;
+                }
+                activateMachineRecord(rec, coord);
+            }
+            // Guard against a concurrent unload racing with activation
+            if (stopping || !loadedChunks.contains(coord)) {
+                detachChunkMachinesForUnload(coord);
+            }
+        });
+    }
+
+    public void onChunkUnload(String worldName, int chunkX, int chunkZ) {
+        MachineRepository.ChunkCoord coord = new MachineRepository.ChunkCoord(worldName, chunkX, chunkZ);
+        loadedChunks.remove(coord);
+        List<PendingUnloadSave> toSave = detachChunkMachinesForUnload(coord);
+        if (toSave.isEmpty()) {
+            return;
+        }
+        if (stopping) {
+            for (PendingUnloadSave item : toSave) {
+                synchronized (item.machine().dbLock) {
+                    if (!item.machine().destroyed) {
+                        repository.save(item.record());
+                    }
+                }
+            }
+            return;
+        }
+        enqueueChunkIo(coord, () -> {
+            for (PendingUnloadSave item : toSave) {
+                synchronized (item.machine().dbLock) {
+                    if (!item.machine().destroyed) {
+                        repository.save(item.record());
+                    }
+                }
+            }
+        });
+    }
+
+    public void onWorldUnload(String worldName) {
+        List<MachineRepository.ChunkCoord> coords = new ArrayList<>();
+        for (MachineRepository.ChunkCoord coord : loadedChunks) {
+            if (coord.worldName().equals(worldName)) {
+                coords.add(coord);
+            }
+        }
+        for (MachineRepository.ChunkCoord coord : machinesByChunk.keySet()) {
+            if (coord.worldName().equals(worldName) && !coords.contains(coord)) {
+                coords.add(coord);
+            }
+        }
+        for (MachineRepository.ChunkCoord coord : coords) {
+            onChunkUnload(coord.worldName(), coord.chunkX(), coord.chunkZ());
+        }
+    }
+
+    private record PendingUnloadSave(ManagedMachine machine, MachineRecord record) {}
+
+    private List<PendingUnloadSave> detachChunkMachinesForUnload(MachineRepository.ChunkCoord coord) {
+        Set<UUID> ids = machinesByChunk.remove(coord);
+        if (ids == null || ids.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<PendingUnloadSave> toSave = new ArrayList<>(ids.size());
+        for (UUID id : ids) {
+            ManagedMachine removed = machines.remove(id);
+            if (removed == null) {
+                continue;
+            }
+            removed.unloaded = true;
+            removed.bgmActive = false;
+            removed.engine().onSeatChanged(false);
+            screenManager.removeScreen(id);
+            if (!removed.destroyed) {
+                toSave.add(new PendingUnloadSave(removed, removed.toRecord()));
+            }
+        }
+        return toSave;
     }
 
     public void saveAll() {
         for (ManagedMachine machine : machines.values()) {
             synchronized (machine.dbLock) {
-                if (!machine.destroyed && machines.containsKey(machine.id())) {
+                if (!machine.destroyed && !machine.unloaded && machines.containsKey(machine.id())) {
                     repository.save(machine.toRecord());
                 }
             }
@@ -277,6 +491,9 @@ public class MachineService {
                     return null;
                 }
             }
+            if (repository.existsAt(worldName, x, y, z)) {
+                return null;
+            }
             UUID id = UUID.randomUUID();
             SlotMachineEngine engine = type.createNewEngine();
             VirtualScreen screen = new VirtualScreen(
@@ -294,11 +511,15 @@ public class MachineService {
             );
             screen.updateOverlay(engine.getOverlayLines(0L), engine.getOverlayItems(0L), engine.getOverlayMobs(0L));
             ManagedMachine managed = new ManagedMachine(id, type, engine, screen);
+            MachineRepository.ChunkCoord coord = new MachineRepository.ChunkCoord(worldName, x >> 4, z >> 4);
+            loadedChunks.add(coord);
+            markChunkOccupied(worldName, coord.chunkX(), coord.chunkZ());
             machines.put(id, managed);
+            machinesByChunk.computeIfAbsent(coord, k -> ConcurrentHashMap.newKeySet()).add(id);
             screenManager.addScreen(screen);
-            Bukkit.getAsyncScheduler().runNow(plugin, task -> {
+            enqueueChunkIo(coord, () -> {
                 synchronized (managed.dbLock) {
-                    if (!managed.destroyed && machines.containsKey(id)) {
+                    if (!managed.destroyed) {
                         repository.save(managed.toRecord());
                     }
                 }
@@ -317,13 +538,78 @@ public class MachineService {
         removed.destroyed = true;
         removed.bgmActive = false;
         removed.engine().onSeatChanged(false);
+        MachineRepository.ChunkCoord coord = new MachineRepository.ChunkCoord(
+                removed.screen().getWorldName(),
+                removed.screen().getChunkX(),
+                removed.screen().getChunkZ()
+        );
+        Set<UUID> chunkIds = machinesByChunk.get(coord);
+        if (chunkIds != null) {
+            chunkIds.remove(id);
+            if (chunkIds.isEmpty()) {
+                machinesByChunk.remove(coord, chunkIds);
+            }
+        }
         screenManager.removeScreen(id);
-        Bukkit.getAsyncScheduler().runNow(plugin, task -> {
+        enqueueChunkIo(coord, () -> {
             synchronized (removed.dbLock) {
-                repository.delete(id);
+                repository.deleteById(id);
+            }
+            if (repository.findByChunk(coord.worldName(), coord.chunkX(), coord.chunkZ()).isEmpty()) {
+                unmarkChunkOccupied(coord.worldName(), coord.chunkX(), coord.chunkZ());
             }
         });
         return true;
+    }
+
+    /**
+     * Removes a machine by UUID whether it is currently loaded in memory or only persisted in the database.
+     */
+    public CompletableFuture<Boolean> destroyMachineIncludingUnloaded(UUID id) {
+        if (destroyMachine(id)) {
+            return CompletableFuture.completedFuture(true);
+        }
+        return CompletableFuture.supplyAsync(() -> {
+            var existing = repository.findById(id);
+            if (existing.isEmpty()) {
+                return false;
+            }
+            MachineRecord rec = existing.get();
+            boolean deleted = repository.deleteById(id);
+            if (deleted) {
+                int cx = rec.x() >> 4;
+                int cz = rec.z() >> 4;
+                if (repository.findByChunk(rec.worldName(), cx, cz).isEmpty()) {
+                    unmarkChunkOccupied(rec.worldName(), cx, cz);
+                }
+            }
+            return deleted;
+        }, dbExecutor);
+    }
+
+    /**
+     * Lists all machines from the database, merging live state for machines currently loaded in memory.
+     */
+    public CompletableFuture<List<MachineListEntry>> listAllMachinesAsync() {
+        return CompletableFuture.supplyAsync(() -> {
+            List<MachineRecord> dbRecords = repository.findAll();
+            Map<UUID, MachineListEntry> merged = new LinkedHashMap<>();
+            for (MachineRecord rec : dbRecords) {
+                ManagedMachine loaded = machines.get(rec.id());
+                if (loaded != null && !loaded.destroyed && !loaded.unloaded) {
+                    merged.put(rec.id(), new MachineListEntry(loaded.toRecord(), true));
+                } else {
+                    merged.put(rec.id(), new MachineListEntry(rec, false));
+                }
+            }
+            // Include any newly created machines whose async insert hasn't flushed yet
+            for (ManagedMachine loaded : machines.values()) {
+                if (!loaded.destroyed && !loaded.unloaded && !merged.containsKey(loaded.id())) {
+                    merged.put(loaded.id(), new MachineListEntry(loaded.toRecord(), true));
+                }
+            }
+            return new ArrayList<>(merged.values());
+        }, dbExecutor);
     }
 
     public @Nullable ManagedMachine getMachine(UUID id) {
@@ -338,20 +624,47 @@ public class MachineService {
         long tick = tickCounter.incrementAndGet();
         long now = System.currentTimeMillis();
 
+        if (tick % 5 == 1) {
+            screenManager.refreshPlayerPoses();
+        }
+
         for (ManagedMachine machine : machines.values()) {
+            if (machine.destroyed || machine.unloaded) {
+                continue;
+            }
             SlotMachineEngine engine = machine.engine();
+            VirtualScreen screen = machine.screen();
             engine.tick(tick, now, createContext(machine, null));
 
-            boolean seated = screenManager.getSeatManager().getSessionForMachine(machine.id()) != null;
-            boolean recentlyActive = seated || (now - machine.lastActiveMs.get()) < 30_000L;
-            if (recentlyActive || tick % 20 == 0) {
-                screenManager.updateViewersForScreen(machine.screen());
-                machine.screen().updateTray(engine.getTray());
-                machine.screen().updateOverlay(engine.getOverlayLines(tick), engine.getOverlayItems(tick), engine.getOverlayMobs(tick));
-                if (!machine.screen().getViewers().isEmpty()) {
-                    byte[] bytes = machine.type().renderer().render(engine, tick, machine.lastClickX, machine.lastClickY);
-                    machine.screen().updateBytes(bytes);
+            VirtualSeatManager.SeatSession seat = screenManager.getSeatManager().getSessionForMachine(machine.id());
+            UUID seatedPlayerId = seat != null ? seat.playerId() : null;
+            boolean recentlyActive = seatedPlayerId != null || (now - machine.lastActiveMs.get()) < 30_000L;
+
+            if (tick % 5 == 0 || recentlyActive) {
+                screenManager.updateViewersForScreen(screen);
+            }
+
+            if (!screen.hasViewers()) {
+                continue;
+            }
+
+            Set<UUID> viewingPlayers = screenManager.getViewingPlayers(screen, seatedPlayerId);
+            boolean viewedByPlayer = !viewingPlayers.isEmpty();
+            boolean fullRate = recentlyActive || viewedByPlayer;
+
+            if (fullRate || tick % 20 == 0) {
+                screen.updateTray(engine.getTray());
+                screen.updateOverlay(engine.getOverlayLines(tick), engine.getOverlayItems(tick), engine.getOverlayMobs(tick));
+                byte[] bytes = machine.type().renderer().render(engine, tick, machine.lastClickX, machine.lastClickY);
+                if (viewedByPlayer) {
+                    screen.updateBytes(bytes, viewingPlayers);
+                } else {
+                    // Nobody is currently looking at the screen: update internal buffer and mark viewers stale
+                    // so zero map packets are sent until a player turns back toward the machine.
+                    screen.updateBytes(bytes, Collections.emptySet());
                 }
+            } else if (screen.hasStaleViewers() && viewedByPlayer) {
+                screen.syncStaleViewers(viewingPlayers);
             }
         }
     }

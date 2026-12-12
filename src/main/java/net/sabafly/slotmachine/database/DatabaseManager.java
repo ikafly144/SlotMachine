@@ -95,6 +95,22 @@ public class DatabaseManager implements AutoCloseable {
                         total_big_bonus_count INT NOT NULL DEFAULT 0
                     )
                     """);
+            ensureLocationIndex(stmt);
+        }
+    }
+
+    private void ensureLocationIndex(Statement stmt) throws SQLException {
+        if (mysql) {
+            try {
+                stmt.execute("CREATE INDEX idx_slot_machines_location ON slot_machines (world_name, x, z)");
+            } catch (SQLException e) {
+                // MySQL error 1061: Duplicate key name (index already exists)
+                if (e.getErrorCode() != 1061) {
+                    throw e;
+                }
+            }
+        } else {
+            stmt.execute("CREATE INDEX IF NOT EXISTS idx_slot_machines_location ON slot_machines (world_name, x, z)");
         }
     }
 
