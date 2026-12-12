@@ -792,11 +792,7 @@ public class PachinkoEngine implements SlotMachineEngine {
         state.witherHp = PachinkoState.MAX_WITHER_HP;
         state.witherEffectTicks = 0;
         state.damageFlashTicks = 0;
-        state.displayDigits = new int[]{7, 7, 7};
-        state.targetIndices = new int[]{6, 6, 7};
-        state.reelOffset = new double[]{6.0, 6.0, 7.0};
-        state.reelStopped = new boolean[]{true, true, true};
-        state.reelStopping = new boolean[]{false, false, false};
+        state.randomizeInitialReels(ThreadLocalRandom.current());
         state.jackpotTotalRounds = 0;
         state.jackpotCurrentRound = 0;
         state.jackpotRoundBalls = 0;

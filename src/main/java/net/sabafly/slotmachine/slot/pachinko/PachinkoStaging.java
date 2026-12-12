@@ -305,6 +305,30 @@ public final class PachinkoStaging {
                 || (b0 == m1 && m1 == t2);
     }
 
+    /**
+     * Picks random 0..8 strip indices for columns 0, 1, 2 that do not form a 3-in-a-row win
+     * on any of the 5 visual lines (2-of-a-kind reach arrangements are allowed).
+     */
+    public static int[] pickRandomNonWinIndices(RandomGenerator rng) {
+        for (int attempt = 0; attempt < 64; attempt++) {
+            int c0 = rng.nextInt(9);
+            int c1 = rng.nextInt(9);
+            int c2 = rng.nextInt(9);
+            if (!hasAnyFiveLineWin(c0, c1, c2)) {
+                return new int[]{c0, c1, c2};
+            }
+        }
+        int base0 = rng.nextInt(9);
+        int base2 = rng.nextInt(9);
+        for (int i = 0; i < 9; i++) {
+            int c1 = (base0 + i) % 9;
+            if (!hasAnyFiveLineWin(base0, c1, base2)) {
+                return new int[]{base0, c1, base2};
+            }
+        }
+        return new int[]{0, 1, 2};
+    }
+
     public static int digitTier(int digit) {
         if (digit == 7) return 4;
         if (digit == 3) return 3;
