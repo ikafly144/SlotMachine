@@ -121,6 +121,13 @@ public interface SlotMachineEngine {
         return List.of();
     }
 
+    default boolean needsHighFrameRate() {
+        return false;
+    }
+
+    default void subTick(long nowMs) {
+    }
+
     void tick(long tick, long nowMs, MachineContext context);
 
     void handleClick(int px, int py, boolean isAttack, long nowMs, MachineContext context);

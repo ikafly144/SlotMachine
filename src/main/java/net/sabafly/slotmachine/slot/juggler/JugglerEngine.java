@@ -26,6 +26,8 @@ public class JugglerEngine implements SlotMachineEngine {
     public static final int REGULAR_BONUS_MAX_COINS = 96;
     public static final long MAX_CREDIT = 50L;
     public static final long WAIT_MILLIS = 4100L;
+    public static final double REEL_RPM = 80.0;
+    private static final long MAX_REEL_DELTA_MS = 200L;
 
     private final Key typeId;
     private final WheelSet wheelSet;
@@ -39,6 +41,7 @@ public class JugglerEngine implements SlotMachineEngine {
     private boolean debug = false;
     private @Nullable SpinOutcome spinOutcome = null;
     private long lastSpinStartMs = 0L;
+    private long lastReelUpdateMs = 0L;
     private StartEffect lastStartEffect = StartEffect.NORMAL;
     private @Nullable PayLine highlightLine = null;
     private @Nullable Flag highlightFlag = null;
@@ -113,6 +116,16 @@ public class JugglerEngine implements SlotMachineEngine {
     }
 
     @Override
+    public synchronized boolean needsHighFrameRate() {
+        return status.isPlaying() && !areAllReelsStopped();
+    }
+
+    @Override
+    public synchronized void subTick(long nowMs) {
+        advanceReels(nowMs);
+    }
+
+    @Override
     public void tick(long tick, long nowMs, MachineContext context) {
         if (getStatus() == SlotStatus.WAITING) {
             StartResult waitResult = processWaitTick(ThreadLocalRandom.current(), nowMs);
@@ -120,7 +133,7 @@ public class JugglerEngine implements SlotMachineEngine {
                 playStartSound(context);
             }
         }
-        stepReels(tick);
+        advanceReels(nowMs);
         if (processPayoutTick(tick)) {
             context.playSound(SlotSound.PAYOUT_TICK);
         }
@@ -165,16 +178,16 @@ public class JugglerEngine implements SlotMachineEngine {
             handleStartLever(nowMs, context);
         }
         if (left && !prevInputLeft) {
-            handleStop(ReelPosition.LEFT, context);
+            handleStop(ReelPosition.LEFT, nowMs, context);
         }
         if (backward && !prevInputBackward) {
-            handleStop(ReelPosition.CENTER, context);
+            handleStop(ReelPosition.CENTER, nowMs, context);
         }
         if (right && !prevInputRight) {
-            handleStop(ReelPosition.RIGHT, context);
+            handleStop(ReelPosition.RIGHT, nowMs, context);
         }
         if (jump && !prevInputJump) {
-            handleSequentialStop(context);
+            handleSequentialStop(nowMs, context);
         }
 
         prevInputForward = forward;
@@ -201,9 +214,9 @@ public class JugglerEngine implements SlotMachineEngine {
         if (action == null) return;
 
         switch (action) {
-            case STOP_LEFT -> handleStop(ReelPosition.LEFT, context);
-            case STOP_CENTER -> handleStop(ReelPosition.CENTER, context);
-            case STOP_RIGHT -> handleStop(ReelPosition.RIGHT, context);
+            case STOP_LEFT -> handleStop(ReelPosition.LEFT, nowMs, context);
+            case STOP_CENTER -> handleStop(ReelPosition.CENTER, nowMs, context);
+            case STOP_RIGHT -> handleStop(ReelPosition.RIGHT, nowMs, context);
             case START_LEVER -> handleStartLever(nowMs, context);
             case LEND_COINS -> context.requestLend();
             case CASHOUT -> context.requestCashout();
@@ -220,11 +233,11 @@ public class JugglerEngine implements SlotMachineEngine {
         }
     }
 
-    private void handleSequentialStop(MachineContext context) {
+    private void handleSequentialStop(long nowMs, MachineContext context) {
         if (!getStatus().isPlaying()) return;
         for (ReelPosition pos : ReelPosition.values()) {
             if (getReel(pos).isRunning()) {
-                handleStop(pos, context);
+                handleStop(pos, nowMs, context);
                 return;
             }
         }
@@ -240,8 +253,9 @@ public class JugglerEngine implements SlotMachineEngine {
         }
     }
 
-    private void handleStop(ReelPosition pos, MachineContext context) {
+    private void handleStop(ReelPosition pos, long nowMs, MachineContext context) {
         if (!getStatus().isPlaying() || !getReel(pos).isRunning()) return;
+        advanceReels(nowMs);
         context.playSound(SlotSound.CLICK_CHORD);
         StopResult result = stopReel(pos);
         if (!result.allStopped()) {
@@ -308,11 +322,26 @@ public class JugglerEngine implements SlotMachineEngine {
         );
     }
 
-    public synchronized boolean stepReels(long tick) {
+    public synchronized boolean advanceReels(long nowMs) {
+        if (areAllReelsStopped()) {
+            lastReelUpdateMs = nowMs;
+            return false;
+        }
+        if (lastReelUpdateMs <= 0L) {
+            lastReelUpdateMs = nowMs;
+            return false;
+        }
+        long deltaMs = nowMs - lastReelUpdateMs;
+        if (deltaMs <= 0L) {
+            return false;
+        }
+        lastReelUpdateMs = nowMs;
+        long clampedDeltaMs = Math.min(deltaMs, MAX_REEL_DELTA_MS);
         boolean moved = false;
         for (Reel reel : reels) {
-            if (reel.isRunning() && (tick + reel.getPos().getIndex()) % 2 == 1) {
-                reel.step();
+            if (reel.isRunning()) {
+                double deltaSymbols = clampedDeltaMs * (REEL_RPM * reel.getLength()) / 60_000.0;
+                reel.advance(deltaSymbols);
                 moved = true;
             }
         }
@@ -417,6 +446,7 @@ public class JugglerEngine implements SlotMachineEngine {
         this.lastStartEffect = effect;
 
         status = SlotStatus.PLAYING;
+        this.lastReelUpdateMs = nowMs;
         for (Reel reel : reels) {
             reel.start();
         }
