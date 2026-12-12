@@ -172,11 +172,13 @@ public class PachinkoEngine implements SlotMachineEngine {
 
     @Override
     public synchronized void handleSeatInput(boolean left, boolean right, boolean jump, MachineContext context) {
+        boolean acted = false;
         if (left && !prevInputLeft) {
             PachinkoState.ShootLane next = state.shootLane.stepLeft();
             if (next != state.shootLane) {
                 state.shootLane = next;
                 context.playPlayerSound(Key.key("ui.button.click"), 0.7f, lanePitch(next));
+                acted = true;
             }
         }
         if (right && !prevInputRight) {
@@ -184,11 +186,13 @@ public class PachinkoEngine implements SlotMachineEngine {
             if (next != state.shootLane) {
                 state.shootLane = next;
                 context.playPlayerSound(Key.key("ui.button.click"), 0.7f, lanePitch(next));
+                acted = true;
             }
         }
 
         if (jump && !prevInputJump && state.phase == PachinkoState.Phase.PUSH_CHANCE) {
             triggerPushReveal(context);
+            acted = true;
         }
 
         if (jump) {
@@ -200,7 +204,14 @@ public class PachinkoEngine implements SlotMachineEngine {
             }
             state.shooting = false;
         } else {
+            if (jump && !prevInputJump) {
+                acted = true;
+            }
             state.shooting = jump;
+        }
+
+        if (acted) {
+            context.swingHand();
         }
 
         prevInputLeft = left;

@@ -174,20 +174,24 @@ public class JugglerEngine implements SlotMachineEngine {
             long nowMs,
             MachineContext context
     ) {
+        boolean acted = false;
         if (forward && !prevInputForward) {
-            handleStartLever(nowMs, context);
+            acted |= handleStartLever(nowMs, context);
         }
         if (left && !prevInputLeft) {
-            handleStop(ReelPosition.LEFT, nowMs, context);
+            acted |= handleStop(ReelPosition.LEFT, nowMs, context);
         }
         if (backward && !prevInputBackward) {
-            handleStop(ReelPosition.CENTER, nowMs, context);
+            acted |= handleStop(ReelPosition.CENTER, nowMs, context);
         }
         if (right && !prevInputRight) {
-            handleStop(ReelPosition.RIGHT, nowMs, context);
+            acted |= handleStop(ReelPosition.RIGHT, nowMs, context);
         }
         if (jump && !prevInputJump) {
-            handleSequentialStop(nowMs, context);
+            acted |= handleSequentialStop(nowMs, context);
+        }
+        if (acted) {
+            context.swingHand();
         }
 
         prevInputForward = forward;
@@ -224,23 +228,29 @@ public class JugglerEngine implements SlotMachineEngine {
         }
     }
 
-    private void handleStartLever(long nowMs, MachineContext context) {
+    private boolean handleStartLever(long nowMs, MachineContext context) {
         StartResult result = start(ThreadLocalRandom.current(), nowMs);
         if (result == StartResult.STARTED) {
             playStartSound(context);
-        } else if (result == StartResult.INSUFFICIENT_COINS) {
+            return true;
+        }
+        if (result == StartResult.WAITING) {
+            return true;
+        }
+        if (result == StartResult.INSUFFICIENT_COINS) {
             context.playPlayerSound(Key.key("block.note_block.didgeridoo"), 1f, 1f);
         }
+        return false;
     }
 
-    private void handleSequentialStop(long nowMs, MachineContext context) {
-        if (!getStatus().isPlaying()) return;
+    private boolean handleSequentialStop(long nowMs, MachineContext context) {
+        if (!getStatus().isPlaying()) return false;
         for (ReelPosition pos : ReelPosition.values()) {
             if (getReel(pos).isRunning()) {
-                handleStop(pos, nowMs, context);
-                return;
+                return handleStop(pos, nowMs, context);
             }
         }
+        return false;
     }
 
     private void playStartSound(MachineContext context) {
@@ -253,8 +263,8 @@ public class JugglerEngine implements SlotMachineEngine {
         }
     }
 
-    private void handleStop(ReelPosition pos, long nowMs, MachineContext context) {
-        if (!getStatus().isPlaying() || !getReel(pos).isRunning()) return;
+    private boolean handleStop(ReelPosition pos, long nowMs, MachineContext context) {
+        if (!getStatus().isPlaying() || !getReel(pos).isRunning()) return false;
         advanceReels(nowMs);
         context.playSound(SlotSound.CLICK_CHORD);
         StopResult result = stopReel(pos);
@@ -262,7 +272,7 @@ public class JugglerEngine implements SlotMachineEngine {
             if (result.bonusTenpai()) {
                 context.playSound(SlotSound.TENPAI);
             }
-            return;
+            return true;
         }
 
         if (result.bonusAnnouncedNow()) {
@@ -270,7 +280,7 @@ public class JugglerEngine implements SlotMachineEngine {
         }
         if (result.lost()) {
             context.playSound(SlotSound.LOSE);
-            return;
+            return true;
         }
         if (result.matchedFlag() == Flag.F_REPLAY) {
             context.playSound(SlotSound.REPLAY);
@@ -285,6 +295,7 @@ public class JugglerEngine implements SlotMachineEngine {
                 context.startBgmLoop(SlotSound.BIG_BGM, 6, this::isBonusNow, SlotSound.BIG_END);
             }
         }
+        return true;
     }
 
     private void syncTransientStateToRam() {
