@@ -22,8 +22,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.LongFunction;
 
 /**
- * Renders medals stored in the machine's lower tray using packet-based
- * ItemDisplay (gold nugget medal pile) and TextDisplay (exact count) entities.
+ * Renders medals/balls stored in the machine's lower tray using packet-based
+ * ItemDisplay (medal/ball pile) and TextDisplay (exact count) entities.
  */
 public class VirtualTrayDisplay {
     public static final int MAX_PILE_ITEMS = 5;
@@ -31,8 +31,8 @@ public class VirtualTrayDisplay {
     private static final AtomicInteger NEXT_DISPLAY_ENTITY_ID = new AtomicInteger(1_600_000_000);
     private static final LongFunction<Component> DEFAULT_TEXT_FORMATTER = coins -> Component.text(coins);
 
-    // Local (right, up, forward) offsets for up to 5 stacked medal piles in the tray
-    private static final double[][] PILE_OFFSETS = {
+    // Local (right, up, forward) offsets for standard slot tray
+    private static final double[][] STANDARD_PILE_OFFSETS = {
             {0.00, -0.43, 0.08},
             {-0.13, -0.43, 0.09},
             {0.13, -0.43, 0.09},
@@ -40,11 +40,21 @@ public class VirtualTrayDisplay {
             {0.07, -0.39, 0.11}
     };
 
+    // Lower, tucked-in compact offsets for seated pachinko play so the board remains unobstructed
+    private static final double[][] COMPACT_PILE_OFFSETS = {
+            {0.00, -0.58, 0.05},
+            {-0.10, -0.58, 0.05},
+            {0.10, -0.58, 0.05},
+            {-0.05, -0.55, 0.06},
+            {0.05, -0.55, 0.06}
+    };
+
     private final int x;
     private final int y;
     private final int z;
     private final BlockFace facing;
     private final LongFunction<Component> textFormatter;
+    private final boolean compact;
 
     private final int[] itemEntityIds = new int[MAX_PILE_ITEMS];
     private final UUID[] itemEntityUuids = new UUID[MAX_PILE_ITEMS];
@@ -55,15 +65,20 @@ public class VirtualTrayDisplay {
     private long lastTrayCoins = 0L;
 
     public VirtualTrayDisplay(int x, int y, int z, BlockFace facing) {
-        this(x, y, z, facing, DEFAULT_TEXT_FORMATTER);
+        this(x, y, z, facing, DEFAULT_TEXT_FORMATTER, false);
     }
 
     public VirtualTrayDisplay(int x, int y, int z, BlockFace facing, LongFunction<Component> textFormatter) {
+        this(x, y, z, facing, textFormatter, false);
+    }
+
+    public VirtualTrayDisplay(int x, int y, int z, BlockFace facing, LongFunction<Component> textFormatter, boolean compact) {
         this.x = x;
         this.y = y;
         this.z = z;
         this.facing = facing;
         this.textFormatter = textFormatter != null ? textFormatter : DEFAULT_TEXT_FORMATTER;
+        this.compact = compact;
         for (int i = 0; i < MAX_PILE_ITEMS; i++) {
             this.itemEntityIds[i] = NEXT_DISPLAY_ENTITY_ID.incrementAndGet();
             this.itemEntityUuids[i] = UUID.randomUUID();
@@ -145,8 +160,7 @@ public class VirtualTrayDisplay {
             return;
         }
 
-        float scale = calculateItemScale(clamped);
-        // Spawn newly added pile items
+        float scale = effectiveItemScale(clamped);
         for (int i = prevPile; i < nextPile; i++) {
             WrapperPlayServerSpawnEntity spawn = buildItemSpawnPacket(i);
             WrapperPlayServerEntityMetadata meta = buildItemMetaPacket(i, scale);
@@ -155,7 +169,6 @@ public class VirtualTrayDisplay {
                 pm.sendPacket(player, meta);
             }
         }
-        // Destroy removed pile items if tray decreased
         if (nextPile < prevPile) {
             int[] toRemove = new int[prevPile - nextPile];
             for (int i = nextPile; i < prevPile; i++) {
@@ -166,7 +179,6 @@ public class VirtualTrayDisplay {
                 pm.sendPacket(player, destroy);
             }
         }
-        // Update scale on surviving items
         int surviving = Math.min(prevPile, nextPile);
         for (int i = 0; i < surviving; i++) {
             WrapperPlayServerEntityMetadata meta = buildItemMetaPacket(i, scale);
@@ -175,7 +187,6 @@ public class VirtualTrayDisplay {
             }
         }
 
-        // Spawn or update text display
         WrapperPlayServerEntityMetadata textMeta = buildTextMetaPacket(clamped);
         if (!wasVisible) {
             WrapperPlayServerSpawnEntity textSpawn = buildTextSpawnPacket();
@@ -195,7 +206,7 @@ public class VirtualTrayDisplay {
             return;
         }
         var pm = PacketEvents.getAPI().getPlayerManager();
-        float scale = calculateItemScale(lastTrayCoins);
+        float scale = effectiveItemScale(lastTrayCoins);
         for (int i = 0; i < activePileCount; i++) {
             pm.sendPacket(player, buildItemSpawnPacket(i));
             pm.sendPacket(player, buildItemMetaPacket(i, scale));
@@ -226,8 +237,13 @@ public class VirtualTrayDisplay {
         }
     }
 
+    private float effectiveItemScale(long trayCoins) {
+        float base = calculateItemScale(trayCoins);
+        return compact ? base * 0.62f : base;
+    }
+
     private WrapperPlayServerSpawnEntity buildItemSpawnPacket(int index) {
-        double[] off = PILE_OFFSETS[index];
+        double[] off = (compact ? COMPACT_PILE_OFFSETS : STANDARD_PILE_OFFSETS)[index];
         Vector3d pos = computeOffsetPosition(off[0], off[1], off[2]);
         float yaw = toYaw(facing);
         return new WrapperPlayServerSpawnEntity(
@@ -244,10 +260,9 @@ public class VirtualTrayDisplay {
     }
 
     private WrapperPlayServerEntityMetadata buildItemMetaPacket(int index, float scale) {
-        ItemStack medalItem = ItemStack.builder()
-                .type(ItemTypes.GOLD_NUGGET)
+        ItemStack item = ItemStack.builder()
+                .type(compact ? ItemTypes.IRON_NUGGET : ItemTypes.GOLD_NUGGET)
                 .build();
-        // Slight alternating tilt so piled medals look natural
         float angleRad = (index % 2 == 0 ? 1f : -1f) * 0.25f * (index + 1);
         float half = angleRad * 0.5f;
         Quaternion4f rot = new Quaternion4f(0f, (float) Math.sin(half), 0f, (float) Math.cos(half));
@@ -256,14 +271,16 @@ public class VirtualTrayDisplay {
                 new EntityData<>(12, EntityDataTypes.VECTOR3F, new Vector3f(scale, scale, scale)),
                 new EntityData<>(13, EntityDataTypes.QUATERNION, rot),
                 new EntityData<>(15, EntityDataTypes.BYTE, (byte) 0), // FIXED billboard
-                new EntityData<>(23, EntityDataTypes.ITEMSTACK, medalItem),
+                new EntityData<>(23, EntityDataTypes.ITEMSTACK, item),
                 new EntityData<>(24, EntityDataTypes.BYTE, (byte) 8) // FIXED display transform
         );
         return new WrapperPlayServerEntityMetadata(itemEntityIds[index], metadata);
     }
 
     private WrapperPlayServerSpawnEntity buildTextSpawnPacket() {
-        Vector3d pos = computeOffsetPosition(0.0, -0.31, 0.13);
+        Vector3d pos = compact
+                ? computeOffsetPosition(0.0, -0.52, 0.07)
+                : computeOffsetPosition(0.0, -0.31, 0.13);
         float yaw = toYaw(facing);
         return new WrapperPlayServerSpawnEntity(
                 textEntityId,
@@ -280,8 +297,9 @@ public class VirtualTrayDisplay {
 
     private WrapperPlayServerEntityMetadata buildTextMetaPacket(long trayCoins) {
         Component text = textFormatter.apply(trayCoins);
+        float textScale = compact ? 0.20f : 0.32f;
         List<EntityData<?>> metadata = List.of(
-                new EntityData<>(12, EntityDataTypes.VECTOR3F, new Vector3f(0.32f, 0.32f, 0.32f)),
+                new EntityData<>(12, EntityDataTypes.VECTOR3F, new Vector3f(textScale, textScale, textScale)),
                 new EntityData<>(15, EntityDataTypes.BYTE, (byte) 0), // FIXED billboard
                 new EntityData<>(23, EntityDataTypes.ADV_COMPONENT, text),
                 new EntityData<>(25, EntityDataTypes.INT, 0x66000000), // semi-transparent dark bg

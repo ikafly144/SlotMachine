@@ -3,6 +3,8 @@ package net.sabafly.slotmachine.slot;
 import net.kyori.adventure.key.Key;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
+
 public interface SlotMachineEngine {
     Key typeId();
 
@@ -36,11 +38,23 @@ public interface SlotMachineEngine {
 
     void addPayout(long amount);
 
+    default void addMedals(long medals) {
+        addPayout(medals);
+    }
+
+    default boolean canAcceptMedals() {
+        return getStatus() == SlotStatus.IDLE && getPayOut() == 0;
+    }
+
     void addPayInStat(long amount);
 
     @Nullable CashoutResult tryCashOut();
 
     void restoreCashedOutCoins(long creditAmount, long trayAmount);
+
+    default void restoreCashedOutCoins(long creditAmount, long trayAmount, long cashedOutMedals) {
+        restoreCashedOutCoins(creditAmount, trayAmount);
+    }
 
     void cancelPlay();
 
@@ -51,6 +65,60 @@ public interface SlotMachineEngine {
     }
 
     default void nextDebugFlag() {
+    }
+
+    default boolean supportsSeating() {
+        return false;
+    }
+
+    default boolean useCompactTray() {
+        return false;
+    }
+
+    default boolean showTray() {
+        return true;
+    }
+
+    default String trayCountMessageKey() {
+        return "display.tray-count";
+    }
+
+    default boolean requiresPurchasePermissionOnly() {
+        return false;
+    }
+
+    default boolean isSeatedClickButton(int px, int py) {
+        return false;
+    }
+
+    default void handleSeatInput(boolean left, boolean right, boolean jump, MachineContext context) {
+    }
+
+    default void handleSeatInput(
+            boolean forward,
+            boolean backward,
+            boolean left,
+            boolean right,
+            boolean jump,
+            long nowMs,
+            MachineContext context
+    ) {
+        handleSeatInput(left, right, jump, context);
+    }
+
+    default void onSeatChanged(boolean seated) {
+    }
+
+    default List<OverlayLine> getOverlayLines(long tick) {
+        return List.of();
+    }
+
+    default List<OverlayItem> getOverlayItems(long tick) {
+        return List.of();
+    }
+
+    default List<OverlayMob> getOverlayMobs(long tick) {
+        return List.of();
     }
 
     void tick(long tick, long nowMs, MachineContext context);

@@ -27,6 +27,8 @@ import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 
 public class MenuListener implements Listener {
+    private static final int MAX_BULK_PURCHASE = 10;
+
     private final Plugin plugin;
     private final MachineService machineService;
     private final MedalService medalService;
@@ -59,6 +61,8 @@ public class MenuListener implements Listener {
             handleConfigClick(event, player, configMenu);
         } else if (top.getHolder(false) instanceof PrizeMenu prizeMenu) {
             handlePrizeClick(event, player, prizeMenu);
+        } else if (top.getHolder(false) instanceof ExchangeMenu exchangeMenu) {
+            handleExchangeClick(event, player, exchangeMenu);
         }
     }
 
@@ -73,6 +77,14 @@ public class MenuListener implements Listener {
                     return;
                 }
             }
+        } else if (top.getHolder(false) instanceof ExchangeMenu exchangeMenu) {
+            for (int rawSlot : event.getRawSlots()) {
+                if (exchangeMenu.isControlSlot(rawSlot)) {
+                    event.setCancelled(true);
+                    return;
+                }
+            }
+            exchangeMenu.scheduleRefreshControls();
         }
     }
 
@@ -130,6 +142,18 @@ public class MenuListener implements Listener {
                 .getOrDefault(prizeService.actionKey, PersistentDataType.STRING, "NONE");
 
         switch (action) {
+            case "TAB_ALL" -> {
+                prizeMenu.switchCategory(PrizeService.PrizeCategory.ALL);
+                player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 1f, 1.1f));
+            }
+            case "TAB_SPECIAL" -> {
+                prizeMenu.switchCategory(PrizeService.PrizeCategory.SPECIAL);
+                player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 1f, 1.1f));
+            }
+            case "TAB_CUSTOM" -> {
+                prizeMenu.switchCategory(PrizeService.PrizeCategory.CUSTOM);
+                player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 1f, 1.1f));
+            }
             case "PREV_PAGE" -> {
                 prizeMenu.switchPage(prizeMenu.getPage() - 1);
                 player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 1f, 1f));
@@ -138,44 +162,144 @@ public class MenuListener implements Listener {
                 prizeMenu.switchPage(prizeMenu.getPage() + 1);
                 player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 1f, 1f));
             }
+            case "CLOSE" -> {
+                player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 1f, 0.9f));
+                player.closeInventory();
+            }
             case "PURCHASE" -> {
-                Integer price = meta.getPersistentDataContainer().get(prizeService.priceKey, PersistentDataType.INTEGER);
-                if (price == null) return;
-                if (medalService.tryPurchase(player.getUniqueId(), player.getName(), price)) {
-                    ItemStack reward = prizeMenu.stripMenuMetadata(clicked);
-                    var leftovers = player.getInventory().addItem(reward);
-                    leftovers.values().forEach(drop -> player.getWorld().dropItemNaturally(player.getLocation(), drop));
-                    player.sendMessage(messages.get("menu.prize-purchased",
-                            Placeholder.component("item", reward.displayName())));
+                PrizeService.PrizeEntry entry = prizeMenu.getPrizeAtSlot(event.getRawSlot());
+                if (entry == null) return;
+                int unitPrice = entry.price();
+                if (unitPrice < 0) return;
+
+                boolean shift = event.isShiftClick();
+                long balance = medalService.getBalance(player.getUniqueId());
+                int requestedCount = (shift && unitPrice > 0)
+                        ? (int) Math.max(1L, Math.min(MAX_BULK_PURCHASE, balance / unitPrice))
+                        : 1;
+                long totalCost = (long) unitPrice * requestedCount;
+
+                if (medalService.tryPurchase(player.getUniqueId(), player.getName(), totalCost)) {
+                    for (int i = 0; i < requestedCount; i++) {
+                        ItemStack reward = entry.cleanItem().clone();
+                        var leftovers = player.getInventory().addItem(reward);
+                        leftovers.values().forEach(drop -> player.getWorld().dropItemNaturally(player.getLocation(), drop));
+                    }
+                    if (requestedCount > 1) {
+                        player.sendMessage(messages.get("menu.prize-purchased-bulk",
+                                Placeholder.component("item", entry.cleanItem().displayName()),
+                                Placeholder.unparsed("count", String.valueOf(requestedCount))));
+                    } else {
+                        player.sendMessage(messages.get("menu.prize-purchased",
+                                Placeholder.component("item", entry.cleanItem().displayName())));
+                    }
                     prizeMenu.refresh();
-                    player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 1f, 1f));
+                    player.playSound(Sound.sound(Key.key("entity.experience_orb.pickup"), Sound.Source.MASTER, 0.9f, 1.25f));
                 } else {
                     player.sendMessage(messages.get("menu.prize-not-enough-medals"));
+                    player.playSound(Sound.sound(Key.key("entity.villager.no"), Sound.Source.MASTER, 0.8f, 1.0f));
                 }
             }
-            case "ADD_MEDAL" -> {
+            case "DEPOSIT_TICKETS", "ADD_MEDAL" -> {
                 ItemStack cursor = event.getCursor();
-                TicketService.TicketParseResult parsed = ticketService.parseTicket(cursor);
-                if (parsed == null) return;
-                if (!parsed.valid()) {
-                    player.sendMessage(messages.get("menu.prize-ticket-expired"));
-                    return;
+                if (cursor != null && !cursor.getType().isAir()) {
+                    TicketService.TicketParseResult parsed = ticketService.parseTicket(cursor);
+                    if (parsed != null) {
+                        if (!parsed.valid()) {
+                            player.sendMessage(messages.get("menu.prize-ticket-expired"));
+                            player.playSound(Sound.sound(Key.key("entity.villager.no"), Sound.Source.MASTER, 0.8f, 1.0f));
+                            return;
+                        }
+                        int stackAmount = Math.max(1, cursor.getAmount());
+                        long totalCoins = parsed.coins() > Long.MAX_VALUE / stackAmount
+                                ? Long.MAX_VALUE
+                                : parsed.coins() * stackAmount;
+                        long nextBalance = medalService.addMedal(player.getUniqueId(), player.getName(), totalCoins);
+                        player.setItemOnCursor(null);
+                        prizeMenu.refresh();
+                        player.sendMessage(messages.get("menu.prize-ticket-added",
+                                Placeholder.unparsed("amount", String.format("%,d", totalCoins)),
+                                Placeholder.unparsed("balance", String.format("%,d", nextBalance))));
+                        player.playSound(Sound.sound(Key.key("entity.experience_orb.pickup"), Sound.Source.MASTER, 1f, 1.2f));
+                        return;
+                    }
                 }
-                int stackAmount = Math.max(1, cursor.getAmount());
-                long totalCoins = parsed.coins() > Long.MAX_VALUE / stackAmount
-                        ? Long.MAX_VALUE
-                        : parsed.coins() * stackAmount;
-                long nextBalance = medalService.addMedal(player.getUniqueId(), player.getName(), totalCoins);
-                player.setItemOnCursor(null);
-                prizeMenu.refresh();
-                player.sendMessage(messages.get("menu.prize-ticket-added",
-                        Placeholder.unparsed("amount", String.valueOf(totalCoins)),
-                        Placeholder.unparsed("balance", String.valueOf(nextBalance))));
-                player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 1f, 1f));
+
+                // Deposit all valid tickets from the player's inventory in one click
+                long totalAdded = 0L;
+                int expiredCount = 0;
+                java.util.List<Integer> ticketSlots = new java.util.ArrayList<>();
+                ItemStack[] storage = player.getInventory().getStorageContents();
+                for (int i = 0; i < storage.length; i++) {
+                    ItemStack stack = storage[i];
+                    if (stack == null || stack.getType().isAir()) continue;
+                    TicketService.TicketParseResult parsed = ticketService.parseTicket(stack);
+                    if (parsed == null) continue;
+                    if (!parsed.valid()) {
+                        expiredCount++;
+                        continue;
+                    }
+                    int stackAmount = Math.max(1, stack.getAmount());
+                    long add = parsed.coins() > Long.MAX_VALUE / stackAmount
+                            ? Long.MAX_VALUE
+                            : parsed.coins() * stackAmount;
+                    totalAdded = (totalAdded > Long.MAX_VALUE - add) ? Long.MAX_VALUE : totalAdded + add;
+                    ticketSlots.add(i);
+                }
+
+                if (totalAdded > 0L) {
+                    long nextBalance = medalService.addMedal(player.getUniqueId(), player.getName(), totalAdded);
+                    for (int slot : ticketSlots) {
+                        player.getInventory().setItem(slot, null);
+                    }
+                    prizeMenu.refresh();
+                    player.sendMessage(messages.get("menu.prize-ticket-added",
+                            Placeholder.unparsed("amount", String.format("%,d", totalAdded)),
+                            Placeholder.unparsed("balance", String.format("%,d", nextBalance))));
+                    player.playSound(Sound.sound(Key.key("entity.experience_orb.pickup"), Sound.Source.MASTER, 1f, 1.2f));
+                } else if (expiredCount > 0) {
+                    player.sendMessage(messages.get("menu.prize-ticket-expired"));
+                    player.playSound(Sound.sound(Key.key("entity.villager.no"), Sound.Source.MASTER, 0.8f, 1.0f));
+                } else {
+                    player.sendMessage(messages.get("menu.prize-no-valid-tickets"));
+                    player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 0.8f, 0.8f));
+                }
             }
             default -> {
             }
         }
+    }
+
+    private void handleExchangeClick(InventoryClickEvent event, Player player, ExchangeMenu exchangeMenu) {
+        int rawSlot = event.getRawSlot();
+        if (exchangeMenu.isControlSlot(rawSlot)) {
+            event.setCancelled(true);
+            if (!player.hasPermission(Permissions.PURCHASE)) return;
+
+            ItemStack clicked = event.getCurrentItem();
+            if (clicked == null || !clicked.hasItemMeta()) return;
+            String action = clicked.getItemMeta().getPersistentDataContainer()
+                    .getOrDefault(prizeService.actionKey, PersistentDataType.STRING, "NONE");
+
+            switch (action) {
+                case "EXCHANGE_DEPOSIT_ALL" -> {
+                    int moved = exchangeMenu.depositAllFromInventory();
+                    if (moved > 0) {
+                        player.playSound(Sound.sound(Key.key("entity.item.pickup"), Sound.Source.MASTER, 0.9f, 1.2f));
+                    } else {
+                        player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 0.8f, 0.8f));
+                    }
+                }
+                case "EXCHANGE_CONFIRM" -> exchangeMenu.confirmExchange();
+                case "EXCHANGE_CANCEL" -> exchangeMenu.cancelAndClose();
+                default -> {
+                }
+            }
+            return;
+        }
+
+        // Allow free interaction with tray slots (0..35) and player inventory, refreshing appraisal on next tick
+        exchangeMenu.scheduleRefreshControls();
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -183,11 +307,11 @@ public class MenuListener implements Listener {
         if (!(event.getPlayer() instanceof Player player)) return;
         Inventory inv = event.getInventory();
         if (inv.getHolder(false) instanceof ExchangeMenu exchangeMenu) {
-            exchangeMenu.processClose();
+            exchangeMenu.handleClose();
         } else if (inv.getHolder(false) instanceof PrizeMenu prizeMenu && !prizeMenu.isSwitchingPage()) {
             long balance = medalService.getBalance(player.getUniqueId());
             player.sendMessage(messages.get("menu.prize-balance-closed",
-                    Placeholder.unparsed("balance", String.valueOf(balance))));
+                    Placeholder.unparsed("balance", String.format("%,d", balance))));
         }
     }
 }

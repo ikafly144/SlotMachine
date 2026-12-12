@@ -1,11 +1,15 @@
 package net.sabafly.slotmachine.slot.juggler;
 
 import net.sabafly.slotmachine.slot.CashoutResult;
+import net.sabafly.slotmachine.slot.MachineContext;
 import net.sabafly.slotmachine.slot.MachineSnapshot;
+import net.sabafly.slotmachine.slot.OverlayLine;
 import net.sabafly.slotmachine.slot.SlotStats;
 import net.sabafly.slotmachine.slot.SlotStatus;
 
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
 
 import java.util.Random;
 import java.util.random.RandomGenerator;
@@ -393,5 +397,106 @@ class JugglerEngineTest {
                 snap.coin(), snap.tray(), snap.payOut(), snap.gameCount(), snap.stateJson()
         );
         assertTrue(restored.bonusAnnounced);
+    }
+
+    @Test
+    void seatingAndOverlayHintLifecycle() {
+        JugglerEngine engine = new JugglerEngine(WheelSet.JUGGLER, SettingSet.JUGGLER, 6);
+        assertTrue(engine.supportsSeating());
+
+        // Utility buttons remain directly clickable while unseated
+        assertTrue(engine.isSeatedClickButton(115, 55));  // LEND_COINS
+        assertTrue(engine.isSeatedClickButton(11, 74));   // CASHOUT
+        assertTrue(engine.isSeatedClickButton(117, 47));  // WITHDRAW_MEDAL
+
+        // Play buttons and screen body seat the player first
+        assertFalse(engine.isSeatedClickButton(20, 70));  // START_LEVER
+        assertFalse(engine.isSeatedClickButton(35, 70));  // STOP_LEFT
+        assertFalse(engine.isSeatedClickButton(60, 70));  // STOP_CENTER
+        assertFalse(engine.isSeatedClickButton(85, 70));  // STOP_RIGHT
+        assertFalse(engine.isSeatedClickButton(64, 30));  // Reel area
+
+        // Overlay HUD only shown while seated
+        List<OverlayLine> unseatedLines = engine.getOverlayLines(0);
+        assertEquals(1, unseatedLines.size());
+        assertNull(unseatedLines.getFirst().text());
+
+        engine.onSeatChanged(true);
+        List<OverlayLine> seatedLines = engine.getOverlayLines(0);
+        assertEquals(1, seatedLines.size());
+        assertNotNull(seatedLines.getFirst().text());
+
+        engine.onSeatChanged(false);
+        assertNull(engine.getOverlayLines(0).getFirst().text());
+    }
+
+    @Test
+    void seatInputWStartsAndASDStopsIndividualReels() {
+        JugglerEngine engine = new JugglerEngine(WheelSet.JUGGLER, SettingSet.JUGGLER, 6);
+        engine.addPayout(10);
+        for (int t = 0; t < 30; t++) {
+            engine.processPayoutTick(t);
+        }
+        engine.onSeatChanged(true);
+
+        // Press W -> start spin
+        engine.handleSeatInput(true, false, false, false, false, 10_000L, MachineContext.NOOP);
+        assertTrue(engine.getStatus().isPlaying());
+        assertTrue(engine.getReel(ReelPosition.LEFT).isRunning());
+        assertTrue(engine.getReel(ReelPosition.CENTER).isRunning());
+        assertTrue(engine.getReel(ReelPosition.RIGHT).isRunning());
+
+        // Release W, press D -> stops RIGHT reel only
+        engine.handleSeatInput(false, false, false, true, false, 10_100L, MachineContext.NOOP);
+        assertTrue(engine.getReel(ReelPosition.LEFT).isRunning());
+        assertTrue(engine.getReel(ReelPosition.CENTER).isRunning());
+        assertFalse(engine.getReel(ReelPosition.RIGHT).isRunning());
+
+        // Press S -> stops CENTER reel
+        engine.handleSeatInput(false, true, false, false, false, 10_200L, MachineContext.NOOP);
+        assertTrue(engine.getReel(ReelPosition.LEFT).isRunning());
+        assertFalse(engine.getReel(ReelPosition.CENTER).isRunning());
+
+        // Press A -> stops LEFT reel and ends game
+        engine.handleSeatInput(false, false, true, false, false, 10_300L, MachineContext.NOOP);
+        assertFalse(engine.getReel(ReelPosition.LEFT).isRunning());
+        assertEquals(SlotStatus.IDLE, engine.getStatus());
+    }
+
+    @Test
+    void seatInputSpaceStopsSequentiallyWithEdgeDetection() {
+        JugglerEngine engine = new JugglerEngine(WheelSet.JUGGLER, SettingSet.JUGGLER, 6);
+        engine.addPayout(10);
+        for (int t = 0; t < 30; t++) {
+            engine.processPayoutTick(t);
+        }
+        engine.onSeatChanged(true);
+
+        // Start with W
+        engine.handleSeatInput(true, false, false, false, false, 20_000L, MachineContext.NOOP);
+        assertTrue(engine.getStatus().isPlaying());
+
+        // Press Space once -> stops LEFT
+        engine.handleSeatInput(false, false, false, false, true, 20_100L, MachineContext.NOOP);
+        assertFalse(engine.getReel(ReelPosition.LEFT).isRunning());
+        assertTrue(engine.getReel(ReelPosition.CENTER).isRunning());
+        assertTrue(engine.getReel(ReelPosition.RIGHT).isRunning());
+
+        // Hold Space -> must NOT stop CENTER on repeated tick
+        engine.handleSeatInput(false, false, false, false, true, 20_150L, MachineContext.NOOP);
+        assertTrue(engine.getReel(ReelPosition.CENTER).isRunning());
+        assertTrue(engine.getReel(ReelPosition.RIGHT).isRunning());
+
+        // Release then press Space -> stops CENTER
+        engine.handleSeatInput(false, false, false, false, false, 20_200L, MachineContext.NOOP);
+        engine.handleSeatInput(false, false, false, false, true, 20_250L, MachineContext.NOOP);
+        assertFalse(engine.getReel(ReelPosition.CENTER).isRunning());
+        assertTrue(engine.getReel(ReelPosition.RIGHT).isRunning());
+
+        // Release then press Space -> stops RIGHT
+        engine.handleSeatInput(false, false, false, false, false, 20_300L, MachineContext.NOOP);
+        engine.handleSeatInput(false, false, false, false, true, 20_350L, MachineContext.NOOP);
+        assertFalse(engine.getReel(ReelPosition.RIGHT).isRunning());
+        assertEquals(SlotStatus.IDLE, engine.getStatus());
     }
 }

@@ -18,7 +18,12 @@ import net.sabafly.slotmachine.service.MedalService;
 import net.sabafly.slotmachine.service.PrizeService;
 import net.sabafly.slotmachine.service.TicketService;
 import net.sabafly.slotmachine.slot.SlotMachineRegistry;
+import net.sabafly.slotmachine.menu.ExchangeMenu;
+import net.sabafly.slotmachine.menu.PrizeMenu;
+import net.sabafly.slotmachine.slot.counter.ExchangeBoothMachineType;
+import net.sabafly.slotmachine.slot.counter.PrizeCounterMachineType;
 import net.sabafly.slotmachine.slot.juggler.JugglerMachineType;
+import net.sabafly.slotmachine.slot.pachinko.PachinkoMachineType;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -82,6 +87,9 @@ public final class SlotMachine extends JavaPlugin {
 
         this.machineRegistry = new SlotMachineRegistry();
         this.machineRegistry.register(new JugglerMachineType());
+        this.machineRegistry.register(new PachinkoMachineType(() -> config.pachinko.ballsPerMedal));
+        this.machineRegistry.register(new PrizeCounterMachineType());
+        this.machineRegistry.register(new ExchangeBoothMachineType());
 
         var medalRepo = new H2MedalRepository(databaseManager);
         var machineRepo = new H2MachineRepository(databaseManager);
@@ -111,6 +119,14 @@ public final class SlotMachine extends JavaPlugin {
         );
         this.machineService.setAdminInspectHandler((player, machine) ->
                 player.openInventory(new ConfigMenu(this, machine, messageService).getInventory()));
+        this.machineService.setPrizeMenuOpener(player -> player.getScheduler().run(this, task -> {
+            PrizeMenu menu = new PrizeMenu(this, player, 1, medalService, prizeService, ticketService, messageService);
+            player.openInventory(menu.getInventory());
+        }, null));
+        this.machineService.setExchangeMenuOpener(player -> player.getScheduler().run(this, task -> {
+            ExchangeMenu menu = new ExchangeMenu(this, player, prizeService, economyService, messageService);
+            player.openInventory(menu.getInventory());
+        }, null));
 
         this.screenManager.register();
         this.machineService.start();
@@ -138,6 +154,7 @@ public final class SlotMachine extends JavaPlugin {
                 medalService,
                 machineService,
                 prizeService,
+                ticketService,
                 economyService,
                 messageService,
                 adminItemService,
@@ -208,6 +225,7 @@ public final class SlotMachine extends JavaPlugin {
                 this.config.database = loaded.database;
                 this.config.lend = loaded.lend;
                 this.config.prize = loaded.prize;
+                this.config.pachinko = loaded.pachinko;
             }
             node.set(PluginConfig.class, this.config);
             loader.save(node);

@@ -12,6 +12,7 @@ import net.sabafly.slotmachine.config.PluginConfig;
 import net.sabafly.slotmachine.database.MachineRepository;
 import net.sabafly.slotmachine.packet.VirtualScreen;
 import net.sabafly.slotmachine.packet.VirtualScreenManager;
+import net.sabafly.slotmachine.packet.VirtualSeatManager;
 import net.sabafly.slotmachine.slot.CashoutResult;
 import net.sabafly.slotmachine.slot.MachineContext;
 import net.sabafly.slotmachine.slot.MachineRecord;
@@ -19,10 +20,10 @@ import net.sabafly.slotmachine.slot.MachineSnapshot;
 import net.sabafly.slotmachine.slot.SlotMachineEngine;
 import net.sabafly.slotmachine.slot.SlotMachineRegistry;
 import net.sabafly.slotmachine.slot.SlotMachineType;
-import net.sabafly.slotmachine.slot.SlotStatus;
 import net.sabafly.slotmachine.sound.SlotSound;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.Particle;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -39,6 +40,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.BooleanSupplier;
 
 public class MachineService {
@@ -83,6 +85,10 @@ public class MachineService {
             this.lastActiveMs.set(System.currentTimeMillis());
         }
 
+        public void touchActive() {
+            this.lastActiveMs.set(System.currentTimeMillis());
+        }
+
         public MachineRecord toRecord() {
             MachineSnapshot snap = engine.snapshot();
             return new MachineRecord(
@@ -123,6 +129,8 @@ public class MachineService {
     private ScheduledTask tickTask;
     private ScheduledTask saveTask;
     private BiConsumer<Player, ManagedMachine> adminInspectHandler;
+    private volatile @Nullable Consumer<Player> prizeMenuOpener;
+    private volatile @Nullable Consumer<Player> exchangeMenuOpener;
 
     public MachineService(
             Plugin plugin,
@@ -152,11 +160,20 @@ public class MachineService {
         this.adminInspectHandler = handler;
     }
 
+    public void setPrizeMenuOpener(@Nullable Consumer<Player> prizeMenuOpener) {
+        this.prizeMenuOpener = prizeMenuOpener;
+    }
+
+    public void setExchangeMenuOpener(@Nullable Consumer<Player> exchangeMenuOpener) {
+        this.exchangeMenuOpener = exchangeMenuOpener;
+    }
+
     public SlotMachineRegistry getRegistry() {
         return registry;
     }
 
     public void start() {
+        screenManager.setSeatInputHandler(this::handleSeatInput);
         loadAll();
         this.tickTask = Bukkit.getAsyncScheduler().runAtFixedRate(
                 plugin,
@@ -175,6 +192,7 @@ public class MachineService {
     }
 
     public void stop() {
+        screenManager.setSeatInputHandler(null);
         if (tickTask != null) tickTask.cancel();
         if (saveTask != null) saveTask.cancel();
         saveAll();
@@ -209,9 +227,14 @@ public class MachineService {
                     BlockFace.valueOf(rec.facing()),
                     rec.frameVisible(),
                     rec.frameGlowing(),
-                    this::formatTrayCount
+                    count -> formatTrayCount(engine, count),
+                    engine.useCompactTray(),
+                    engine.showTray()
             );
-            screen.updateTray(engine.getTray());
+            if (engine.showTray()) {
+                screen.updateTray(engine.getTray());
+            }
+            screen.updateOverlay(engine.getOverlayLines(0L), engine.getOverlayItems(0L), engine.getOverlayMobs(0L));
             ManagedMachine managed = new ManagedMachine(rec.id(), type, engine, screen);
             machines.put(rec.id(), managed);
             screenManager.addScreen(screen);
@@ -265,8 +288,11 @@ public class MachineService {
                     facing,
                     false,
                     false,
-                    this::formatTrayCount
+                    count -> formatTrayCount(engine, count),
+                    engine.useCompactTray(),
+                    engine.showTray()
             );
+            screen.updateOverlay(engine.getOverlayLines(0L), engine.getOverlayItems(0L), engine.getOverlayMobs(0L));
             ManagedMachine managed = new ManagedMachine(id, type, engine, screen);
             machines.put(id, managed);
             screenManager.addScreen(screen);
@@ -281,8 +307,8 @@ public class MachineService {
         }
     }
 
-    private Component formatTrayCount(long trayCoins) {
-        return messages.get("display.tray-count", Placeholder.unparsed("count", String.valueOf(trayCoins)));
+    private Component formatTrayCount(SlotMachineEngine engine, long trayCoins) {
+        return messages.get(engine.trayCountMessageKey(), Placeholder.unparsed("count", String.valueOf(trayCoins)));
     }
 
     public boolean destroyMachine(UUID id) {
@@ -290,6 +316,7 @@ public class MachineService {
         if (removed == null) return false;
         removed.destroyed = true;
         removed.bgmActive = false;
+        removed.engine().onSeatChanged(false);
         screenManager.removeScreen(id);
         Bukkit.getAsyncScheduler().runNow(plugin, task -> {
             synchronized (removed.dbLock) {
@@ -315,16 +342,34 @@ public class MachineService {
             SlotMachineEngine engine = machine.engine();
             engine.tick(tick, now, createContext(machine, null));
 
-            boolean recentlyActive = (now - machine.lastActiveMs.get()) < 30_000L;
+            boolean seated = screenManager.getSeatManager().getSessionForMachine(machine.id()) != null;
+            boolean recentlyActive = seated || (now - machine.lastActiveMs.get()) < 30_000L;
             if (recentlyActive || tick % 20 == 0) {
                 screenManager.updateViewersForScreen(machine.screen());
                 machine.screen().updateTray(engine.getTray());
+                machine.screen().updateOverlay(engine.getOverlayLines(tick), engine.getOverlayItems(tick), engine.getOverlayMobs(tick));
                 if (!machine.screen().getViewers().isEmpty()) {
                     byte[] bytes = machine.type().renderer().render(engine, tick, machine.lastClickX, machine.lastClickY);
                     machine.screen().updateBytes(bytes);
                 }
             }
         }
+    }
+
+    public void handleSeatInput(Player player, UUID machineId, boolean forward, boolean backward, boolean left, boolean right, boolean jump, boolean shift) {
+        ManagedMachine machine = machines.get(machineId);
+        if (machine == null || machine.destroyed) return;
+
+        machine.touchActive();
+        if (shift) {
+            machine.engine().onSeatChanged(false);
+            player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 0.7f, 0.75f));
+            return;
+        }
+        if (!player.hasPermission(Permissions.PLAY)) {
+            return;
+        }
+        machine.engine().handleSeatInput(forward, backward, left, right, jump, System.currentTimeMillis(), createContext(machine, player));
     }
 
     public void handleClick(Player player, VirtualScreen screen, int px, int py, boolean isAttack) {
@@ -379,14 +424,44 @@ public class MachineService {
             return;
         }
 
-        if (!player.hasPermission(Permissions.PLAY)) return;
+        String requiredPerm = machine.engine().requiresPurchasePermissionOnly()
+                ? Permissions.PURCHASE
+                : Permissions.PLAY;
+        if (!player.hasPermission(requiredPerm)) {
+            if (machine.engine().requiresPurchasePermissionOnly()) {
+                player.sendMessage(messages.get("command.no-permission"));
+            }
+            return;
+        }
 
         machine.markActive(px, py);
         if (machine.engine().isDebug()) {
             player.sendPlainMessage("clicked: " + px + ", " + py + " status: " + machine.engine().getStatus());
         }
 
-        machine.engine().handleClick(px, py, isAttack, System.currentTimeMillis(), createContext(machine, player));
+        SlotMachineEngine engine = machine.engine();
+        if (engine.supportsSeating() && !isAttack && !engine.isSeatedClickButton(px, py)) {
+            if (!screenManager.getSeatManager().isSeatedAt(player.getUniqueId(), machine.id())) {
+                VirtualSeatManager.SeatResult seatResult = screenManager.getSeatManager().seat(player, screen);
+                if (seatResult.replacedSession() != null) {
+                    ManagedMachine previous = machines.get(seatResult.replacedSession().machineId());
+                    if (previous != null) {
+                        previous.engine().onSeatChanged(false);
+                    }
+                }
+                if (seatResult.seated()) {
+                    if (machine.destroyed || !machines.containsKey(machine.id())) {
+                        screenManager.getSeatManager().unseatPlayerAtMachine(player.getUniqueId(), machine.id(), true);
+                        return;
+                    }
+                    engine.onSeatChanged(true);
+                    player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 0.8f, 1.15f));
+                }
+                return;
+            }
+        }
+
+        engine.handleClick(px, py, isAttack, System.currentTimeMillis(), createContext(machine, player));
     }
 
     private MachineContext createContext(ManagedMachine machine, @Nullable Player player) {
@@ -439,6 +514,81 @@ public class MachineService {
                     handleWithdraw(player, machine);
                 }
             }
+
+            @Override
+            public void requestOpenPrizeMenu() {
+                if (player != null && prizeMenuOpener != null) {
+                    if (!player.hasPermission(Permissions.PURCHASE)) {
+                        player.sendMessage(messages.get("command.no-permission"));
+                        return;
+                    }
+                    prizeMenuOpener.accept(player);
+                }
+            }
+
+            @Override
+            public void requestOpenExchangeMenu() {
+                if (player != null && exchangeMenuOpener != null) {
+                    if (!player.hasPermission(Permissions.PURCHASE)) {
+                        player.sendMessage(messages.get("command.no-permission"));
+                        return;
+                    }
+                    exchangeMenuOpener.accept(player);
+                }
+            }
+
+            @Override
+            public void spawnParticle(
+                    String particleKey,
+                    double rightOffset,
+                    double upOffset,
+                    double forwardOffset,
+                    int count,
+                    double spread,
+                    double speed
+            ) {
+                Location base = machine.screen().getBukkitLocation();
+                if (base == null || base.getWorld() == null) return;
+                Particle particle = resolveParticle(particleKey);
+                if (particle == null) return;
+                BlockFace face = machine.screen().getFacing();
+                double fx = face.getModX();
+                double fz = face.getModZ();
+                double rx = fz;
+                double rz = -fx;
+                double baseOffset = machine.screen().isVisible()
+                        ? VirtualScreen.VISIBLE_FRAME_PLANE_OFFSET
+                        : VirtualScreen.INVISIBLE_FRAME_PLANE_OFFSET;
+                Location target = base.clone().add(
+                        -fx * baseOffset + fx * forwardOffset + rx * rightOffset,
+                        upOffset,
+                        -fz * baseOffset + fz * forwardOffset + rz * rightOffset
+                );
+                Bukkit.getRegionScheduler().execute(plugin, target, () ->
+                        target.getWorld().spawnParticle(particle, target, Math.max(1, count), spread, spread, spread, speed)
+                );
+            }
+        };
+    }
+
+
+    private static @Nullable Particle resolveParticle(String key) {
+        if (key == null) return null;
+        return switch (key) {
+            case "flame" -> Particle.FLAME;
+            case "soul_fire_flame" -> Particle.SOUL_FIRE_FLAME;
+            case "smoke" -> Particle.SMOKE;
+            case "large_smoke" -> Particle.LARGE_SMOKE;
+            case "end_rod" -> Particle.END_ROD;
+            case "totem_of_undying" -> Particle.TOTEM_OF_UNDYING;
+            case "firework" -> Particle.FIREWORK;
+            case "crit" -> Particle.CRIT;
+            case "damage_indicator" -> Particle.DAMAGE_INDICATOR;
+            case "enchant" -> Particle.ENCHANT;
+            case "electric_spark" -> Particle.ELECTRIC_SPARK;
+            case "explosion" -> Particle.EXPLOSION;
+            case "happy_villager" -> Particle.HAPPY_VILLAGER;
+            default -> null;
         };
     }
 
@@ -467,7 +617,8 @@ public class MachineService {
             return;
         }
         if (shouldContinue.getAsBoolean()) {
-            loopSound.playAt(plugin, loc, barDelayTicks, () ->
+            BooleanSupplier activeGuard = () -> !machine.destroyed && machines.containsKey(machine.id()) && shouldContinue.getAsBoolean();
+            loopSound.playAt(plugin, loc, barDelayTicks, activeGuard, () ->
                     scheduleNextBgmBar(machine, loopSound, barDelayTicks, shouldContinue, endSound));
         } else {
             machine.bgmActive = false;
@@ -478,11 +629,11 @@ public class MachineService {
     }
 
     private void handleLend(Player player, SlotMachineEngine engine) {
-        if (engine.getStatus() != SlotStatus.IDLE || engine.getPayOut() > 0) return;
+        if (!engine.canAcceptMedals()) return;
         PluginConfig.Lend lend = config.lend;
         EconomyResponse response = economy.withdraw(player, lend.price);
         if (response.transactionSuccess()) {
-            engine.addPayout(lend.count);
+            engine.addMedals(lend.count);
             engine.addPayInStat(lend.count);
             player.sendMessage(messages.get("slot.lend-success",
                     Placeholder.unparsed("count", String.valueOf(lend.count)),
@@ -504,7 +655,7 @@ public class MachineService {
             player.getScheduler().run(plugin, task -> {
                 var leftovers = player.getInventory().addItem(ticket);
                 leftovers.values().forEach(item -> player.getWorld().dropItemNaturally(player.getLocation(), item));
-            }, () -> engine.restoreCashedOutCoins(cashout.creditCoins(), cashout.trayCoins()));
+            }, () -> engine.restoreCashedOutCoins(cashout.creditCoins(), cashout.trayCoins(), coins));
         }
         player.sendMessage(messages.get("slot.cashout",
                 Placeholder.unparsed("games", String.valueOf(games)),
@@ -513,7 +664,7 @@ public class MachineService {
 
     private void handleWithdraw(Player player, ManagedMachine machine) {
         SlotMachineEngine engine = machine.engine();
-        if (machine.destroyed || engine.getStatus() != SlotStatus.IDLE || engine.getPayOut() > 0) return;
+        if (machine.destroyed || !engine.canAcceptMedals()) return;
         long amount = config.lend.count;
         UUID playerUuid = player.getUniqueId();
         String playerName = player.getName();
@@ -528,7 +679,7 @@ public class MachineService {
                         medalService.refundDailyWithdraw(playerUuid, playerName, amount);
                         return;
                     }
-                    engine.addPayout(amount);
+                    engine.addMedals(amount);
                     engine.addPayInStat(amount);
                 }
                 player.sendMessage(messages.get("slot.withdraw-success",

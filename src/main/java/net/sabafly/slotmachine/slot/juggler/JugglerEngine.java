@@ -1,9 +1,12 @@
 package net.sabafly.slotmachine.slot.juggler;
 
 import net.kyori.adventure.key.Key;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import net.sabafly.slotmachine.slot.CashoutResult;
 import net.sabafly.slotmachine.slot.MachineContext;
 import net.sabafly.slotmachine.slot.MachineSnapshot;
+import net.sabafly.slotmachine.slot.OverlayLine;
 import net.sabafly.slotmachine.slot.SlotMachineEngine;
 import net.sabafly.slotmachine.slot.SlotStats;
 import net.sabafly.slotmachine.slot.SlotStatus;
@@ -39,6 +42,13 @@ public class JugglerEngine implements SlotMachineEngine {
     private StartEffect lastStartEffect = StartEffect.NORMAL;
     private @Nullable PayLine highlightLine = null;
     private @Nullable Flag highlightFlag = null;
+
+    private boolean seated = false;
+    private boolean prevInputForward = false;
+    private boolean prevInputBackward = false;
+    private boolean prevInputLeft = false;
+    private boolean prevInputRight = false;
+    private boolean prevInputJump = false;
 
     public JugglerEngine(WheelSet wheelSet, SettingSet settingSet, int settingId) {
         this(JugglerMachineType.ID, wheelSet, settingSet, settingId, new JugglerRamData(), new SlotStats());
@@ -92,6 +102,73 @@ public class JugglerEngine implements SlotMachineEngine {
     }
 
     @Override
+    public boolean supportsSeating() {
+        return true;
+    }
+
+    @Override
+    public boolean isSeatedClickButton(int px, int py) {
+        JugglerScreenRenderer.ButtonAction action = JugglerScreenRenderer.hitTest(px, py);
+        return action == JugglerScreenRenderer.ButtonAction.LEND_COINS
+                || action == JugglerScreenRenderer.ButtonAction.CASHOUT
+                || action == JugglerScreenRenderer.ButtonAction.WITHDRAW_MEDAL;
+    }
+
+    @Override
+    public synchronized void onSeatChanged(boolean seated) {
+        this.seated = seated;
+        if (!seated) {
+            this.prevInputForward = false;
+            this.prevInputBackward = false;
+            this.prevInputLeft = false;
+            this.prevInputRight = false;
+            this.prevInputJump = false;
+        }
+    }
+
+    @Override
+    public synchronized void handleSeatInput(
+            boolean forward,
+            boolean backward,
+            boolean left,
+            boolean right,
+            boolean jump,
+            long nowMs,
+            MachineContext context
+    ) {
+        if (forward && !prevInputForward) {
+            handleStartLever(nowMs, context);
+        }
+        if (left && !prevInputLeft) {
+            handleStop(ReelPosition.LEFT, context);
+        }
+        if (backward && !prevInputBackward) {
+            handleStop(ReelPosition.CENTER, context);
+        }
+        if (right && !prevInputRight) {
+            handleStop(ReelPosition.RIGHT, context);
+        }
+        if (jump && !prevInputJump) {
+            handleSequentialStop(context);
+        }
+
+        prevInputForward = forward;
+        prevInputBackward = backward;
+        prevInputLeft = left;
+        prevInputRight = right;
+        prevInputJump = jump;
+    }
+
+    @Override
+    public synchronized List<OverlayLine> getOverlayLines(long tick) {
+        if (!seated) {
+            return List.of(new OverlayLine("hud", 0.0, -0.45, 0.04, 0.16f, 0x00000000, false, null));
+        }
+        Component hint = Component.text("W:レバー  A/S/D・Space:停止  Shift:離席", NamedTextColor.GRAY);
+        return List.of(new OverlayLine("hud", 0.0, -0.45, 0.04, 0.16f, 0x880F172A, true, hint));
+    }
+
+    @Override
     public void handleClick(int px, int py, boolean isAttack, long nowMs, MachineContext context) {
         if (isAttack) return;
 
@@ -102,17 +179,29 @@ public class JugglerEngine implements SlotMachineEngine {
             case STOP_LEFT -> handleStop(ReelPosition.LEFT, context);
             case STOP_CENTER -> handleStop(ReelPosition.CENTER, context);
             case STOP_RIGHT -> handleStop(ReelPosition.RIGHT, context);
-            case START_LEVER -> {
-                StartResult result = start(ThreadLocalRandom.current(), nowMs);
-                if (result == StartResult.STARTED) {
-                    playStartSound(context);
-                } else if (result == StartResult.INSUFFICIENT_COINS) {
-                    context.playPlayerSound(Key.key("block.note_block.didgeridoo"), 1f, 1f);
-                }
-            }
+            case START_LEVER -> handleStartLever(nowMs, context);
             case LEND_COINS -> context.requestLend();
             case CASHOUT -> context.requestCashout();
             case WITHDRAW_MEDAL -> context.requestWithdraw();
+        }
+    }
+
+    private void handleStartLever(long nowMs, MachineContext context) {
+        StartResult result = start(ThreadLocalRandom.current(), nowMs);
+        if (result == StartResult.STARTED) {
+            playStartSound(context);
+        } else if (result == StartResult.INSUFFICIENT_COINS) {
+            context.playPlayerSound(Key.key("block.note_block.didgeridoo"), 1f, 1f);
+        }
+    }
+
+    private void handleSequentialStop(MachineContext context) {
+        if (!getStatus().isPlaying()) return;
+        for (ReelPosition pos : ReelPosition.values()) {
+            if (getReel(pos).isRunning()) {
+                handleStop(pos, context);
+                return;
+            }
         }
     }
 

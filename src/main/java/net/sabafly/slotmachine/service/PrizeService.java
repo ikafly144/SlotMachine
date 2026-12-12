@@ -15,11 +15,18 @@ import org.bukkit.inventory.meta.SkullMeta;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
 
 public class PrizeService {
+    public enum PrizeCategory {
+        ALL,
+        SPECIAL,
+        CUSTOM
+    }
+
     public final NamespacedKey typeKey;
     public final NamespacedKey sizeKey;
     public final NamespacedKey actionKey;
@@ -38,30 +45,50 @@ public class PrizeService {
     }
 
     public List<PrizeEntry> getAllPrizes() {
-        List<PrizeEntry> list = new ArrayList<>();
-        list.add(new PrizeEntry(createSpecialPrize(config.prize.largeItem, messages.get("item.special-prize-large"), "LARGE"), config.prize.largePrice));
-        list.add(new PrizeEntry(createSpecialPrize(config.prize.mediumItem, messages.get("item.special-prize-medium"), "MEDIUM"), config.prize.mediumPrice));
-        list.add(new PrizeEntry(createSpecialPrize(config.prize.smallItem, messages.get("item.special-prize-small"), "SMALL"), config.prize.smallPrice));
+        return getPrizes(PrizeCategory.ALL);
+    }
 
-        for (PluginConfig.Prize.CustomPrize cp : config.prize.customPrizes) {
-            ItemStack item = new ItemStack(cp.item);
-            if (cp.count > 1) {
-                item.setAmount(Math.min(cp.item.getMaxStackSize(), cp.count));
+    public List<PrizeEntry> getPrizes(PrizeCategory category) {
+        List<PrizeEntry> list = new ArrayList<>();
+        if (category == PrizeCategory.ALL || category == PrizeCategory.SPECIAL) {
+            list.add(new PrizeEntry(
+                    createSpecialPrize(config.prize.largeItem, messages.get("item.special-prize-large"), "LARGE"),
+                    config.prize.largePrice,
+                    PrizeCategory.SPECIAL
+            ));
+            list.add(new PrizeEntry(
+                    createSpecialPrize(config.prize.mediumItem, messages.get("item.special-prize-medium"), "MEDIUM"),
+                    config.prize.mediumPrice,
+                    PrizeCategory.SPECIAL
+            ));
+            list.add(new PrizeEntry(
+                    createSpecialPrize(config.prize.smallItem, messages.get("item.special-prize-small"), "SMALL"),
+                    config.prize.smallPrice,
+                    PrizeCategory.SPECIAL
+            ));
+        }
+
+        if (category == PrizeCategory.ALL || category == PrizeCategory.CUSTOM) {
+            for (PluginConfig.Prize.CustomPrize cp : config.prize.customPrizes) {
+                ItemStack item = new ItemStack(cp.item);
+                if (cp.count > 1) {
+                    item.setAmount(Math.min(cp.item.getMaxStackSize(), cp.count));
+                }
+                ItemMeta meta = item.getItemMeta();
+                if (cp.name != null && !cp.name.isEmpty()) {
+                    meta.displayName(MiniMessage.miniMessage().deserialize(cp.name));
+                }
+                if (cp.lore != null && !cp.lore.isEmpty()) {
+                    meta.lore(cp.lore.lines().map(MiniMessage.miniMessage()::deserialize).toList());
+                }
+                item.setItemMeta(meta);
+                if (item.getType() == Material.PLAYER_HEAD && cp.playerName != null && !cp.playerName.isBlank()) {
+                    SkullMeta skullMeta = (SkullMeta) item.getItemMeta();
+                    skullMeta.setPlayerProfile(Bukkit.createProfile(cp.playerName));
+                    item.setItemMeta(skullMeta);
+                }
+                list.add(new PrizeEntry(item, cp.price, PrizeCategory.CUSTOM));
             }
-            ItemMeta meta = item.getItemMeta();
-            if (cp.name != null && !cp.name.isEmpty()) {
-                meta.displayName(MiniMessage.miniMessage().deserialize(cp.name));
-            }
-            if (cp.lore != null && !cp.lore.isEmpty()) {
-                meta.lore(cp.lore.lines().map(MiniMessage.miniMessage()::deserialize).toList());
-            }
-            item.setItemMeta(meta);
-            if (item.getType() == Material.PLAYER_HEAD && cp.playerName != null && !cp.playerName.isBlank()) {
-                SkullMeta skullMeta = (SkullMeta) item.getItemMeta();
-                skullMeta.setPlayerProfile(Bukkit.createProfile(cp.playerName));
-                item.setItemMeta(skullMeta);
-            }
-            list.add(new PrizeEntry(item, cp.price));
         }
         return list;
     }
@@ -78,13 +105,17 @@ public class PrizeService {
         return item;
     }
 
-    public int calculateExchangeValue(ItemStack item) {
-        if (item == null || !item.hasItemMeta()) return 0;
+    public @Nullable String getSpecialPrizeSize(@Nullable ItemStack item) {
+        if (item == null || !item.hasItemMeta()) return null;
         PersistentDataContainer pdc = item.getItemMeta().getPersistentDataContainer();
         String type = pdc.get(typeKey, PersistentDataType.STRING);
-        if (!"PAY_OUT".equals(type)) return 0;
-        String size = pdc.get(sizeKey, PersistentDataType.STRING);
-        if (size == null) return 0;
+        if (!"PAY_OUT".equals(type)) return null;
+        return pdc.get(sizeKey, PersistentDataType.STRING);
+    }
+
+    public int calculateExchangeValue(@Nullable ItemStack item) {
+        String size = getSpecialPrizeSize(item);
+        if (size == null || item == null) return 0;
         int unitPrice = switch (size) {
             case "LARGE" -> config.prize.largeSell;
             case "MEDIUM" -> config.prize.mediumSell;
@@ -94,5 +125,9 @@ public class PrizeService {
         return unitPrice * item.getAmount();
     }
 
-    public record PrizeEntry(ItemStack cleanItem, int price) {}
+    public record PrizeEntry(ItemStack cleanItem, int price, PrizeCategory category) {
+        public PrizeEntry(ItemStack cleanItem, int price) {
+            this(cleanItem, price, PrizeCategory.CUSTOM);
+        }
+    }
 }

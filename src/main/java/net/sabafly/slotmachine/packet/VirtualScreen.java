@@ -15,6 +15,9 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEn
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerMapData;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity;
 import net.kyori.adventure.text.Component;
+import net.sabafly.slotmachine.slot.OverlayItem;
+import net.sabafly.slotmachine.slot.OverlayLine;
+import net.sabafly.slotmachine.slot.OverlayMob;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -32,6 +35,11 @@ public class VirtualScreen {
     private static final AtomicInteger NEXT_ENTITY_ID = new AtomicInteger(1_500_000_000);
     private static final AtomicInteger NEXT_MAP_ID = new AtomicInteger(500_000);
 
+    // Visible ItemFrame map surface sits 7/16 (0.4375) from block center towards supporting wall.
+    // Invisible ItemFrame has no wooden backing so the rendered map quad sits flush near 0.492.
+    public static final double VISIBLE_FRAME_PLANE_OFFSET = 0.4375;
+    public static final double INVISIBLE_FRAME_PLANE_OFFSET = 0.492;
+
     private final UUID machineId;
     private final int entityId;
     private final UUID entityUuid;
@@ -43,7 +51,8 @@ public class VirtualScreen {
     private final BlockFace facing;
     private final boolean visible;
     private final boolean glowing;
-    private final VirtualTrayDisplay trayDisplay;
+    private final @Nullable VirtualTrayDisplay trayDisplay;
+    private final VirtualOverlayDisplay overlayDisplay;
 
     private final Object viewerLock = new Object();
     private final Set<UUID> viewers = ConcurrentHashMap.newKeySet();
@@ -61,6 +70,37 @@ public class VirtualScreen {
             boolean glowing,
             LongFunction<Component> trayTextFormatter
     ) {
+        this(machineId, worldName, x, y, z, facing, visible, glowing, trayTextFormatter, false);
+    }
+
+    public VirtualScreen(
+            UUID machineId,
+            String worldName,
+            int x,
+            int y,
+            int z,
+            BlockFace facing,
+            boolean visible,
+            boolean glowing,
+            LongFunction<Component> trayTextFormatter,
+            boolean compactTray
+    ) {
+        this(machineId, worldName, x, y, z, facing, visible, glowing, trayTextFormatter, compactTray, true);
+    }
+
+    public VirtualScreen(
+            UUID machineId,
+            String worldName,
+            int x,
+            int y,
+            int z,
+            BlockFace facing,
+            boolean visible,
+            boolean glowing,
+            LongFunction<Component> trayTextFormatter,
+            boolean compactTray,
+            boolean showTray
+    ) {
         this.machineId = machineId;
         this.entityId = NEXT_ENTITY_ID.incrementAndGet();
         this.entityUuid = UUID.randomUUID();
@@ -72,7 +112,8 @@ public class VirtualScreen {
         this.facing = facing;
         this.visible = visible;
         this.glowing = glowing;
-        this.trayDisplay = new VirtualTrayDisplay(x, y, z, facing, trayTextFormatter);
+        this.trayDisplay = showTray ? new VirtualTrayDisplay(x, y, z, facing, trayTextFormatter, compactTray) : null;
+        this.overlayDisplay = new VirtualOverlayDisplay(x, y, z, facing, visible);
     }
 
     public UUID getMachineId() {
@@ -134,7 +175,22 @@ public class VirtualScreen {
             if (destroyed) {
                 return;
             }
-            trayDisplay.updateTray(trayCoins, viewers);
+            if (trayDisplay != null) {
+                trayDisplay.updateTray(trayCoins, viewers);
+            }
+        }
+    }
+
+    public void updateOverlay(List<OverlayLine> lines, List<OverlayItem> items) {
+        updateOverlay(lines, items, List.of());
+    }
+
+    public void updateOverlay(List<OverlayLine> lines, List<OverlayItem> items, List<OverlayMob> mobs) {
+        synchronized (viewerLock) {
+            if (destroyed) {
+                return;
+            }
+            overlayDisplay.update(lines, items, mobs, viewers);
         }
     }
 
@@ -195,7 +251,10 @@ public class VirtualScreen {
             pm.sendPacket(player, spawnPacket);
             pm.sendPacket(player, metaPacket);
             pm.sendPacket(player, mapPacket);
-            trayDisplay.spawnFor(player);
+            if (trayDisplay != null) {
+                trayDisplay.spawnFor(player);
+            }
+            overlayDisplay.spawnFor(player);
         }
     }
 
@@ -206,7 +265,10 @@ public class VirtualScreen {
             }
             WrapperPlayServerDestroyEntities destroyPacket = new WrapperPlayServerDestroyEntities(entityId);
             PacketEvents.getAPI().getPlayerManager().sendPacket(player, destroyPacket);
-            trayDisplay.destroyFor(player);
+            if (trayDisplay != null) {
+                trayDisplay.destroyFor(player);
+            }
+            overlayDisplay.destroyFor(player);
         }
     }
 
@@ -222,7 +284,10 @@ public class VirtualScreen {
                     PacketEvents.getAPI().getPlayerManager().sendPacket(player, destroyPacket);
                 }
             }
-            trayDisplay.destroyForAll(snapshot);
+            if (trayDisplay != null) {
+                trayDisplay.destroyForAll(snapshot);
+            }
+            overlayDisplay.destroyForAll(snapshot);
         }
     }
 
@@ -231,44 +296,49 @@ public class VirtualScreen {
     }
 
     /**
-     * Raycasts player's eye ray against the virtual ItemFrame plane and returns 0..127 pixel coordinates.
+     * Raycasts player's eye ray against the actual rendered map surface plane and returns 0..127 pixel coordinates.
      */
     public @Nullable int[] raycastPixel(Location eyeLocation, Vector rayDir) {
-        if (rayDir.lengthSquared() == 0) return null;
+        return raycastPixel(eyeLocation.getX(), eyeLocation.getY(), eyeLocation.getZ(),
+                rayDir.getX(), rayDir.getY(), rayDir.getZ());
+    }
 
-        // ItemFrame surface sits 1/32 block in front of the supporting block face, i.e. 15/32 from center towards facing
-        // Supporting block center is (x + 0.5, y + 0.5, z + 0.5) - facing * 1.0
-        // Standard ItemFrame plane is at block center - facing * 0.4375 (7/16 from center towards the wall)
+    public @Nullable int[] raycastPixel(
+            double eyeX, double eyeY, double eyeZ,
+            double dirX, double dirY, double dirZ
+    ) {
+        if ((dirX * dirX + dirY * dirY + dirZ * dirZ) == 0.0) return null;
+
         double nx = facing.getModX();
         double ny = facing.getModY();
         double nz = facing.getModZ();
 
-        double planeCenterX = (x + 0.5) - nx * 0.4375;
-        double planeCenterY = (y + 0.5) - ny * 0.4375;
-        double planeCenterZ = (z + 0.5) - nz * 0.4375;
+        double planeOffset = visible ? VISIBLE_FRAME_PLANE_OFFSET : INVISIBLE_FRAME_PLANE_OFFSET;
+        double planeCenterX = (x + 0.5) - nx * planeOffset;
+        double planeCenterY = (y + 0.5) - ny * planeOffset;
+        double planeCenterZ = (z + 0.5) - nz * planeOffset;
 
-        double denom = rayDir.getX() * nx + rayDir.getY() * ny + rayDir.getZ() * nz;
+        double denom = dirX * nx + dirY * ny + dirZ * nz;
         if (Math.abs(denom) < 1e-6) {
             return null;
         }
 
-        double diffX = planeCenterX - eyeLocation.getX();
-        double diffY = planeCenterY - eyeLocation.getY();
-        double diffZ = planeCenterZ - eyeLocation.getZ();
+        double diffX = planeCenterX - eyeX;
+        double diffY = planeCenterY - eyeY;
+        double diffZ = planeCenterZ - eyeZ;
         double t = (diffX * nx + diffY * ny + diffZ * nz) / denom;
         if (t < 0 || t > 8.0) {
             return null;
         }
 
-        double hitX = eyeLocation.getX() + rayDir.getX() * t;
-        double hitY = eyeLocation.getY() + rayDir.getY() * t;
-        double hitZ = eyeLocation.getZ() + rayDir.getZ() * t;
+        double hitX = eyeX + dirX * t;
+        double hitY = eyeY + dirY * t;
+        double hitZ = eyeZ + dirZ * t;
 
         double relX = hitX - (x + 0.5);
         double relY = hitY - (y + 0.5);
         double relZ = hitZ - (z + 0.5);
 
-        // Map local (u, v) in [-0.5, 0.5]
         double u;
         double v = 0.5 - relY; // top = 0, bottom = 1
 

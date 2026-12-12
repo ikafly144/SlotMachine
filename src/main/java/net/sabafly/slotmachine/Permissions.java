@@ -14,6 +14,8 @@ public final class Permissions {
     public static final String PLACE = "slotmachine.place";
     public static final String RELOAD = "slotmachine.reload";
     public static final String GIVE = "slotmachine.give";
+    public static final String COMMAND_PRIZE_MENU = "slotmachine.command.prize_menu";
+    public static final String COMMAND_EXCHANGE = "slotmachine.command.exchange";
     public static final String PRIZE_MENU_OTHERS = "slotmachine.prize_menu.others";
     public static final String EXCHANGE_OTHERS = "slotmachine.exchange.others";
 
