@@ -355,7 +355,7 @@ public class MachineService {
         }
     }
 
-    public void handleSeatInput(Player player, UUID machineId, boolean left, boolean right, boolean jump, boolean shift) {
+    public void handleSeatInput(Player player, UUID machineId, boolean forward, boolean backward, boolean left, boolean right, boolean jump, boolean shift) {
         ManagedMachine machine = machines.get(machineId);
         if (machine == null || machine.destroyed) return;
 
@@ -365,7 +365,7 @@ public class MachineService {
             player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 0.7f, 0.75f));
             return;
         }
-        machine.engine().handleSeatInput(left, right, jump, createContext(machine, player));
+        machine.engine().handleSeatInput(forward, backward, left, right, jump, System.currentTimeMillis(), createContext(machine, player));
     }
 
     public void handleClick(Player player, VirtualScreen screen, int px, int py, boolean isAttack) {

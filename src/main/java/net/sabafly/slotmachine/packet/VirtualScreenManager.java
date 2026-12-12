@@ -30,7 +30,7 @@ public class VirtualScreenManager extends PacketListenerAbstract {
 
     @FunctionalInterface
     public interface SeatInputHandler {
-        void onSeatInput(Player player, UUID machineId, boolean left, boolean right, boolean jump, boolean shift);
+        void onSeatInput(Player player, UUID machineId, boolean forward, boolean backward, boolean left, boolean right, boolean jump, boolean shift);
     }
 
     private record ClickKey(UUID playerId, boolean isAttack) {}
@@ -98,7 +98,7 @@ public class VirtualScreenManager extends PacketListenerAbstract {
         if (removedSeat != null && seatInputHandler != null) {
             Player p = Bukkit.getPlayer(playerUuid);
             if (p != null) {
-                seatInputHandler.onSeatInput(p, removedSeat.machineId(), false, false, false, true);
+                seatInputHandler.onSeatInput(p, removedSeat.machineId(), false, false, false, false, false, true);
             }
         }
         for (VirtualScreen screen : byMachineId.values()) {
@@ -211,6 +211,8 @@ public class VirtualScreenManager extends PacketListenerAbstract {
             return;
         }
         WrapperPlayClientPlayerInput input = new WrapperPlayClientPlayerInput(event);
+        boolean forward = input.isForward();
+        boolean backward = input.isBackward();
         boolean left = input.isLeft();
         boolean right = input.isRight();
         boolean jump = input.isJump();
@@ -222,7 +224,7 @@ public class VirtualScreenManager extends PacketListenerAbstract {
                 seatManager.unseatPlayer(player.getUniqueId(), true);
             }
             if (handler != null) {
-                handler.onSeatInput(player, session.machineId(), left, right, jump, shift);
+                handler.onSeatInput(player, session.machineId(), forward, backward, left, right, jump, shift);
             }
         }, null);
     }

@@ -86,6 +86,18 @@ public interface SlotMachineEngine {
     default void handleSeatInput(boolean left, boolean right, boolean jump, MachineContext context) {
     }
 
+    default void handleSeatInput(
+            boolean forward,
+            boolean backward,
+            boolean left,
+            boolean right,
+            boolean jump,
+            long nowMs,
+            MachineContext context
+    ) {
+        handleSeatInput(left, right, jump, context);
+    }
+
     default void onSeatChanged(boolean seated) {
     }
 
