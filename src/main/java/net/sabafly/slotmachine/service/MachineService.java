@@ -993,6 +993,13 @@ public class MachineService {
             }
 
             @Override
+            public void swingHand() {
+                if (player != null) {
+                    player.swingMainHand();
+                }
+            }
+
+            @Override
             public void startBgmLoop(SlotSound loopSound, int barDelayTicks, BooleanSupplier shouldContinue, @Nullable SlotSound endSound) {
                 MachineService.this.startBgmLoop(machine, loopSound, barDelayTicks, shouldContinue, endSound);
             }

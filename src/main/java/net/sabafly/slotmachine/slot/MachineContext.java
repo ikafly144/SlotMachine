@@ -13,6 +13,9 @@ public interface MachineContext {
 
     void playPlayerSound(Key soundKey, float volume, float pitch);
 
+    default void swingHand() {
+    }
+
     void startBgmLoop(SlotSound loopSound, int barDelayTicks, BooleanSupplier shouldContinue, @Nullable SlotSound endSound);
 
     void requestLend();
