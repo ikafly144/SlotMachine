@@ -136,6 +136,13 @@ public class VirtualScreenManager extends PacketListenerAbstract {
         }
     }
 
+    public void handlePlayerDisplaced(Player player) {
+        VirtualSeatManager.SeatSession removedSeat = seatManager.unseatPlayer(player.getUniqueId(), true, false);
+        if (removedSeat != null && seatInputHandler != null) {
+            seatInputHandler.onSeatInput(player, removedSeat.machineId(), false, false, false, false, false, true);
+        }
+    }
+
     /**
      * Samples every online player's eye location and look direction once on their Folia entity scheduler.
      * Calling this every few ticks reduces entity-thread scheduling from O(machines * players * 20Hz)

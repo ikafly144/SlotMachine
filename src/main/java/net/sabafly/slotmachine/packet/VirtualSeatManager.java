@@ -56,8 +56,24 @@ public class VirtualSeatManager {
             int screenX,
             int screenY,
             int screenZ,
-            BlockFace facing
+            BlockFace facing,
+            double anchorX,
+            double anchorY,
+            double anchorZ
     ) {
+        public boolean hasMovedBeyond(Location location, double maxDistanceSquared) {
+            if (location == null || location.getWorld() == null || !worldName.equals(location.getWorld().getName())) {
+                return true;
+            }
+            return hasMovedBeyond(location.getX(), location.getY(), location.getZ(), maxDistanceSquared);
+        }
+
+        public boolean hasMovedBeyond(double x, double y, double z, double maxDistanceSquared) {
+            double dx = x - anchorX;
+            double dy = y - anchorY;
+            double dz = z - anchorZ;
+            return (dx * dx + dy * dy + dz * dz) > maxDistanceSquared;
+        }
     }
 
     public record SeatResult(boolean seated, @Nullable SeatSession replacedSession) {
@@ -118,6 +134,7 @@ public class VirtualSeatManager {
         pm.sendPacket(player, spawn);
         pm.sendPacket(player, mount);
 
+        Location playerLoc = player.getLocation();
         SeatSession session = new SeatSession(
                 playerId,
                 machineId,
@@ -126,7 +143,10 @@ public class VirtualSeatManager {
                 screen.getX(),
                 screen.getY(),
                 screen.getZ(),
-                screen.getFacing()
+                screen.getFacing(),
+                playerLoc.getX(),
+                playerLoc.getY(),
+                playerLoc.getZ()
         );
         byPlayer.put(playerId, session);
         byMachine.put(machineId, session);
@@ -134,11 +154,15 @@ public class VirtualSeatManager {
     }
 
     public synchronized @Nullable SeatSession unseatPlayer(UUID playerId, boolean sendPackets) {
+        return unseatPlayer(playerId, sendPackets, sendPackets);
+    }
+
+    public synchronized @Nullable SeatSession unseatPlayer(UUID playerId, boolean sendPackets, boolean repositionPlayer) {
         SeatSession session = byPlayer.get(playerId);
         if (session == null) {
             return null;
         }
-        removeSeatInternal(session, sendPackets, sendPackets);
+        removeSeatInternal(session, sendPackets, repositionPlayer);
         return session;
     }
 
