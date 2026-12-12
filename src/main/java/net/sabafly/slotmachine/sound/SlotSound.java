@@ -8,7 +8,9 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import java.util.List;
 
@@ -434,6 +436,11 @@ public class SlotSound {
         playAt(plugin, location, initialDelayTicks, null, onComplete);
     }
 
+    @FunctionalInterface
+    interface DelayedTaskScheduler {
+        void schedule(int delayTicks, Runnable action);
+    }
+
     public void playAt(
             Plugin plugin,
             Location location,
@@ -442,24 +449,53 @@ public class SlotSound {
             @Nullable Runnable onComplete
     ) {
         if (location == null || location.getWorld() == null) return;
+        schedulePlayback(
+                initialDelayTicks,
+                shouldContinue,
+                onComplete,
+                (delayTicks, action) -> Bukkit.getRegionScheduler().runDelayed(plugin, location, task -> action.run(), delayTicks),
+                note -> {
+                    Sound adventureSound = Sound.sound(note.soundKey(), Sound.Source.AMBIENT, note.volume(), note.pitch());
+                    for (Player player : location.getWorld().getPlayers()) {
+                        if (player.getLocation().distanceSquared(location) <= 48.0 * 48.0) {
+                            player.playSound(adventureSound, location.getX(), location.getY(), location.getZ());
+                        }
+                    }
+                }
+        );
+    }
+
+    void schedulePlayback(
+            int initialDelayTicks,
+            @Nullable BooleanSupplier shouldContinue,
+            @Nullable Runnable onComplete,
+            DelayedTaskScheduler scheduler,
+            Consumer<Note> notePlayer
+    ) {
+        AtomicBoolean finished = new AtomicBoolean(false);
+        Runnable finishOnce = () -> {
+            if (finished.compareAndSet(false, true) && onComplete != null) {
+                onComplete.run();
+            }
+        };
+
         int cumulative = Math.max(0, initialDelayTicks);
         for (Note note : notes) {
             cumulative += note.delayTicks();
             int scheduledTick = Math.max(1, cumulative);
-            Sound adventureSound = Sound.sound(note.soundKey(), Sound.Source.AMBIENT, note.volume(), note.pitch());
-            Bukkit.getRegionScheduler().runDelayed(plugin, location, task -> {
-                if (shouldContinue != null && !shouldContinue.getAsBoolean()) {
+            scheduler.schedule(scheduledTick, () -> {
+                if (finished.get()) {
                     return;
                 }
-                for (Player player : location.getWorld().getPlayers()) {
-                    if (player.getLocation().distanceSquared(location) <= 48.0 * 48.0) {
-                        player.playSound(adventureSound, location.getX(), location.getY(), location.getZ());
-                    }
+                if (shouldContinue != null && !shouldContinue.getAsBoolean()) {
+                    finishOnce.run();
+                    return;
                 }
-            }, scheduledTick);
+                notePlayer.accept(note);
+            });
         }
         if (onComplete != null) {
-            Bukkit.getRegionScheduler().runDelayed(plugin, location, task -> onComplete.run(), Math.max(1, cumulative + 1));
+            scheduler.schedule(Math.max(1, cumulative + 1), finishOnce);
         }
     }
 }

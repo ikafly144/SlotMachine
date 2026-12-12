@@ -1,0 +1,90 @@
+package net.sabafly.slotmachine.sound;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class SlotSoundTest {
+
+    private record ScheduledTask(int tick, Runnable action) {
+    }
+
+    @Test
+    void triggersOnCompleteImmediatelyWhenShouldContinueBecomesFalseMidBar() {
+        List<ScheduledTask> queue = new ArrayList<>();
+        List<Integer> playedTicks = new ArrayList<>();
+        AtomicInteger currentTick = new AtomicInteger(0);
+        AtomicInteger completeCount = new AtomicInteger(0);
+        AtomicInteger completedAtTick = new AtomicInteger(-1);
+        AtomicBoolean keepPlaying = new AtomicBoolean(true);
+
+        // BIG_BGM has barDelayTicks=6, first note at tick 7, second note at tick 10, third at tick 11, ... total ends at tick 95.
+        SlotSound.BIG_BGM.schedulePlayback(
+                6,
+                keepPlaying::get,
+                () -> {
+                    completeCount.incrementAndGet();
+                    completedAtTick.set(currentTick.get());
+                },
+                (delayTicks, action) -> queue.add(new ScheduledTask(delayTicks, action)),
+                note -> playedTicks.add(currentTick.get())
+        );
+
+        queue.sort(Comparator.comparingInt(ScheduledTask::tick));
+
+        for (ScheduledTask task : queue) {
+            currentTick.set(task.tick());
+            if (task.tick() == 10) {
+                // Simulate bonus ending right before the second note (tick 10)
+                keepPlaying.set(false);
+            }
+            if (task.tick() == 20) {
+                // Simulate a new bonus starting before the old 95-tick bar would have ended
+                keepPlaying.set(true);
+            }
+            task.action().run();
+        }
+
+        // Only the first note (tick 7) should have played; no ghost notes after tick 20
+        assertEquals(List.of(7), playedTicks);
+        // onComplete must fire immediately at tick 10 (not wait until tick 95) and strictly once
+        assertEquals(1, completeCount.get());
+        assertEquals(10, completedAtTick.get());
+    }
+
+    @Test
+    void playsAllNotesAndCompletesAtEndWhenContinuouslyActive() {
+        List<ScheduledTask> queue = new ArrayList<>();
+        AtomicInteger currentTick = new AtomicInteger(0);
+        AtomicInteger playedNotes = new AtomicInteger(0);
+        AtomicInteger completeCount = new AtomicInteger(0);
+        AtomicInteger completedAtTick = new AtomicInteger(-1);
+
+        SlotSound.BIG_BGM.schedulePlayback(
+                6,
+                () -> true,
+                () -> {
+                    completeCount.incrementAndGet();
+                    completedAtTick.set(currentTick.get());
+                },
+                (delayTicks, action) -> queue.add(new ScheduledTask(delayTicks, action)),
+                note -> playedNotes.incrementAndGet()
+        );
+
+        queue.sort(Comparator.comparingInt(ScheduledTask::tick));
+        for (ScheduledTask task : queue) {
+            currentTick.set(task.tick());
+            task.action().run();
+        }
+
+        assertEquals(34, playedNotes.get());
+        assertEquals(1, completeCount.get());
+        assertEquals(6 + SlotSound.BIG_BGM.getTotalDurationTicks() + 1, completedAtTick.get());
+    }
+}
