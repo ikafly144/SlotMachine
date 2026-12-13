@@ -2,6 +2,7 @@ package net.sabafly.slotmachine.slot.god;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonSyntaxException;
+import net.sabafly.slotmachine.slot.SlotStatus;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Arrays;
@@ -47,6 +48,19 @@ public class GodState {
 
     public int[] lcdDigits = {1, 2, 3};
     public @Nullable int[] savedReelIndices;
+
+    // In-flight spin state for chunk unload/reload persistence
+    public SlotStatus savedStatus = SlotStatus.IDLE;
+    public GodFlag savedCurrentFlag = GodFlag.MISS;
+    public @Nullable int[] savedNaviOrder;
+    public boolean savedShowNavi;
+    public int[] savedStopSequence = {-1, -1, -1};
+    public int savedStopCount;
+    public boolean savedSpinTriggeredPenalty;
+    public boolean[] savedReelRunning = {false, false, false};
+    public int savedFreezeTicks;
+    public GodEngine.EffectType savedActiveEffect = GodEngine.EffectType.NONE;
+    public boolean savedDoorOpen;
 
     public GodState() {
     }
@@ -97,6 +111,17 @@ public class GodState {
         c.history = history;
         c.lcdDigits = Arrays.copyOf(lcdDigits, lcdDigits.length);
         c.savedReelIndices = savedReelIndices != null ? Arrays.copyOf(savedReelIndices, savedReelIndices.length) : null;
+        c.savedStatus = savedStatus;
+        c.savedCurrentFlag = savedCurrentFlag;
+        c.savedNaviOrder = savedNaviOrder != null ? Arrays.copyOf(savedNaviOrder, savedNaviOrder.length) : null;
+        c.savedShowNavi = savedShowNavi;
+        c.savedStopSequence = Arrays.copyOf(savedStopSequence, savedStopSequence.length);
+        c.savedStopCount = savedStopCount;
+        c.savedSpinTriggeredPenalty = savedSpinTriggeredPenalty;
+        c.savedReelRunning = Arrays.copyOf(savedReelRunning, savedReelRunning.length);
+        c.savedFreezeTicks = savedFreezeTicks;
+        c.savedActiveEffect = savedActiveEffect;
+        c.savedDoorOpen = savedDoorOpen;
         return c;
     }
 
@@ -121,7 +146,18 @@ public class GodState {
                 replay,
                 history,
                 Arrays.copyOf(lcdDigits, lcdDigits.length),
-                savedReelIndices != null ? Arrays.copyOf(savedReelIndices, savedReelIndices.length) : null
+                savedReelIndices != null ? Arrays.copyOf(savedReelIndices, savedReelIndices.length) : null,
+                savedStatus.name(),
+                savedCurrentFlag.name(),
+                savedNaviOrder != null ? Arrays.copyOf(savedNaviOrder, savedNaviOrder.length) : null,
+                savedShowNavi,
+                Arrays.copyOf(savedStopSequence, savedStopSequence.length),
+                savedStopCount,
+                savedSpinTriggeredPenalty,
+                Arrays.copyOf(savedReelRunning, savedReelRunning.length),
+                savedFreezeTicks,
+                savedActiveEffect.name(),
+                savedDoorOpen
         );
         return GSON.toJson(s);
     }
@@ -164,6 +200,23 @@ public class GodState {
             if (s.reelIndices != null && s.reelIndices.length == 3) {
                 st.savedReelIndices = Arrays.copyOf(s.reelIndices, 3);
             }
+            st.savedStatus = parseEnum(SlotStatus.class, s.status, SlotStatus.IDLE);
+            st.savedCurrentFlag = parseEnum(GodFlag.class, s.currentFlag, GodFlag.MISS);
+            if (s.naviOrder != null && s.naviOrder.length == 3) {
+                st.savedNaviOrder = Arrays.copyOf(s.naviOrder, 3);
+            }
+            st.savedShowNavi = s.showNavi;
+            if (s.stopSequence != null && s.stopSequence.length == 3) {
+                st.savedStopSequence = Arrays.copyOf(s.stopSequence, 3);
+            }
+            st.savedStopCount = Math.max(0, Math.min(3, s.stopCount));
+            st.savedSpinTriggeredPenalty = s.spinTriggeredPenalty;
+            if (s.reelRunning != null && s.reelRunning.length == 3) {
+                st.savedReelRunning = Arrays.copyOf(s.reelRunning, 3);
+            }
+            st.savedFreezeTicks = Math.max(0, s.freezeTicks);
+            st.savedActiveEffect = parseEnum(GodEngine.EffectType.class, s.activeEffect, GodEngine.EffectType.NONE);
+            st.savedDoorOpen = s.doorOpen;
         } catch (JsonSyntaxException ignored) {
             // Fall back to clean GOD state if malformed
         }
@@ -199,7 +252,18 @@ public class GodState {
             boolean replay,
             @Nullable String history,
             @Nullable int[] lcdDigits,
-            @Nullable int[] reelIndices
+            @Nullable int[] reelIndices,
+            @Nullable String status,
+            @Nullable String currentFlag,
+            @Nullable int[] naviOrder,
+            boolean showNavi,
+            @Nullable int[] stopSequence,
+            int stopCount,
+            boolean spinTriggeredPenalty,
+            @Nullable boolean[] reelRunning,
+            int freezeTicks,
+            @Nullable String activeEffect,
+            boolean doorOpen
     ) {
     }
 }

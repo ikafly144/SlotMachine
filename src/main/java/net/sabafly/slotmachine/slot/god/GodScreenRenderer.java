@@ -270,7 +270,7 @@ public class GodScreenRenderer implements SlotMachineRenderer {
         if (raw.contains("GOD降臨")) return "GOD FREEZE!!";
         if (raw.contains("天井")) return "CEILING GG!!";
         if (raw.contains("左から")) return "LEFT FIRST!!";
-        if (raw.contains("赤7")) return "RED7 SGG+1!!";
+        if (raw.contains("赤7")) return "GG+1 SGG RESET";
         if (raw.contains("メデューサ")) return "MEDUSA MODE!";
         return raw;
     }

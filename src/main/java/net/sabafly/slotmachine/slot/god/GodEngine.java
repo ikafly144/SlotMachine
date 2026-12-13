@@ -111,6 +111,33 @@ public class GodEngine implements SlotMachineEngine {
                     new GodReel(2)
             };
         }
+        this.status = state.savedStatus != null ? state.savedStatus : SlotStatus.IDLE;
+        this.currentFlag = state.savedCurrentFlag != null ? state.savedCurrentFlag : GodFlag.MISS;
+        this.naviOrder = state.savedNaviOrder != null && state.savedNaviOrder.length == 3
+                ? Arrays.copyOf(state.savedNaviOrder, 3) : null;
+        this.showNavi = state.savedShowNavi;
+        if (state.savedStopSequence != null && state.savedStopSequence.length == 3) {
+            System.arraycopy(state.savedStopSequence, 0, this.stopSequence, 0, 3);
+        }
+        this.stopCount = Math.max(0, Math.min(3, state.savedStopCount));
+        this.spinTriggeredPenalty = state.savedSpinTriggeredPenalty;
+        this.freezeTicks = Math.max(0, state.savedFreezeTicks);
+        this.activeEffect = state.savedActiveEffect != null ? state.savedActiveEffect : EffectType.NONE;
+        this.doorOpen = state.savedDoorOpen;
+        if (this.status == SlotStatus.PLAYING && this.freezeTicks == 0) {
+            boolean anyRunning = false;
+            if (state.savedReelRunning != null && state.savedReelRunning.length == 3) {
+                for (int i = 0; i < 3; i++) {
+                    if (state.savedReelRunning[i]) {
+                        this.reels[i].start();
+                        anyRunning = true;
+                    }
+                }
+            }
+            if (!anyRunning) {
+                this.status = SlotStatus.IDLE;
+            }
+        }
     }
 
     @Override
@@ -133,7 +160,7 @@ public class GodEngine implements SlotMachineEngine {
         if (state.stage == GodStage.GG_AMAZING) {
             context.startBgmLoop(SlotSound.GOD_AMAZING_BGM, 6, () -> state.phase == GodState.Phase.GG && state.stage == GodStage.GG_AMAZING, null);
         } else {
-            context.startBgmLoop(SlotSound.GOD_GG_BGM, 6, this::isAtBgmActive, null);
+            context.startBgmLoop(SlotSound.GOD_GG_BGM, 6, () -> isAtBgmActive() && state.stage != GodStage.GG_AMAZING, null);
         }
     }
 
@@ -358,6 +385,9 @@ public class GodEngine implements SlotMachineEngine {
         if (status != SlotStatus.WAITING) {
             return StartResult.BUSY;
         }
+        if (state.payOut > 0) {
+            return StartResult.WAITING;
+        }
         if (lastSpinStartMs > 0 && (nowMs - lastSpinStartMs) < GodSpec.WAIT_MILLIS) {
             return StartResult.WAITING;
         }
@@ -392,6 +422,14 @@ public class GodEngine implements SlotMachineEngine {
             this.debugForcedFlag = null;
         } else {
             this.currentFlag = GodSpec.drawFlag(rng, settingId);
+            if (state.phase == GodState.Phase.SGG
+                    && this.currentFlag != GodFlag.GOD
+                    && this.currentFlag != GodFlag.RED7) {
+                int red7Denom = state.sggMedusa ? 7 : 14;
+                if (Math.floorMod(rng.nextInt(red7Denom), red7Denom) == 0) {
+                    this.currentFlag = GodFlag.RED7;
+                }
+            }
         }
 
         // Push-order navigation setup
@@ -560,7 +598,13 @@ public class GodEngine implements SlotMachineEngine {
             doorOpen = true;
             state.lcdDigits = new int[]{7, 7, 7};
             state.ggLoopRate = Math.max(state.ggLoopRate, GodSpec.drawLoopRateForGod(rng));
-            if (state.phase == GodState.Phase.GG || state.phase == GodState.Phase.SGG) {
+            if (state.phase == GodState.Phase.GG) {
+                state.ggStockCount += 5;
+                state.ggRemainingGames = GodSpec.GG_GAMES;
+                state.ggSetCount++;
+                state.stage = pickGgStage(rng);
+                startAppropriateBgm(context);
+            } else if (state.phase == GodState.Phase.SGG) {
                 state.ggStockCount += 5;
             } else {
                 enterGg(rng, 5, state.ggLoopRate, context);
@@ -690,35 +734,26 @@ public class GodEngine implements SlotMachineEngine {
                 }
             }
             case SGG -> {
-                int red7Denom = state.sggMedusa ? 7 : 14;
-                if (Math.floorMod(rng.nextInt(red7Denom), red7Denom) == 0) {
-                    state.ggStockCount++;
-                    state.sggRemaining = GodSpec.SGG_GAMES;
-                    state.lcdDigits = new int[]{7, 7, 7};
-                    setBanner("赤7揃い! SGG再セット", 0xFF4040, 45);
-                    context.playSound(SlotSound.GOD_STOCK_UP);
-                    context.spawnParticle("flame", 0.0, 0.15, 0.14, 12, 0.2, 0.05);
-                } else {
-                    if (!state.sggMedusa && (currentFlag == GodFlag.BLUE7_MID || currentFlag == GodFlag.ICE)
-                            && Math.floorMod(rng.nextInt(5), 5) == 0) {
-                        state.sggMedusa = true;
-                        state.stage = GodStage.SGG_MEDUSA;
-                        setBanner("メデューサモード!", 0xC060FF, 50);
-                        context.playSound(SlotSound.GOD_THUNDER);
-                    } else if (state.sggMedusa && currentFlag == GodFlag.MISS && Math.floorMod(rng.nextInt(6), 6) == 0) {
-                        state.sggMedusa = false;
-                        state.stage = GodStage.SGG_STAGE;
-                    }
-                    if (!state.sggMedusa) {
-                        state.sggRemaining = Math.max(0, state.sggRemaining - 1);
-                    }
-                    rollNormalLcdDigits(rng, false);
+                if (!state.sggMedusa && (currentFlag == GodFlag.BLUE7_MID || currentFlag == GodFlag.ICE)
+                        && Math.floorMod(rng.nextInt(5), 5) == 0) {
+                    state.sggMedusa = true;
+                    state.stage = GodStage.SGG_MEDUSA;
+                    setBanner("メデューサモード!", 0xC060FF, 50);
+                    context.playSound(SlotSound.GOD_THUNDER);
+                } else if (state.sggMedusa && currentFlag == GodFlag.MISS && Math.floorMod(rng.nextInt(6), 6) == 0) {
+                    state.sggMedusa = false;
+                    state.stage = GodStage.SGG_STAGE;
                 }
+                if (!state.sggMedusa) {
+                    state.sggRemaining = Math.max(0, state.sggRemaining - 1);
+                }
+                rollNormalLcdDigits(rng, false);
                 if (state.sggRemaining <= 0) {
                     state.sggMedusa = false;
                     if (state.ggRemainingGames > 0) {
                         state.phase = GodState.Phase.GG;
                         state.stage = pickGgStage(rng);
+                        startAppropriateBgm(context);
                     } else {
                         state.ggStockCount = Math.max(0, state.ggStockCount - 1);
                         startNextGgSet(rng, context);
@@ -818,13 +853,19 @@ public class GodEngine implements SlotMachineEngine {
     }
 
     private void enterOrExtendSgg(MachineContext context) {
+        boolean wasSgg = (state.phase == GodState.Phase.SGG);
         state.ggStockCount++;
         state.phase = GodState.Phase.SGG;
         state.sggRemaining = GodSpec.SGG_GAMES;
-        state.sggMedusa = false;
-        state.stage = GodStage.SGG_STAGE;
-        setBanner("SPECIAL GOD GAME!", 0xFF4444, 65);
-        context.playSound(SlotSound.GOD_RED7_SGG);
+        if (!wasSgg) {
+            state.sggMedusa = false;
+            state.stage = GodStage.SGG_STAGE;
+            setBanner("SPECIAL GOD GAME!", 0xFF4444, 65);
+            context.playSound(SlotSound.GOD_RED7_SGG);
+        } else {
+            setBanner("赤7揃い! SGG再セット", 0xFF4040, 45);
+            context.playSound(SlotSound.GOD_STOCK_UP);
+        }
         context.spawnParticle("flame", 0.0, 0.15, 0.14, 14, 0.22, 0.05);
         startAppropriateBgm(context);
     }
@@ -903,6 +944,21 @@ public class GodEngine implements SlotMachineEngine {
                 reels[1].getCount(),
                 reels[2].getCount()
         };
+        state.savedStatus = status;
+        state.savedCurrentFlag = currentFlag;
+        state.savedNaviOrder = naviOrder != null ? Arrays.copyOf(naviOrder, naviOrder.length) : null;
+        state.savedShowNavi = showNavi;
+        state.savedStopSequence = Arrays.copyOf(stopSequence, stopSequence.length);
+        state.savedStopCount = stopCount;
+        state.savedSpinTriggeredPenalty = spinTriggeredPenalty;
+        state.savedReelRunning = new boolean[]{
+                !reels[0].isStopped(),
+                !reels[1].isStopped(),
+                !reels[2].isStopped()
+        };
+        state.savedFreezeTicks = freezeTicks;
+        state.savedActiveEffect = activeEffect;
+        state.savedDoorOpen = doorOpen;
     }
 
     @Override

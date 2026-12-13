@@ -6,6 +6,10 @@ import net.sabafly.slotmachine.slot.SlotStatus;
 import org.junit.jupiter.api.Test;
 
 import java.util.Random;
+import java.util.List;
+import java.util.ArrayList;
+import net.sabafly.slotmachine.sound.SlotSound;
+import net.sabafly.slotmachine.slot.MachineSnapshot;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.random.RandomGenerator;
 
@@ -186,14 +190,189 @@ class GodEngineTest {
         // Drain 3-coin payout
         for (int t = 0; t < 10; t += 2) engine.processPayoutTick(t);
 
-        // Next spin inside SGG with rng=0 hits 1/14 red7 -> stock+1 & resets remaining to 16
+        // 1st SGG spin: forced MISS decrements sggRemaining to 15
         engine.setDebugForcedFlag(GodFlag.MISS);
         assertEquals(GodEngine.StartResult.STARTED, engine.start(constantRng(1), 20_000L));
-        engine.stopReel(0, constantRng(0));
-        engine.stopReel(1, constantRng(0));
-        engine.stopReel(2, constantRng(0));
+        engine.stopReel(0, constantRng(1));
+        engine.stopReel(1, constantRng(1));
+        engine.stopReel(2, constantRng(1));
+        assertEquals(GodSpec.SGG_GAMES - 1, engine.getStateSnapshot().sggRemaining);
+
+        // 2nd SGG spin: drawFlag rolls MISS (high value), then SGG 1/14 pre-roll hits 0 -> upgrades to RED7 on reels
+        RandomGenerator sggHitRng = new RandomGenerator() {
+            int calls = 0;
+            @Override public long nextLong() { return 0L; }
+            @Override public int nextInt(int bound) {
+                calls++;
+                if (calls == 1) return bound - 1; // drawFlag -> MISS
+                if (calls == 2) return 0;         // SGG 1/14 pre-roll -> hit RED7
+                return 1;
+            }
+        };
+        assertEquals(GodEngine.StartResult.STARTED, engine.start(sggHitRng, 30_000L));
+        engine.stopReel(0, constantRng(1));
+        engine.stopReel(1, constantRng(1));
+        GodEngine.StopResult resetRes = engine.stopReel(2, constantRng(1));
+        assertTrue(resetRes.sggTriggered());
+        assertEquals(GodSymbol.RED7, engine.getReel(0).getPattern(1));
+        assertEquals(GodSymbol.RED7, engine.getReel(1).getPattern(1));
+        assertEquals(GodSymbol.RED7, engine.getReel(2).getPattern(1));
         assertEquals(2, engine.getStateSnapshot().ggStockCount);
         assertEquals(GodSpec.SGG_GAMES, engine.getStateSnapshot().sggRemaining);
+    }
+
+    @Test
+    void midSpinStatePersistsAcrossReload() {
+        GodMachineType type = new GodMachineType();
+        GodState state = new GodState();
+        state.coin = 20;
+        state.phase = GodState.Phase.GG;
+        state.ggRemainingGames = 50;
+        GodEngine engine = new GodEngine(GodMachineType.ID, 1, state, new SlotStats());
+
+        engine.setDebugForcedFlag(GodFlag.YELLOW7_NAVI);
+        assertEquals(GodEngine.StartResult.STARTED, engine.start(constantRng(0), 10_000L));
+        int[] order = engine.getVisibleNaviOrder();
+        assertNotNull(order);
+
+        // Stop first reel according to navi, then simulate chunk unload/reload
+        GodEngine.StopResult stop1 = engine.stopReel(order[0], constantRng(1));
+        assertTrue(stop1.accepted());
+        assertFalse(stop1.allStopped());
+
+        MachineSnapshot snap = engine.snapshot();
+        GodEngine restored = (GodEngine) type.createEngine(
+                snap.settingId(), snap.coin(), snap.tray(), snap.payOut(), snap.gameCount(), snap.stateJson(), snap.stats());
+
+        assertEquals(SlotStatus.PLAYING, restored.getStatus());
+        assertTrue(restored.getReel(order[0]).isStopped());
+        assertFalse(restored.getReel(order[1]).isStopped());
+        assertFalse(restored.getReel(order[2]).isStopped());
+        assertArrayEquals(order, restored.getVisibleNaviOrder());
+
+        // Complete the remaining stops after reload
+        assertTrue(restored.stopReel(order[1], constantRng(1)).accepted());
+        GodEngine.StopResult stop3 = restored.stopReel(order[2], constantRng(1));
+        assertTrue(stop3.allStopped());
+        assertTrue(stop3.naviMatched());
+        assertEquals(15, stop3.payoutCoins());
+        assertEquals(SlotStatus.IDLE, restored.getStatus());
+    }
+
+    @Test
+    void freezeStatePersistsAcrossReload() {
+        GodMachineType type = new GodMachineType();
+        GodState state = new GodState();
+        state.coin = 20;
+        GodEngine engine = new GodEngine(GodMachineType.ID, 1, state, new SlotStats());
+
+        engine.setDebugForcedFlag(GodFlag.GOD);
+        assertEquals(GodEngine.StartResult.FREEZING, engine.start(constantRng(0), 10_000L));
+        assertTrue(engine.isFreezeActive());
+
+        MachineSnapshot snap = engine.snapshot();
+        GodEngine restored = (GodEngine) type.createEngine(
+                snap.settingId(), snap.coin(), snap.tray(), snap.payOut(), snap.gameCount(), snap.stateJson(), snap.stats());
+
+        assertEquals(SlotStatus.PLAYING, restored.getStatus());
+        assertTrue(restored.isFreezeActive());
+
+        for (int t = 1; t <= GodSpec.FREEZE_DURATION_TICKS; t++) {
+            restored.tick(t, 10_000L + t * 50L, MachineContext.NOOP);
+        }
+        assertFalse(restored.isFreezeActive());
+        assertFalse(restored.getReel(0).isStopped());
+
+        restored.stopReel(0, constantRng(1));
+        restored.stopReel(1, constantRng(1));
+        GodEngine.StopResult res = restored.stopReel(2, constantRng(1));
+        assertTrue(res.godAligned());
+        assertEquals(GodState.Phase.GG, restored.getStateSnapshot().phase);
+    }
+
+    @Test
+    void processWaitTickWaitsWhilePayoutRemains() {
+        GodState state = new GodState();
+        state.coin = 20;
+        GodEngine engine = new GodEngine(GodMachineType.ID, 1, state, new SlotStats());
+
+        // First spin to set lastSpinStartMs
+        engine.setDebugForcedFlag(GodFlag.MISS);
+        assertEquals(GodEngine.StartResult.STARTED, engine.start(constantRng(1), 10_000L));
+        engine.stopReel(0, constantRng(1));
+        engine.stopReel(1, constantRng(1));
+        engine.stopReel(2, constantRng(1));
+
+        // Second start within WAIT_MILLIS enters WAITING
+        engine.setDebugForcedFlag(GodFlag.MISS);
+        assertEquals(GodEngine.StartResult.WAITING, engine.start(constantRng(1), 11_000L));
+
+        // Simulate async medal payout added while WAITING
+        engine.addPayout(4);
+        assertEquals(GodEngine.StartResult.WAITING, engine.processWaitTick(constantRng(1), 20_000L, MachineContext.NOOP));
+
+        // Once payout finishes draining, processWaitTick starts the spin
+        for (int t = 0; t < 10; t += 2) engine.processPayoutTick(t);
+        assertEquals(GodEngine.StartResult.STARTED, engine.processWaitTick(constantRng(1), 20_500L, MachineContext.NOOP));
+    }
+
+    @Test
+    void godDuringGgStartsFreshPggAndAddsFiveStock() {
+        GodState state = new GodState();
+        state.coin = 20;
+        state.phase = GodState.Phase.GG;
+        state.ggRemainingGames = 1;
+        state.ggSetCount = 1;
+        state.ggStockCount = 0;
+        GodEngine engine = new GodEngine(GodMachineType.ID, 1, state, new SlotStats());
+
+        engine.setDebugForcedFlag(GodFlag.GOD);
+        assertEquals(GodEngine.StartResult.STARTED, engine.start(constantRng(1), 10_000L));
+        engine.stopReel(0, constantRng(1));
+        engine.stopReel(1, constantRng(1));
+        GodEngine.StopResult res = engine.stopReel(2, constantRng(1));
+
+        assertTrue(res.godAligned());
+        GodState after = engine.getStateSnapshot();
+        assertEquals(GodState.Phase.GG, after.phase);
+        assertEquals(GodSpec.GG_GAMES, after.ggRemainingGames);
+        assertEquals(5, after.ggStockCount);
+        assertEquals(2, after.ggSetCount);
+    }
+
+    @Test
+    void returningFromSggToGgAmazingReevaluatesBgm() {
+        GodState state = new GodState();
+        state.coin = 20;
+        state.phase = GodState.Phase.SGG;
+        state.stage = GodStage.SGG_STAGE;
+        state.sggRemaining = 1;
+        state.ggRemainingGames = 50;
+        state.ggStockCount = 5;
+        GodEngine engine = new GodEngine(GodMachineType.ID, 1, state, new SlotStats());
+
+        List<SlotSound> bgmCalls = new ArrayList<>();
+        MachineContext ctx = new MachineContext() {
+            @Override public void playSound(SlotSound sound) {}
+            @Override public void playSound(SlotSound sound, int delayTicks, @org.jetbrains.annotations.Nullable Runnable onComplete) {}
+            @Override public void playPlayerSound(net.kyori.adventure.key.Key soundKey, float volume, float pitch) {}
+            @Override public void startBgmLoop(SlotSound loopSound, int barDelayTicks, java.util.function.BooleanSupplier shouldContinue, @org.jetbrains.annotations.Nullable SlotSound endSound) {
+                bgmCalls.add(loopSound);
+            }
+            @Override public void requestLend() {}
+            @Override public void requestCashout() {}
+            @Override public void requestWithdraw() {}
+        };
+
+        engine.setDebugForcedFlag(GodFlag.MISS);
+        assertEquals(GodEngine.StartResult.STARTED, engine.start(constantRng(1), 10_000L, ctx));
+        engine.stopReel(0, constantRng(1), ctx);
+        engine.stopReel(1, constantRng(1), ctx);
+        engine.stopReel(2, constantRng(0), ctx); // rng=0 -> pickGgStage returns GG_AMAZING
+
+        assertEquals(GodState.Phase.GG, engine.getStateSnapshot().phase);
+        assertEquals(GodStage.GG_AMAZING, engine.getStateSnapshot().stage);
+        assertTrue(bgmCalls.contains(SlotSound.GOD_AMAZING_BGM));
     }
 
     @Test
