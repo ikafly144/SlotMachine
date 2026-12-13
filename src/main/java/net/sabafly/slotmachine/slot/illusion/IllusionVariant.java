@@ -57,7 +57,7 @@ public enum IllusionVariant {
     FUNKY_ILLUSION_2(
             Key.key("slotmachine", "funky_illusion_2"),
             "FUNKY ILLUSION 2",
-            "FUNKY JUG 2",
+            "FUNKY ILLUSION 2",
             WheelSet.ILLUSION,
             SettingSet.FUNKY_ILLUSION_2,
             2,

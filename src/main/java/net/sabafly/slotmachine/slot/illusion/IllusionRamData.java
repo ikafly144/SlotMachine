@@ -26,6 +26,7 @@ public class IllusionRamData {
     public IllusionPremiumEffect premiumEffect = IllusionPremiumEffect.NONE;
     public int gamesSinceLastBonus;
     public boolean bonusChainSpecial;
+    public boolean hasBonusHistory;
 
     // Optional mid-spin persistence fields (restored on chunk reload / server restart)
     public @Nullable SlotStatus savedStatus;
@@ -75,6 +76,7 @@ public class IllusionRamData {
         c.premiumEffect = premiumEffect != null ? premiumEffect : IllusionPremiumEffect.NONE;
         c.gamesSinceLastBonus = gamesSinceLastBonus;
         c.bonusChainSpecial = bonusChainSpecial;
+        c.hasBonusHistory = hasBonusHistory;
         c.savedStatus = savedStatus;
         c.savedSpinOutcome = savedSpinOutcome;
         c.savedReelIndices = savedReelIndices != null ? Arrays.copyOf(savedReelIndices, savedReelIndices.length) : null;
@@ -101,7 +103,8 @@ public class IllusionRamData {
                 savedReelRunning != null ? Arrays.copyOf(savedReelRunning, savedReelRunning.length) : null,
                 premiumEffect != null ? premiumEffect.name() : IllusionPremiumEffect.NONE.name(),
                 gamesSinceLastBonus,
-                bonusChainSpecial
+                bonusChainSpecial,
+                hasBonusHistory
         );
         return GSON.toJson(state);
     }
@@ -154,6 +157,7 @@ public class IllusionRamData {
             ram.premiumEffect = IllusionPremiumEffect.parseOrNone(state.premiumEffect);
             ram.gamesSinceLastBonus = Math.max(0, state.gamesSinceLastBonus);
             ram.bonusChainSpecial = state.bonusChainSpecial;
+            ram.hasBonusHistory = state.hasBonusHistory;
         } catch (JsonSyntaxException ignored) {
             // Fall back to clean Illusion-specific state if JSON is malformed
         }
@@ -200,7 +204,8 @@ public class IllusionRamData {
             @Nullable boolean[] reelRunning,
             @Nullable String premiumEffect,
             int gamesSinceLastBonus,
-            boolean bonusChainSpecial
+            boolean bonusChainSpecial,
+            boolean hasBonusHistory
     ) {
     }
 }

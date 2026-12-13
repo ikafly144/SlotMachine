@@ -490,7 +490,7 @@ public class IllusionEngine implements SlotMachineEngine {
             SlotSound bgm = variant.bonusBgmSound(result.matchedFlag(), getActivePremiumEffect(), ram.bonusChainSpecial);
             if (result.matchedFlag() == Flag.F_BB) {
                 context.playSound(variant.bigWinSound(), 0, () ->
-                        context.startBgmLoop(bgm, 6, this::isBonusNow, variant.bonusEndSound()));
+                        context.startBgmLoop(bgm, bgmBarDelayTicks(), this::isBonusNow, variant.bonusEndSound()));
             } else {
                 context.startBgmLoop(bgm, bgmBarDelayTicks(), this::isBonusNow, variant.bonusEndSound());
             }
@@ -769,7 +769,8 @@ public class IllusionEngine implements SlotMachineEngine {
             ram.bonusAnnounced = false;
             ram.bonusFlag = matchedFlag;
             ram.bonusCoinCount = 0;
-            ram.bonusChainSpecial = ram.gamesSinceLastBonus > 0 && ram.gamesSinceLastBonus <= 100;
+            ram.bonusChainSpecial = ram.hasBonusHistory && ram.gamesSinceLastBonus > 0 && ram.gamesSinceLastBonus <= 100;
+            ram.hasBonusHistory = true;
             ram.gamesSinceLastBonus = 0;
             stats.totalBonusPayOut += matchedFlag.getCoin();
             bonusStarted = true;
@@ -926,6 +927,10 @@ public class IllusionEngine implements SlotMachineEngine {
         ram.replay = false;
         ram.currentBet = 0;
         ram.lastBet = 3;
+        ram.premiumEffect = IllusionPremiumEffect.NONE;
+        ram.gamesSinceLastBonus = 0;
+        ram.bonusChainSpecial = false;
+        ram.hasBonusHistory = false;
         this.activeSpinBet = 3;
         this.lastSpinStartMs = 0L;
         this.highlightFlag = null;

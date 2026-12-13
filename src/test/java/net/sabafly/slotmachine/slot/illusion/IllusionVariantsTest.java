@@ -20,6 +20,7 @@ class IllusionVariantsTest {
     private static final class RecordingContext implements MachineContext {
         final List<SlotSound> sounds = new ArrayList<>();
         final List<SlotSound> bgms = new ArrayList<>();
+        final List<Integer> bgmBarDelays = new ArrayList<>();
 
         @Override
         public void playSound(SlotSound sound) {
@@ -41,6 +42,7 @@ class IllusionVariantsTest {
         @Override
         public void startBgmLoop(SlotSound loopSound, int barDelayTicks, BooleanSupplier shouldContinue, SlotSound endSound) {
             bgms.add(loopSound);
+            bgmBarDelays.add(barDelayTicks);
         }
 
         @Override
@@ -251,5 +253,87 @@ class IllusionVariantsTest {
                 assertFalse(overlaps, "Overlap between " + a + " and " + b);
             }
         }
+    }
+
+    @Test
+    void funkyHeaderTitleMatchesBrandNameAndResetClearsVariantState() {
+        assertEquals("MY ILLUSION V", IllusionVariant.MY_ILLUSION_V.headerTitle());
+        assertEquals("FUNKY ILLUSION 2", IllusionVariant.FUNKY_ILLUSION_2.headerTitle());
+
+        IllusionRamData ram = new IllusionRamData(50, 0, 0, null, 42, 0, null, false, false);
+        ram.premiumEffect = IllusionPremiumEffect.MY_RAINBOW;
+        ram.gamesSinceLastBonus = 37;
+        ram.bonusChainSpecial = true;
+        ram.hasBonusHistory = true;
+        IllusionEngine engine = new IllusionEngine(IllusionVariant.MY_ILLUSION_V, 6, ram, new SlotStats());
+
+        engine.resetRam();
+        IllusionRamData reset = engine.getRamSnapshot();
+        assertEquals(IllusionPremiumEffect.NONE, reset.premiumEffect);
+        assertEquals(0, reset.gamesSinceLastBonus);
+        assertFalse(reset.bonusChainSpecial);
+        assertFalse(reset.hasBonusHistory);
+        assertEquals(IllusionPremiumEffect.NONE, engine.getActivePremiumEffect());
+    }
+
+    private static void spinUntilBigStartsViaClick(IllusionEngine engine, RecordingContext ctx) {
+        var lever = IllusionScreenRenderer.ButtonAction.START_LEVER;
+        var stops = List.of(
+                IllusionScreenRenderer.ButtonAction.STOP_LEFT,
+                IllusionScreenRenderer.ButtonAction.STOP_CENTER,
+                IllusionScreenRenderer.ButtonAction.STOP_RIGHT
+        );
+        long t = 10_000L;
+        for (int attempt = 0; attempt < 15 && engine.getRamSnapshot().bonusFlag == null; attempt++) {
+            if (engine.getCurrentBet() < engine.getMaxBet() && !engine.getRamSnapshot().replay) {
+                engine.betMax();
+            }
+            t += 5_000L; // clear 4.1s spin wait
+            engine.handleClick(lever.x + 1, lever.y + 1, false, t, ctx);
+            ReelPosition[] positions = ReelPosition.values();
+            for (int i = 0; i < 3; i++) {
+                Reel reel = engine.getReel(positions[i]);
+                for (int step = 0; step < 120; step++) {
+                    t += 30L;
+                    engine.advanceReels(t);
+                    if (reel.getPattern(1) == WheelPattern.SEVEN) {
+                        break;
+                    }
+                }
+                var btn = stops.get(i);
+                engine.handleClick(btn.x + 1, btn.y + 1, false, t, ctx);
+            }
+            // Drain any small-role payout before next attempt
+            while (engine.getRamSnapshot().payOut > 0) {
+                t += 100L;
+                engine.processPayoutTick(t);
+            }
+        }
+    }
+
+    @Test
+    void firstBonusWithin100GamesIsNotTreatedAsChainAndBigLoopUsesVariantDelay() {
+        // 1. First bonus at 10 games (hasBonusHistory == false) must NOT trigger bonusChainSpecial
+        IllusionRamData firstRam = new IllusionRamData(50, 0, 0, new SpinOutcome(Flag.F_BB, false, true), 10, 0, null, true, false);
+        firstRam.gamesSinceLastBonus = 10;
+        firstRam.hasBonusHistory = false;
+        IllusionEngine myEngine = new IllusionEngine(IllusionVariant.MY_ILLUSION_V, 6, firstRam, new SlotStats());
+        RecordingContext ctx = new RecordingContext();
+
+        assertEquals(IllusionEngine.BetResult.ACCEPTED, myEngine.betMax());
+        spinUntilBigStartsViaClick(myEngine, ctx);
+
+        IllusionRamData afterFirst = myEngine.getRamSnapshot();
+        assertTrue(afterFirst.hasBonusHistory);
+        assertFalse(afterFirst.bonusChainSpecial, "First bonus must not trigger chain BGM");
+        assertEquals(List.of(0), ctx.bgmBarDelays);
+
+        // 2. Classic variant BIG start must still pass barDelayTicks = 6
+        IllusionRamData classicRam = new IllusionRamData(50, 0, 0, new SpinOutcome(Flag.F_BB, false, true), 10, 0, null, true, false);
+        IllusionEngine classicEngine = new IllusionEngine(IllusionVariant.CLASSIC, 2, classicRam, new SlotStats());
+        RecordingContext classicCtx = new RecordingContext();
+        assertEquals(IllusionEngine.BetResult.ACCEPTED, classicEngine.betMax());
+        spinUntilBigStartsViaClick(classicEngine, classicCtx);
+        assertEquals(List.of(6), classicCtx.bgmBarDelays);
     }
 }

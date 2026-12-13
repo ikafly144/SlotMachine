@@ -5,6 +5,8 @@ import net.sabafly.slotmachine.slot.SlotMachineEngine;
 import net.sabafly.slotmachine.slot.SlotMachineRenderer;
 import net.sabafly.slotmachine.slot.SlotStatus;
 
+import org.bukkit.map.MinecraftFont;
+
 import javax.imageio.ImageIO;
 import java.awt.*;
 import java.awt.image.BufferedImage;
@@ -229,11 +231,13 @@ public class IllusionScreenRenderer implements SlotMachineRenderer {
         if (variant == IllusionVariant.CLASSIC) {
             canvas.drawText(40, 3, engine.getWheelSet().name(), GOLD_TEXT);
         } else {
-            int titleX = variant == IllusionVariant.MY_ILLUSION_V ? 26 : 30;
+            String title = variant.headerTitle();
+            int titleWidth = MinecraftFont.Font.getWidth(title);
+            int titleX = Math.max(4, (128 - titleWidth) / 2);
             Color titleColor = variant == IllusionVariant.MY_ILLUSION_V
                     ? new Color(0xFF, 0xD4, 0xFF)
                     : new Color(0xFF, 0x58, 0xD8);
-            canvas.drawText(titleX, 3, variant.headerTitle(), titleColor);
+            canvas.drawText(titleX, 3, title, titleColor);
         }
 
         if (engine.isDebug()) {

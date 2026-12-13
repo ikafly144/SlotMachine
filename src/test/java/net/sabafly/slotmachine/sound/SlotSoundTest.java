@@ -138,4 +138,26 @@ class SlotSoundTest {
             }
         }
     }
+
+    @Test
+    void exactScoresPreserveTickZeroToTickOneSpacingAtZeroInitialDelay() {
+        List<Integer> scheduledTicks = new ArrayList<>();
+        AtomicInteger completedAtTick = new AtomicInteger(-1);
+
+        SlotSound.FUNKY_DRIFT.schedulePlayback(
+                0,
+                () -> true,
+                () -> completedAtTick.set(scheduledTicks.isEmpty() ? -1 : scheduledTicks.getLast()),
+                (delayTicks, action) -> {
+                    scheduledTicks.add(delayTicks);
+                    action.run();
+                },
+                note -> {}
+        );
+
+        // FUNKY_DRIFT notes sit at relative ticks 0, 1, 2, 3, 4 -> shifted uniformly to 1, 2, 3, 4, 5
+        assertTrue(scheduledTicks.size() >= 6);
+        assertEquals(List.of(1, 2, 3, 4, 5), scheduledTicks.subList(0, 5));
+        assertEquals(1 + SlotSound.FUNKY_DRIFT.getTotalDurationTicks(), scheduledTicks.getLast());
+    }
 }

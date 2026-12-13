@@ -1252,10 +1252,11 @@ public class SlotSound {
         };
 
         int baseDelay = Math.max(0, initialDelayTicks);
-        int cumulative = baseDelay;
+        int startTick = exactLoopDuration ? Math.max(1, baseDelay) : baseDelay;
+        int cumulative = startTick;
         for (Note note : notes) {
             cumulative += note.delayTicks();
-            int scheduledTick = Math.max(1, cumulative);
+            int scheduledTick = exactLoopDuration ? cumulative : Math.max(1, cumulative);
             scheduler.schedule(scheduledTick, () -> {
                 if (finished.get()) {
                     return;
@@ -1269,7 +1270,7 @@ public class SlotSound {
         }
         if (onComplete != null) {
             int endTick = exactLoopDuration
-                    ? Math.max(1, Math.max(cumulative + 1, baseDelay + totalDurationTicks))
+                    ? Math.max(cumulative + 1, startTick + totalDurationTicks)
                     : Math.max(1, cumulative + 1);
             scheduler.schedule(endTick, finishOnce);
         }
