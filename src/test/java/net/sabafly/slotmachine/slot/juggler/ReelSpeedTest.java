@@ -47,6 +47,7 @@ class ReelSpeedTest {
 
         long startMs = 10_000L;
         int initialLeft = engine.getReel(ReelPosition.LEFT).getCount();
+        assertEquals(JugglerEngine.BetResult.ACCEPTED, engine.betMax());
         assertEquals(JugglerEngine.StartResult.STARTED, engine.start(new Random(42L), startMs));
         assertTrue(engine.needsHighFrameRate());
 
@@ -59,11 +60,11 @@ class ReelSpeedTest {
         assertEquals(initialLeft, engine.getReel(ReelPosition.LEFT).getCount());
 
         // Stop reels one by one; high FPS stays enabled until the final reel stops
-        engine.stopReel(ReelPosition.LEFT);
+        engine.stopReel(ReelPosition.LEFT, t);
         assertTrue(engine.needsHighFrameRate());
-        engine.stopReel(ReelPosition.CENTER);
+        engine.stopReel(ReelPosition.CENTER, t);
         assertTrue(engine.needsHighFrameRate());
-        engine.stopReel(ReelPosition.RIGHT);
+        engine.stopReel(ReelPosition.RIGHT, t);
         assertFalse(engine.needsHighFrameRate());
     }
 
@@ -77,6 +78,7 @@ class ReelSpeedTest {
 
         long startMs = 5_000L;
         int initialLeft = engine.getReel(ReelPosition.LEFT).getCount();
+        assertEquals(JugglerEngine.BetResult.ACCEPTED, engine.betMax());
         assertEquals(JugglerEngine.StartResult.STARTED, engine.start(new Random(1L), startMs));
 
         // 10 second pause should be clamped to 200ms = 5.6 symbols (5 whole steps, 0.6 fraction)

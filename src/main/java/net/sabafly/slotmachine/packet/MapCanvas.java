@@ -36,6 +36,20 @@ public class MapCanvas {
         g.dispose();
     }
 
+    public void fillRect(int x, int y, int width, int height, Color color) {
+        if (width <= 0 || height <= 0) return;
+        Graphics2D g = buffer.createGraphics();
+        g.setColor(color);
+        g.fillRect(x, y, width, height);
+        g.dispose();
+    }
+
+    public void setPixel(int x, int y, Color color) {
+        if (x >= 0 && x < SIZE && y >= 0 && y < SIZE) {
+            buffer.setRGB(x, y, color.getRGB());
+        }
+    }
+
     public void drawText(int x, int y, String text, Color color) {
         if (text == null || text.isEmpty()) return;
         int cursorX = x;

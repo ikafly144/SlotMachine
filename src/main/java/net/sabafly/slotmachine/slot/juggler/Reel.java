@@ -4,11 +4,14 @@ import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 
 public class Reel {
+    public static final long BOUND_DURATION_MS = 250L;
+
     private final List<WheelPattern> wheelPatterns;
     private final ReelPosition pos;
     private boolean running = false;
     private int count;
     private double fraction = 0.0;
+    private long boundStartMs = -1L;
 
     public Reel(List<WheelPattern> wheelPatterns, ReelPosition pos) {
         this(wheelPatterns, pos, ThreadLocalRandom.current().nextInt(wheelPatterns.size()));
@@ -73,11 +76,50 @@ public class Reel {
         running = false;
         count = Math.floorMod(count + shift, getLength());
         fraction = 0.0;
+        boundStartMs = -1L;
     }
 
     public void start() {
         running = true;
         fraction = 0.0;
+        boundStartMs = -1L;
+    }
+
+    public void triggerBound(long nowMs) {
+        if (!running) {
+            boundStartMs = nowMs;
+        }
+    }
+
+    public void clearBound() {
+        boundStartMs = -1L;
+    }
+
+    public boolean isBounding(long nowMs) {
+        if (running || boundStartMs < 0L || nowMs < boundStartMs) {
+            return false;
+        }
+        return (nowMs - boundStartMs) < BOUND_DURATION_MS;
+    }
+
+    /**
+     * Returns vertical pixel offset for bound-stop damped oscillation (~250ms).
+     */
+    public int getBoundPixelOffset(long nowMs) {
+        if (!isBounding(nowMs)) {
+            return 0;
+        }
+        long elapsed = nowMs - boundStartMs;
+        if (elapsed < 60L) {
+            return 3;
+        }
+        if (elapsed < 120L) {
+            return -2;
+        }
+        if (elapsed < 180L) {
+            return 1;
+        }
+        return -1;
     }
 
     public int getCount() {

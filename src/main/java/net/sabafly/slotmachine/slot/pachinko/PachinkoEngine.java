@@ -913,15 +913,29 @@ public class PachinkoEngine implements SlotMachineEngine {
         PachinkoScreenRenderer.ButtonAction action = PachinkoScreenRenderer.hitTest(px, py);
         if (action == null) return;
 
-        switch (action) {
+        boolean acted = switch (action) {
             case PUSH_BUTTON -> {
                 if (state.phase == PachinkoState.Phase.PUSH_CHANCE) {
                     triggerPushReveal(context);
+                    yield true;
                 }
+                yield false;
             }
-            case LEND_COINS -> context.requestLend();
-            case WITHDRAW_MEDAL -> context.requestWithdraw();
-            case CASHOUT -> context.requestCashout();
+            case LEND_COINS -> {
+                context.requestLend();
+                yield true;
+            }
+            case WITHDRAW_MEDAL -> {
+                context.requestWithdraw();
+                yield true;
+            }
+            case CASHOUT -> {
+                context.requestCashout();
+                yield true;
+            }
+        };
+        if (acted) {
+            context.swingHand();
         }
     }
 

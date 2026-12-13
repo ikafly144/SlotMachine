@@ -241,6 +241,9 @@ public class CounterMachineEngine implements SlotMachineEngine {
         synchronized (this) {
             clickFlashTicks = 10;
         }
+        if (!isAttack) {
+            context.swingHand();
+        }
         if (kind == CounterKind.PRIZE_COUNTER) {
             context.playPlayerSound(Key.key("minecraft:block.note_block.bell"), 0.8f, 1.45f);
             context.spawnParticle("end_rod", 0.0, -0.16, 0.10, 5, 0.12, 0.02);
