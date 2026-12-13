@@ -62,7 +62,10 @@ public class MachineService {
         private final AtomicLong lastActiveMs = new AtomicLong(System.currentTimeMillis());
         private volatile int lastClickX = -1;
         private volatile int lastClickY = -1;
-        private volatile boolean bgmActive = false;
+        private final Object bgmLock = new Object();
+        private boolean bgmActive = false;
+        private @Nullable SlotSound activeBgmSound = null;
+        private @Nullable PendingBgm pendingBgm = null;
         private volatile boolean destroyed = false;
         private volatile boolean unloaded = false;
 
@@ -523,7 +526,7 @@ public class MachineService {
                         continue;
                     }
                     removed.unloaded = true;
-                    removed.bgmActive = false;
+                    clearBgmState(removed);
                     removed.engine().onSeatChanged(false);
                     snapshot = removed.destroyed ? null : removed.toRecord();
                 }
@@ -640,7 +643,7 @@ public class MachineService {
                     return false;
                 }
                 removed.destroyed = true;
-                removed.bgmActive = false;
+                clearBgmState(removed);
                 removed.engine().onSeatChanged(false);
             }
             failedUnloadSaves.remove(id);
@@ -704,7 +707,7 @@ public class MachineService {
                             synchronized (live.dbLock) {
                                 if (machines.remove(id) != null) {
                                     live.destroyed = true;
-                                    live.bgmActive = false;
+                                    clearBgmState(live);
                                     live.engine().onSeatChanged(false);
                                     removedLive = true;
                                 }
@@ -1102,6 +1105,26 @@ public class MachineService {
         };
     }
 
+    private record PendingBgm(
+            SlotSound loopSound,
+            int barDelayTicks,
+            BooleanSupplier shouldContinue,
+            @Nullable SlotSound endSound
+    ) {
+    }
+
+    private void clearBgmState(ManagedMachine machine) {
+        synchronized (machine.bgmLock) {
+            machine.bgmActive = false;
+            machine.activeBgmSound = null;
+            machine.pendingBgm = null;
+        }
+    }
+
+    private boolean isLiveMachine(ManagedMachine machine) {
+        return !machine.destroyed && !machine.unloaded && machines.get(machine.id()) == machine;
+    }
+
     private void startBgmLoop(
             ManagedMachine machine,
             SlotSound loopSound,
@@ -1109,8 +1132,22 @@ public class MachineService {
             BooleanSupplier shouldContinue,
             @Nullable SlotSound endSound
     ) {
-        if (machine.bgmActive) return;
-        machine.bgmActive = true;
+        synchronized (machine.bgmLock) {
+            if (!isLiveMachine(machine)) {
+                return;
+            }
+            if (machine.bgmActive) {
+                if (machine.activeBgmSound == loopSound) {
+                    machine.pendingBgm = null;
+                    return;
+                }
+                machine.pendingBgm = new PendingBgm(loopSound, barDelayTicks, shouldContinue, endSound);
+                return;
+            }
+            machine.bgmActive = true;
+            machine.activeBgmSound = loopSound;
+            machine.pendingBgm = null;
+        }
         scheduleNextBgmBar(machine, loopSound, barDelayTicks, shouldContinue, endSound);
     }
 
@@ -1122,20 +1159,46 @@ public class MachineService {
             @Nullable SlotSound endSound
     ) {
         Location loc = machine.screen().getBukkitLocation();
-        if (loc == null || machine.destroyed || !machines.containsKey(machine.id())) {
-            machine.bgmActive = false;
+        if (loc == null || !isLiveMachine(machine)) {
+            clearBgmState(machine);
             return;
         }
-        if (shouldContinue.getAsBoolean()) {
-            BooleanSupplier activeGuard = () -> !machine.destroyed && machines.containsKey(machine.id()) && shouldContinue.getAsBoolean();
-            loopSound.playAt(plugin, loc, barDelayTicks, activeGuard, () ->
-                    scheduleNextBgmBar(machine, loopSound, barDelayTicks, shouldContinue, endSound));
-        } else {
-            machine.bgmActive = false;
-            if (endSound != null) {
-                endSound.playAt(plugin, loc, barDelayTicks, null);
+        boolean continueCurrent = shouldContinue.getAsBoolean();
+        if (!continueCurrent) {
+            PendingBgm next = null;
+            synchronized (machine.bgmLock) {
+                if (!isLiveMachine(machine)) {
+                    machine.bgmActive = false;
+                    machine.activeBgmSound = null;
+                    machine.pendingBgm = null;
+                    return;
+                }
+                if (shouldContinue.getAsBoolean()) {
+                    continueCurrent = true;
+                } else {
+                    next = machine.pendingBgm;
+                    machine.pendingBgm = null;
+                    if (next != null && next.shouldContinue().getAsBoolean()) {
+                        machine.activeBgmSound = next.loopSound();
+                    } else {
+                        next = null;
+                        machine.bgmActive = false;
+                        machine.activeBgmSound = null;
+                    }
+                }
+            }
+            if (!continueCurrent) {
+                if (next != null) {
+                    scheduleNextBgmBar(machine, next.loopSound(), next.barDelayTicks(), next.shouldContinue(), next.endSound());
+                } else if (endSound != null) {
+                    endSound.playAt(plugin, loc, barDelayTicks, null);
+                }
+                return;
             }
         }
+        BooleanSupplier activeGuard = () -> isLiveMachine(machine) && shouldContinue.getAsBoolean();
+        loopSound.playAt(plugin, loc, barDelayTicks, activeGuard, () ->
+                scheduleNextBgmBar(machine, loopSound, barDelayTicks, shouldContinue, endSound));
     }
 
     private void handleLend(Player player, SlotMachineEngine engine) {

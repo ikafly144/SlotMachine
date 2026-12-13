@@ -38,6 +38,14 @@ public class SlotSound {
     private static final Key PLAYER_ATTACK_CRIT = Key.key("entity.player.attack.crit");
     private static final Key WITHER_SKELETON_HURT = Key.key("entity.wither_skeleton.hurt");
     private static final Key WITHER_SKELETON_DEATH = Key.key("entity.wither_skeleton.death");
+    private static final Key LIGHTNING_THUNDER = Key.key("entity.lightning_bolt.thunder");
+    private static final Key IRON_DOOR_OPEN = Key.key("block.iron_door.open");
+    private static final Key NOTE_FLUTE = Key.key("block.note_block.flute");
+    private static final Key NOTE_XYLOPHONE = Key.key("block.note_block.iron_xylophone");
+    private static final Key NOTE_BASEDRUM = Key.key("block.note_block.basedrum");
+    private static final Key AMETHYST_CHIME = Key.key("block.amethyst_block.chime");
+    private static final Key ARROW_SHOOT = Key.key("entity.arrow.shoot");
+    private static final Key PORTAL_AMBIENT = Key.key("block.portal.trigger");
 
     public record Note(Key soundKey, float pitch, int delayTicks, float volume) {}
 
@@ -414,6 +422,239 @@ public class SlotSound {
     public static final SlotSound PACHINKO_ST_HEARTBEAT = new SlotSound(List.of(
             new Note(Key.key("minecraft:entity.warden.heartbeat"), 1.0f, 0, 0.95f),
             new Note(Key.key("minecraft:entity.warden.heartbeat"), 1.15f, 6, 0.80f)
+    ));
+
+    // --- Million God (Kamigami no Kiseki) Dedicated Vanilla SE & BGM ---
+
+    /** Heavy resonant GOD lever-on sound (replaces shared Juggler START). */
+    public static final SlotSound GOD_LEVER = new SlotSound(List.of(
+            new Note(NOTE_BASEDRUM, 0.707107f, 0, 0.9f),
+            new Note(NOTE_BASS, 0.707107f, 0, 0.85f),
+            new Note(NOTE_XYLOPHONE, 1.059463f, 1, 0.75f),
+            new Note(NOTE_XYLOPHONE, 1.334840f, 1, 0.75f),
+            new Note(NOTE_CHIME, 1.587401f, 1, 0.7f)
+    ));
+
+    /** Iconic GOD delayed start sound (遅れ): brief silence then sharp high chime. */
+    public static final SlotSound GOD_LEVER_DELAYED = new SlotSound(List.of(
+            new Note(NOTE_BASEDRUM, 0.594604f, 7, 0.95f),
+            new Note(NOTE_CHIME, 1.781797f, 0, 1.0f),
+            new Note(NOTE_BELL, 1.414214f, 2, 0.9f)
+    ));
+
+    /** Rising 3-step GOD reel stop SEs (1st -> 2nd -> 3rd). */
+    public static final SlotSound GOD_STOP_1 = new SlotSound(List.of(
+            new Note(NOTE_BASEDRUM, 0.890899f, 0, 0.55f),
+            new Note(NOTE_XYLOPHONE, 1.059463f, 0, 0.9f)
+    ));
+
+    public static final SlotSound GOD_STOP_2 = new SlotSound(List.of(
+            new Note(NOTE_BASEDRUM, 1.0f, 0, 0.55f),
+            new Note(NOTE_XYLOPHONE, 1.189207f, 0, 0.95f)
+    ));
+
+    public static final SlotSound GOD_STOP_3 = new SlotSound(List.of(
+            new Note(NOTE_BASEDRUM, 1.122462f, 0, 0.6f),
+            new Note(NOTE_XYLOPHONE, 1.414214f, 0, 1.0f)
+    ));
+
+    /** Crisp AT payout tick for 7-coin/G Million God feel. */
+    public static final SlotSound GOD_PAYOUT_TICK = new SlotSound(List.of(
+            new Note(NOTE_XYLOPHONE, 1.587401f, 0, 0.7f),
+            new Note(NOTE_CHIME, 1.781797f, 1, 0.65f)
+    ));
+
+    /** Right-1st Gaia Navi chime (ガイアナビ). */
+    public static final SlotSound GOD_GAIA_NAVI = new SlotSound(List.of(
+            new Note(AMETHYST_CHIME, 1.4f, 0, 1.1f),
+            new Note(NOTE_CHIME, 1.414214f, 0, 0.95f),
+            new Note(NOTE_BELL, 1.781797f, 2, 1.0f)
+    ));
+
+    /** Artemis Arrow effect SE (アルテミスの矢). */
+    public static final SlotSound GOD_ARROW = new SlotSound(List.of(
+            new Note(ARROW_SHOOT, 1.4f, 0, 0.9f),
+            new Note(NOTE_FLUTE, 1.587401f, 1, 0.9f),
+            new Note(NOTE_CHIME, 1.887749f, 2, 1.0f)
+    ));
+
+    /** Black Hole effect SE (ブラックホール). */
+    public static final SlotSound GOD_BLACKHOLE = new SlotSound(List.of(
+            new Note(PORTAL_AMBIENT, 0.7f, 0, 0.7f),
+            new Note(NOTE_BASS, 0.793701f, 1, 0.9f),
+            new Note(NOTE_BASS, 0.667420f, 3, 0.95f),
+            new Note(NOTE_BASS, 0.561231f, 3, 1.0f)
+    ));
+
+    /** Gaia stage Aurora shimmer SE (オーロラ). */
+    public static final SlotSound GOD_AURORA = new SlotSound(List.of(
+            new Note(AMETHYST_CHIME, 1.2f, 0, 1.0f),
+            new Note(NOTE_CHIME, 1.189207f, 1, 0.9f),
+            new Note(NOTE_CHIME, 1.414214f, 2, 0.95f),
+            new Note(NOTE_BELL, 1.781797f, 2, 1.0f)
+    ));
+
+    /** 0-0-0 alignment -> Z-ZONE entry fanfare. */
+    public static final SlotSound GOD_ZERO_ALIGN = new SlotSound(List.of(
+            new Note(BEACON_ACTIVATE, 1.3f, 0, 1.0f),
+            new Note(NOTE_BIT, 1.059463f, 0, 1.0f),
+            new Note(NOTE_BIT, 1.334840f, 2, 1.0f),
+            new Note(NOTE_BIT, 1.587401f, 2, 1.05f),
+            new Note(NOTE_BELL, 2.0f, 2, 1.2f),
+            new Note(NOTE_CHIME, 2.0f, 0, 1.1f)
+    ));
+
+    /** Z-GAME breakthrough fanfare. */
+    public static final SlotSound GOD_ZGAME_START = new SlotSound(List.of(
+            new Note(LIGHTNING_THUNDER, 1.2f, 0, 0.85f),
+            new Note(NOTE_BIT, 1.189207f, 1, 1.1f),
+            new Note(NOTE_BIT, 1.414214f, 2, 1.1f),
+            new Note(NOTE_BIT, 1.781797f, 2, 1.15f),
+            new Note(NOTE_BELL, 2.0f, 2, 1.25f),
+            new Note(FIREWORK_BLAST, 1.2f, 1, 0.9f)
+    ));
+
+    /** Z-GAME consecutive Yellow 7 stock-up burst. */
+    public static final SlotSound GOD_ZGAME_STOCK = new SlotSound(List.of(
+            new Note(NOTE_BIT, 1.414214f, 0, 1.05f),
+            new Note(NOTE_CHIME, 1.781797f, 1, 1.1f),
+            new Note(NOTE_BELL, 2.0f, 2, 1.2f)
+    ));
+
+    /** Planetary SGG stage upgrade chime. */
+    public static final SlotSound GOD_SGG_STAGE_UP = new SlotSound(List.of(
+            new Note(AMETHYST_CHIME, 1.5f, 0, 1.1f),
+            new Note(NOTE_BELL, 1.334840f, 1, 1.0f),
+            new Note(NOTE_BELL, 1.587401f, 2, 1.05f),
+            new Note(NOTE_BELL, 2.0f, 2, 1.2f)
+    ));
+
+    public static final SlotSound GOD_FREEZE_BLACKOUT = new SlotSound(List.of(
+            new Note(BEACON_POWER_DOWN, 0.5f, 0, 1.2f),
+            new Note(NOTE_BASS, 0.529732f, 2, 1.0f)
+    ));
+
+    public static final SlotSound GOD_THUNDER = new SlotSound(List.of(
+            new Note(LIGHTNING_THUNDER, 1.0f, 0, 1.0f),
+            new Note(NOTE_BELL, 1.414214f, 2, 1.1f),
+            new Note(NOTE_BELL, 1.781797f, 2, 1.1f)
+    ));
+
+    public static final SlotSound GOD_DOOR = new SlotSound(List.of(
+            new Note(IRON_DOOR_OPEN, 0.65f, 0, 1.1f),
+            new Note(NOTE_BASEDRUM, 0.594604f, 1, 1.0f),
+            new Note(NOTE_BASS, 0.594604f, 0, 1.0f)
+    ));
+
+    public static final SlotSound GOD_FANFARE = new SlotSound(List.of(
+            new Note(LIGHTNING_THUNDER, 0.85f, 0, 1.15f),
+            new Note(TOTEM_USE, 1.0f, 0, 0.95f),
+            new Note(NOTE_BASS, 0.529732f, 2, 1.0f), new Note(NOTE_BELL, 1.059463f, 0, 1.2f),
+            new Note(NOTE_BELL, 1.334840f, 3, 1.2f),
+            new Note(NOTE_BELL, 1.587401f, 3, 1.2f),
+            new Note(NOTE_BASS, 0.707107f, 4, 1.0f), new Note(NOTE_BELL, 2.0f, 0, 1.3f),
+            new Note(NOTE_CHIME, 2.0f, 0, 1.2f),
+            new Note(FIREWORK_BLAST, 1.1f, 2, 1.0f)
+    ));
+
+    public static final SlotSound GOD_GG_START = new SlotSound(List.of(
+            new Note(BEACON_ACTIVATE, 1.1f, 0, 1.0f),
+            new Note(NOTE_BASS, 0.707107f, 1, 0.9f), new Note(NOTE_PLING, 1.059463f, 0, 1.1f),
+            new Note(NOTE_PLING, 1.334840f, 2, 1.1f),
+            new Note(NOTE_PLING, 1.587401f, 2, 1.15f),
+            new Note(NOTE_BELL, 2.0f, 3, 1.25f)
+    ));
+
+    public static final SlotSound GOD_RED7_SGG = new SlotSound(List.of(
+            new Note(WITHER_SPAWN, 1.35f, 0, 0.65f),
+            new Note(NOTE_PLING, 1.414214f, 2, 1.2f),
+            new Note(NOTE_PLING, 1.681793f, 2, 1.2f),
+            new Note(NOTE_BELL, 2.0f, 3, 1.3f),
+            new Note(AMETHYST_CHIME, 1.4f, 1, 1.1f)
+    ));
+
+    public static final SlotSound GOD_STOCK_UP = new SlotSound(List.of(
+            new Note(NOTE_CHIME, 1.414214f, 0, 1.1f),
+            new Note(NOTE_CHIME, 1.781797f, 2, 1.1f),
+            new Note(NOTE_BELL, 2.0f, 2, 1.2f)
+    ));
+
+    public static final SlotSound GOD_NAVI = new SlotSound(List.of(
+            new Note(NOTE_XYLOPHONE, 1.781797f, 0, 0.9f)
+    ));
+
+    public static final SlotSound GOD_PENALTY = new SlotSound(List.of(
+            new Note(NOTE_DIDGERIDOO, 0.529732f, 0, 1.1f),
+            new Note(NOTE_DIDGERIDOO, 0.5f, 3, 1.1f)
+    ));
+
+    /** Standard GG heroic polyphonic loop (Olympus / Poseidon). */
+    public static final SlotSound GOD_GG_BGM = new SlotSound(List.of(
+            new Note(NOTE_BASEDRUM, 0.7f, 3, 0.8f), new Note(NOTE_BASS, 0.707107f, 0, 0.8f), new Note(NOTE_PLING, 1.059463f, 0, 0.9f),
+            new Note(NOTE_PLING, 1.334840f, 3, 0.9f), new Note(NOTE_HAT, 1.2f, 0, 0.4f),
+            new Note(NOTE_SNARE, 1.0f, 3, 0.55f), new Note(NOTE_PLING, 1.587401f, 0, 0.95f),
+            new Note(NOTE_PLING, 1.414214f, 3, 0.9f), new Note(NOTE_HAT, 1.2f, 0, 0.4f),
+            new Note(NOTE_BASEDRUM, 0.7f, 3, 0.8f), new Note(NOTE_BASS, 0.793701f, 0, 0.8f), new Note(NOTE_PLING, 1.587401f, 0, 0.95f),
+            new Note(NOTE_PLING, 1.781797f, 3, 1.0f), new Note(NOTE_HAT, 1.2f, 0, 0.4f),
+            new Note(NOTE_SNARE, 1.0f, 3, 0.55f), new Note(NOTE_PLING, 1.587401f, 0, 0.95f),
+            new Note(NOTE_PLING, 1.334840f, 3, 0.9f), new Note(NOTE_HAT, 1.2f, 0, 0.4f)
+    ));
+
+    /** Dedicated solemn cathedral-style BGM for GOD Stage (50G PGG). */
+    public static final SlotSound GOD_STAGE_BGM = new SlotSound(List.of(
+            new Note(NOTE_BASS, 0.529732f, 4, 0.85f), new Note(NOTE_BELL, 1.059463f, 0, 0.95f), new Note(NOTE_CHIME, 1.587401f, 0, 0.85f),
+            new Note(NOTE_BELL, 1.189207f, 4, 0.95f),
+            new Note(NOTE_BASS, 0.594604f, 4, 0.85f), new Note(NOTE_BELL, 1.334840f, 0, 1.0f), new Note(NOTE_CHIME, 1.781797f, 0, 0.9f),
+            new Note(NOTE_BELL, 1.587401f, 4, 1.0f),
+            new Note(NOTE_BASS, 0.667420f, 4, 0.85f), new Note(NOTE_BELL, 1.781797f, 0, 1.05f),
+            new Note(NOTE_BELL, 1.587401f, 4, 1.0f),
+            new Note(NOTE_BASS, 0.529732f, 4, 0.85f), new Note(NOTE_BELL, 1.334840f, 0, 0.95f), new Note(NOTE_CHIME, 2.0f, 0, 0.9f)
+    ));
+
+    /** Driving high-tempo Zeus Stage / Zeus Mode BGM. */
+    public static final SlotSound GOD_ZEUS_BGM = new SlotSound(List.of(
+            new Note(NOTE_BASEDRUM, 0.8f, 2, 0.85f), new Note(NOTE_BASS, 0.793701f, 0, 0.8f), new Note(NOTE_BIT, 1.587401f, 0, 0.95f),
+            new Note(NOTE_BIT, 1.781797f, 2, 0.95f), new Note(NOTE_HAT, 1.3f, 0, 0.45f),
+            new Note(NOTE_SNARE, 1.1f, 2, 0.6f), new Note(NOTE_BELL, 2.0f, 0, 1.0f),
+            new Note(NOTE_BIT, 1.781797f, 2, 0.95f),
+            new Note(NOTE_BASEDRUM, 0.8f, 2, 0.85f), new Note(NOTE_BASS, 0.890899f, 0, 0.8f), new Note(NOTE_BIT, 1.587401f, 0, 0.95f),
+            new Note(NOTE_BIT, 1.414214f, 2, 0.9f), new Note(NOTE_HAT, 1.3f, 0, 0.45f),
+            new Note(NOTE_SNARE, 1.1f, 2, 0.6f), new Note(NOTE_BELL, 1.781797f, 0, 1.0f),
+            new Note(NOTE_BIT, 1.587401f, 2, 0.95f)
+    ));
+
+    /** Harmonized Amazing Grace BGM (high stock hint). */
+    public static final SlotSound GOD_AMAZING_BGM = new SlotSound(List.of(
+            new Note(NOTE_BASS, 0.529732f, 4, 0.75f), new Note(NOTE_CHIME, 0.793701f, 0, 0.95f),
+            new Note(NOTE_CHIME, 1.059463f, 6, 1.0f), new Note(NOTE_BELL, 1.587401f, 0, 0.7f),
+            new Note(NOTE_CHIME, 1.334840f, 3, 0.95f),
+            new Note(NOTE_CHIME, 1.059463f, 3, 0.95f),
+            new Note(NOTE_BASS, 0.594604f, 6, 0.75f), new Note(NOTE_CHIME, 1.334840f, 0, 1.0f),
+            new Note(NOTE_CHIME, 1.189207f, 4, 0.95f),
+            new Note(NOTE_BASS, 0.529732f, 6, 0.75f), new Note(NOTE_CHIME, 1.059463f, 0, 1.0f),
+            new Note(NOTE_CHIME, 0.890899f, 4, 0.95f),
+            new Note(NOTE_BASS, 0.594604f, 6, 0.75f), new Note(NOTE_CHIME, 0.793701f, 0, 1.0f)
+    ));
+
+    /** Cosmic planetary SGG BGM (Moon / Mars / Saturn / Pluto / Jupiter). */
+    public static final SlotSound GOD_SGG_BGM = new SlotSound(List.of(
+            new Note(NOTE_BASS, 0.667420f, 3, 0.75f), new Note(NOTE_CHIME, 1.334840f, 0, 0.9f), new Note(NOTE_FLUTE, 1.059463f, 0, 0.8f),
+            new Note(NOTE_BELL, 1.587401f, 3, 0.95f),
+            new Note(NOTE_CHIME, 1.781797f, 3, 0.95f), new Note(NOTE_HAT, 1.4f, 0, 0.4f),
+            new Note(NOTE_BELL, 2.0f, 3, 1.0f),
+            new Note(NOTE_BASS, 0.793701f, 3, 0.75f), new Note(NOTE_CHIME, 1.781797f, 0, 0.95f),
+            new Note(NOTE_BELL, 1.587401f, 3, 0.95f), new Note(NOTE_HAT, 1.4f, 0, 0.4f),
+            new Note(NOTE_FLUTE, 1.334840f, 3, 0.85f)
+    ));
+
+    /** Tense high-tempo Z-ZONE / Z-GAME BGM. */
+    public static final SlotSound GOD_Z_BGM = new SlotSound(List.of(
+            new Note(NOTE_BASEDRUM, 0.9f, 2, 0.85f), new Note(NOTE_BIT, 1.189207f, 0, 0.95f),
+            new Note(NOTE_HAT, 1.4f, 2, 0.5f), new Note(NOTE_BIT, 1.414214f, 0, 0.95f),
+            new Note(NOTE_SNARE, 1.2f, 2, 0.65f), new Note(NOTE_BIT, 1.587401f, 0, 1.0f),
+            new Note(NOTE_HAT, 1.4f, 2, 0.5f), new Note(NOTE_BIT, 1.414214f, 0, 0.95f),
+            new Note(NOTE_BASEDRUM, 0.9f, 2, 0.85f), new Note(NOTE_BIT, 1.334840f, 0, 0.95f),
+            new Note(NOTE_SNARE, 1.2f, 2, 0.65f), new Note(NOTE_BELL, 1.781797f, 0, 1.0f)
     ));
 
     private final List<Note> notes;

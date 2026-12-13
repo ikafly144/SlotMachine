@@ -25,6 +25,7 @@ import net.sabafly.slotmachine.menu.PrizeMenu;
 import net.sabafly.slotmachine.slot.counter.ExchangeBoothMachineType;
 import net.sabafly.slotmachine.slot.counter.PrizeCounterMachineType;
 import net.sabafly.slotmachine.slot.juggler.JugglerMachineType;
+import net.sabafly.slotmachine.slot.god.GodMachineType;
 import net.sabafly.slotmachine.slot.pachinko.PachinkoMachineType;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.spongepowered.configurate.CommentedConfigurationNode;
@@ -86,6 +87,7 @@ public final class SlotMachine extends JavaPlugin {
 
         this.machineRegistry = new SlotMachineRegistry();
         this.machineRegistry.register(new JugglerMachineType());
+        this.machineRegistry.register(new GodMachineType());
         this.machineRegistry.register(new PachinkoMachineType(() -> config.pachinko.ballsPerMedal));
         this.machineRegistry.register(new PrizeCounterMachineType(messageService));
         this.machineRegistry.register(new ExchangeBoothMachineType(messageService));
