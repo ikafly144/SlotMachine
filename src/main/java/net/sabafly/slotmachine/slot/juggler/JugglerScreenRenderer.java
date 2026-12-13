@@ -54,14 +54,12 @@ public class JugglerScreenRenderer implements SlotMachineRenderer {
     private static final BufferedImage MY_LIGHTING_IMG = loadImage("/assets/my_juggler_v/lighting.png");
     private static final BufferedImage MY_GOGO_IMG = loadImage("/assets/my_juggler_v/gogo.png");
     private static final BufferedImage MY_REPLAY_IMG = loadImage("/assets/my_juggler_v/replay_icon.png");
-    private static final BufferedImage MY_SEVEN_IMG = loadImage("/assets/my_juggler_v/seven_icon.png");
 
     // Dedicated pixel-art assets for Funky Juggler 2
     private static final BufferedImage FUNKY_BASE_IMG = loadImage("/assets/funky_juggler_2/base.png");
     private static final BufferedImage FUNKY_LIGHTING_IMG = loadImage("/assets/funky_juggler_2/lighting.png");
     private static final BufferedImage FUNKY_GOGO_IMG = loadImage("/assets/funky_juggler_2/gogo.png");
     private static final BufferedImage FUNKY_REPLAY_IMG = loadImage("/assets/funky_juggler_2/replay_icon.png");
-    private static final BufferedImage FUNKY_SEVEN_IMG = loadImage("/assets/funky_juggler_2/seven_icon.png");
 
     private static final EnumMap<WheelPattern, BufferedImage> PATTERN_IMAGES = new EnumMap<>(WheelPattern.class);
 
@@ -92,12 +90,9 @@ public class JugglerScreenRenderer implements SlotMachineRenderer {
     }
 
     private static BufferedImage patternImageFor(JugglerVariant variant, WheelPattern pattern) {
-        if (variant == JugglerVariant.MY_JUGGLER_V) {
-            if (pattern == WheelPattern.REPLAY) return MY_REPLAY_IMG;
-            if (pattern == WheelPattern.SEVEN) return MY_SEVEN_IMG;
-        } else if (variant == JugglerVariant.FUNKY_JUGGLER_2) {
-            if (pattern == WheelPattern.REPLAY) return FUNKY_REPLAY_IMG;
-            if (pattern == WheelPattern.SEVEN) return FUNKY_SEVEN_IMG;
+        if (pattern == WheelPattern.REPLAY) {
+            if (variant == JugglerVariant.MY_JUGGLER_V) return MY_REPLAY_IMG;
+            if (variant == JugglerVariant.FUNKY_JUGGLER_2) return FUNKY_REPLAY_IMG;
         }
         return PATTERN_IMAGES.get(pattern);
     }
