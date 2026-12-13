@@ -143,6 +143,10 @@ public class JugglerEngine implements SlotMachineEngine {
         return variant;
     }
 
+    private int bgmBarDelayTicks() {
+        return variant == JugglerVariant.CLASSIC ? 6 : 0;
+    }
+
     public synchronized JugglerPremiumEffect getActivePremiumEffect() {
         return ram.premiumEffect != null ? ram.premiumEffect : JugglerPremiumEffect.NONE;
     }
@@ -151,7 +155,7 @@ public class JugglerEngine implements SlotMachineEngine {
     public void onLoad(MachineContext context) {
         if (isBonusNow()) {
             SlotSound bgm = variant.bonusBgmSound(ram.bonusFlag, getActivePremiumEffect(), ram.bonusChainSpecial);
-            context.startBgmLoop(bgm, 6, this::isBonusNow, variant.bonusEndSound());
+            context.startBgmLoop(bgm, bgmBarDelayTicks(), this::isBonusNow, variant.bonusEndSound());
         }
     }
 
@@ -488,7 +492,7 @@ public class JugglerEngine implements SlotMachineEngine {
                 context.playSound(variant.bigWinSound(), 0, () ->
                         context.startBgmLoop(bgm, 6, this::isBonusNow, variant.bonusEndSound()));
             } else {
-                context.startBgmLoop(bgm, 6, this::isBonusNow, variant.bonusEndSound());
+                context.startBgmLoop(bgm, bgmBarDelayTicks(), this::isBonusNow, variant.bonusEndSound());
             }
         }
         return true;

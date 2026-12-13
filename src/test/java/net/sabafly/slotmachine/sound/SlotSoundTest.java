@@ -87,4 +87,50 @@ class SlotSoundTest {
         assertEquals(1, completeCount.get());
         assertEquals(6 + SlotSound.BIG_BGM.getTotalDurationTicks() + 1, completedAtTick.get());
     }
+
+    @Test
+    void notePitchMatchesMinecraftNoteBlockOctaves() {
+        var pling = net.kyori.adventure.key.Key.key("block.note_block.pling");
+        var bass = net.kyori.adventure.key.Key.key("block.note_block.bass");
+        var flute = net.kyori.adventure.key.Key.key("block.note_block.flute");
+        var bell = net.kyori.adventure.key.Key.key("block.note_block.bell");
+
+        assertEquals(0.5f, SlotSound.notePitch(pling, "F#3"), 0.0005f);
+        assertEquals(1.0f, SlotSound.notePitch(pling, "F#4"), 0.0005f);
+        assertEquals(2.0f, SlotSound.notePitch(pling, "F#5"), 0.0005f);
+        assertEquals(0.5f, SlotSound.notePitch(bass, "F#1"), 0.0005f);
+        assertEquals(1.0f, SlotSound.notePitch(flute, "F#5"), 0.0005f);
+        assertEquals(0.5f, SlotSound.notePitch(bell, "F#5"), 0.0005f);
+        assertThrows(IllegalArgumentException.class, () -> SlotSound.notePitch(pling, "G5"));
+        assertThrows(IllegalArgumentException.class, () -> SlotSound.notePitch(pling, "F3"));
+    }
+
+    @Test
+    void jugglerVariantBgmsAreFullLengthWithValidPitches() {
+        List<SlotSound> bgms = List.of(
+                SlotSound.MY_JUGGLER_BIG_BGM,
+                SlotSound.MY_JUGGLER_SPECIAL_BGM,
+                SlotSound.FUNKY_BIG_BGM,
+                SlotSound.FUNKY_GUNKAN_BGM,
+                SlotSound.FUNKY_WALTZ_BGM
+        );
+        for (SlotSound bgm : bgms) {
+            assertTrue(bgm.getTotalDurationTicks() >= 240,
+                    "Expected >= 240 ticks (12s), got " + bgm.getTotalDurationTicks());
+            assertTrue(bgm.getNotes().size() >= 100,
+                    "Expected rich multi-track score (>= 100 notes), got " + bgm.getNotes().size());
+            for (SlotSound.Note note : bgm.getNotes()) {
+                assertTrue(note.pitch() >= 0.5f && note.pitch() <= 2.0f,
+                        "Out-of-range pitch: " + note.pitch());
+                assertTrue(note.volume() > 0f, "Non-positive volume");
+                assertTrue(note.delayTicks() >= 0, "Negative delay");
+            }
+        }
+        for (SlotSound win : List.of(SlotSound.MY_JUGGLER_BIG_WIN, SlotSound.FUNKY_BIG_WIN)) {
+            assertTrue(win.getTotalDurationTicks() >= 50);
+            for (SlotSound.Note note : win.getNotes()) {
+                assertTrue(note.pitch() >= 0.5f && note.pitch() <= 2.0f);
+            }
+        }
+    }
 }
