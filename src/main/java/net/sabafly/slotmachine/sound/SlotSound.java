@@ -38,6 +38,8 @@ public class SlotSound {
     private static final Key PLAYER_ATTACK_CRIT = Key.key("entity.player.attack.crit");
     private static final Key WITHER_SKELETON_HURT = Key.key("entity.wither_skeleton.hurt");
     private static final Key WITHER_SKELETON_DEATH = Key.key("entity.wither_skeleton.death");
+    private static final Key LIGHTNING_THUNDER = Key.key("entity.lightning_bolt.thunder");
+    private static final Key IRON_DOOR_OPEN = Key.key("block.iron_door.open");
 
     public record Note(Key soundKey, float pitch, int delayTicks, float volume) {}
 
@@ -414,6 +416,86 @@ public class SlotSound {
     public static final SlotSound PACHINKO_ST_HEARTBEAT = new SlotSound(List.of(
             new Note(Key.key("minecraft:entity.warden.heartbeat"), 1.0f, 0, 0.95f),
             new Note(Key.key("minecraft:entity.warden.heartbeat"), 1.15f, 6, 0.80f)
+    ));
+
+    public static final SlotSound GOD_FREEZE_BLACKOUT = new SlotSound(List.of(
+            new Note(BEACON_POWER_DOWN, 0.5f, 0, 1.2f)
+    ));
+
+    public static final SlotSound GOD_THUNDER = new SlotSound(List.of(
+            new Note(LIGHTNING_THUNDER, 1.0f, 0, 1.0f),
+            new Note(NOTE_BELL, 1.414214f, 2, 1.1f),
+            new Note(NOTE_BELL, 1.781797f, 2, 1.1f)
+    ));
+
+    public static final SlotSound GOD_DOOR = new SlotSound(List.of(
+            new Note(IRON_DOOR_OPEN, 0.7f, 0, 1.1f),
+            new Note(NOTE_BASS, 0.594604f, 1, 1.0f)
+    ));
+
+    public static final SlotSound GOD_FANFARE = new SlotSound(List.of(
+            new Note(LIGHTNING_THUNDER, 0.9f, 0, 1.1f),
+            new Note(TOTEM_USE, 1.0f, 0, 0.9f),
+            new Note(NOTE_BELL, 1.059463f, 3, 1.2f),
+            new Note(NOTE_BELL, 1.334840f, 3, 1.2f),
+            new Note(NOTE_BELL, 1.587401f, 3, 1.2f),
+            new Note(NOTE_BELL, 2.0f, 4, 1.3f),
+            new Note(NOTE_CHIME, 2.0f, 0, 1.2f),
+            new Note(FIREWORK_BLAST, 1.1f, 2, 1.0f)
+    ));
+
+    public static final SlotSound GOD_GG_START = new SlotSound(List.of(
+            new Note(BEACON_ACTIVATE, 1.1f, 0, 1.0f),
+            new Note(NOTE_PLING, 1.059463f, 2, 1.1f),
+            new Note(NOTE_PLING, 1.334840f, 2, 1.1f),
+            new Note(NOTE_PLING, 1.587401f, 2, 1.1f),
+            new Note(NOTE_BELL, 2.0f, 3, 1.2f)
+    ));
+
+    public static final SlotSound GOD_RED7_SGG = new SlotSound(List.of(
+            new Note(WITHER_SPAWN, 1.4f, 0, 0.65f),
+            new Note(NOTE_PLING, 1.414214f, 2, 1.2f),
+            new Note(NOTE_PLING, 1.681793f, 2, 1.2f),
+            new Note(NOTE_BELL, 2.0f, 3, 1.3f)
+    ));
+
+    public static final SlotSound GOD_STOCK_UP = new SlotSound(List.of(
+            new Note(NOTE_CHIME, 1.414214f, 0, 1.1f),
+            new Note(NOTE_CHIME, 1.781797f, 2, 1.1f),
+            new Note(NOTE_BELL, 2.0f, 2, 1.2f)
+    ));
+
+    public static final SlotSound GOD_NAVI = new SlotSound(List.of(
+            new Note(NOTE_BIT, 1.781797f, 0, 0.9f)
+    ));
+
+    public static final SlotSound GOD_PENALTY = new SlotSound(List.of(
+            new Note(NOTE_DIDGERIDOO, 0.529732f, 0, 1.1f),
+            new Note(NOTE_DIDGERIDOO, 0.5f, 3, 1.1f)
+    ));
+
+    public static final SlotSound GOD_GG_BGM = new SlotSound(List.of(
+            new Note(NOTE_BASS, 0.707107f, 3, 0.75f), new Note(NOTE_PLING, 1.059463f, 0, 0.9f),
+            new Note(NOTE_PLING, 1.334840f, 3, 0.9f), new Note(NOTE_HAT, 1.2f, 0, 0.4f),
+            new Note(NOTE_PLING, 1.587401f, 3, 0.95f), new Note(NOTE_SNARE, 1.0f, 0, 0.5f),
+            new Note(NOTE_PLING, 1.414214f, 3, 0.9f),
+            new Note(NOTE_BASS, 0.793701f, 3, 0.75f), new Note(NOTE_PLING, 1.587401f, 0, 0.95f),
+            new Note(NOTE_PLING, 1.781797f, 3, 1.0f), new Note(NOTE_HAT, 1.2f, 0, 0.4f),
+            new Note(NOTE_PLING, 1.587401f, 3, 0.95f), new Note(NOTE_SNARE, 1.0f, 0, 0.5f),
+            new Note(NOTE_PLING, 1.334840f, 3, 0.9f)
+    ));
+
+    /** Amazing Grace motif (GG 5+ sets remaining hint!) */
+    public static final SlotSound GOD_AMAZING_BGM = new SlotSound(List.of(
+            new Note(NOTE_CHIME, 0.793701f, 4, 0.95f), // G4
+            new Note(NOTE_CHIME, 1.059463f, 6, 1.0f),  // C5
+            new Note(NOTE_CHIME, 1.334840f, 3, 0.95f), // E5
+            new Note(NOTE_CHIME, 1.059463f, 3, 0.95f), // C5
+            new Note(NOTE_CHIME, 1.334840f, 6, 1.0f),  // E5
+            new Note(NOTE_CHIME, 1.189207f, 4, 0.95f), // D5
+            new Note(NOTE_CHIME, 1.059463f, 6, 1.0f),  // C5
+            new Note(NOTE_CHIME, 0.890899f, 4, 0.95f), // A4
+            new Note(NOTE_CHIME, 0.793701f, 6, 1.0f)   // G4
     ));
 
     private final List<Note> notes;

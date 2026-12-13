@@ -1,0 +1,452 @@
+package net.sabafly.slotmachine.slot.god;
+
+import net.sabafly.slotmachine.packet.MapCanvas;
+import net.sabafly.slotmachine.slot.SlotMachineEngine;
+import net.sabafly.slotmachine.slot.SlotMachineRenderer;
+import net.sabafly.slotmachine.slot.SlotStatus;
+
+import javax.imageio.ImageIO;
+import java.awt.*;
+import java.awt.image.BufferedImage;
+import java.io.InputStream;
+import java.util.EnumMap;
+import java.util.Objects;
+
+public class GodScreenRenderer implements SlotMachineRenderer {
+    public static final int REEL_ICON_WIDTH = 31;
+    public static final int REEL_ICON_HEIGHT = 12;
+    public static final int REEL_STRIDE = REEL_ICON_HEIGHT + 1;
+
+    private static final Color GOLD = new Color(0xFF, 0xD8, 0x40);
+    private static final Color GOLD_BRIGHT = new Color(0xFF, 0xF4, 0xB8);
+    private static final Color RED_GLOW = new Color(0xFF, 0x42, 0x42);
+    private static final Color CYAN_GLOW = new Color(0x38, 0xE0, 0xFF);
+    private static final Color PURPLE_GLOW = new Color(0xC8, 0x60, 0xFF);
+    private static final Color LAMP_OFF = new Color(0x28, 0x1A, 0x1A);
+    private static final Color REP_OFF = new Color(0x14, 0x24, 0x34);
+    private static final Color DEBUG_TEXT = new Color(0xFF, 0x00, 0xFF);
+
+    private static final BufferedImage BASE_IMG = loadImage("/assets/god/base.png");
+    private static final BufferedImage DOOR_NORMAL_IMG = loadImage("/assets/god/door_normal.png");
+    private static final BufferedImage DOOR_RED_IMG = loadImage("/assets/god/door_red.png");
+    private static final BufferedImage DOOR_GOLD_IMG = loadImage("/assets/god/door_gold.png");
+    private static final EnumMap<GodSymbol, BufferedImage> SYMBOL_IMAGES = new EnumMap<>(GodSymbol.class);
+
+    static {
+        SYMBOL_IMAGES.put(GodSymbol.GOD, loadImage("/assets/god/god_icon.png"));
+        SYMBOL_IMAGES.put(GodSymbol.RED7, loadImage("/assets/god/red7_icon.png"));
+        SYMBOL_IMAGES.put(GodSymbol.YELLOW7, loadImage("/assets/god/yellow7_icon.png"));
+        SYMBOL_IMAGES.put(GodSymbol.BLUE7, loadImage("/assets/god/blue7_icon.png"));
+        SYMBOL_IMAGES.put(GodSymbol.ICE, loadImage("/assets/god/ice_icon.png"));
+        SYMBOL_IMAGES.put(GodSymbol.FEATHER, loadImage("/assets/god/feather_icon.png"));
+        SYMBOL_IMAGES.put(GodSymbol.BLANK, loadImage("/assets/god/blank_icon.png"));
+    }
+
+    private static BufferedImage loadImage(String path) {
+        try (InputStream stream = GodScreenRenderer.class.getResourceAsStream(path)) {
+            Objects.requireNonNull(stream, "Missing GOD asset: " + path);
+            return ImageIO.read(stream);
+        } catch (Exception e) {
+            throw new IllegalStateException("Failed to load GOD asset: " + path, e);
+        }
+    }
+
+    public enum ButtonAction {
+        CASHOUT(4, 107, 10, 11),
+        START_LEVER(16, 106, 12, 12),
+        STOP_LEFT(31, 106, 19, 12),
+        STOP_CENTER(52, 106, 19, 12),
+        STOP_RIGHT(73, 106, 19, 12),
+        WITHDRAW_MEDAL(96, 107, 13, 11),
+        LEND_COINS(111, 107, 13, 11);
+
+        final int x;
+        final int y;
+        final int width;
+        final int height;
+
+        ButtonAction(int x, int y, int width, int height) {
+            this.x = x;
+            this.y = y;
+            this.width = width;
+            this.height = height;
+        }
+
+        public boolean contains(int px, int py) {
+            return px >= x && px < x + width && py >= y && py < y + height;
+        }
+    }
+
+    public static ButtonAction hitTest(int px, int py) {
+        for (ButtonAction action : ButtonAction.values()) {
+            if (action.contains(px, py)) {
+                return action;
+            }
+        }
+        return null;
+    }
+
+    @Override
+    public byte[] render(SlotMachineEngine engine, long tick, int lastClickX, int lastClickY) {
+        if (!(engine instanceof GodEngine god)) {
+            throw new IllegalArgumentException("Expected GodEngine, got: " + engine.getClass().getName());
+        }
+        return renderGod(god, tick, lastClickX, lastClickY);
+    }
+
+    public byte[] renderGod(GodEngine engine, long tick, int lastClickX, int lastClickY) {
+        MapCanvas canvas = new MapCanvas();
+        canvas.drawImage(BASE_IMG, 0, 0);
+
+        GodState st = engine.getStateSnapshot();
+
+        // 1. Top LCD screen (x=5..122, y=5..59 -> 118x55)
+        if (engine.isFreezeActive()) {
+            // Iconic pitch-black blackout freeze!
+            canvas.fillRect(5, 5, 118, 55, Color.BLACK);
+        } else {
+            renderLcd(canvas, engine, st, tick);
+        }
+
+        // 2. Middle 3-reel window (x=16..110, y=64..101 -> 95x38)
+        canvas.drawImage(renderReels(engine), 16, 64);
+
+        // 3. Push-order navigation overlay above/across reel top edge
+        int[] navi = engine.getVisibleNaviOrder();
+        if (navi != null && !engine.isFreezeActive()) {
+            renderNaviOverlay(canvas, navi, engine.getStopCount());
+        }
+
+        // 4. Left 3BET LED & Right REPLAY LED
+        boolean betLit = engine.getStatus() == SlotStatus.PLAYING || st.replay || (st.coin + st.tray) >= GodSpec.BET_COINS;
+        renderSideLamps(canvas, betLit && !engine.isFreezeActive(), st.replay && !engine.isFreezeActive(), tick);
+
+        // 5. Bottom digital readout bar (y=120..124)
+        renderReadoutBar(canvas, st);
+
+        if (engine.isDebug()) {
+            String dbg = "G:" + st.gamesSinceLastGg
+                    + " M:" + st.mode.name()
+                    + " P:" + st.phase.name()
+                    + "\nSTK:" + st.ggStockCount
+                    + " LP:" + st.ggLoopRate
+                    + " PEN:" + st.penaltyRemaining;
+            canvas.drawText(2, 2, dbg, DEBUG_TEXT);
+        }
+
+        return canvas.toMapBytes();
+    }
+
+    private void renderLcd(MapCanvas canvas, GodEngine engine, GodState st, long tick) {
+        // Stage background fill
+        Color bgTop;
+        Color bgBot;
+        switch (st.stage) {
+            case GG_ZEUS -> {
+                bgTop = new Color(0x4A, 0x36, 0x08);
+                bgBot = new Color(0x1E, 0x12, 0x04);
+            }
+            case GG_AMAZING -> {
+                bgTop = new Color(0x44, 0x1A, 0x5C);
+                bgBot = new Color(0x18, 0x0A, 0x2C);
+            }
+            case GG_OLYMPUS -> {
+                bgTop = new Color(0x14, 0x2E, 0x64);
+                bgBot = new Color(0x0A, 0x14, 0x2C);
+            }
+            case SGG_STAGE -> {
+                bgTop = new Color(0x64, 0x10, 0x14);
+                bgBot = new Color(0x24, 0x06, 0x0A);
+            }
+            case SGG_MEDUSA -> {
+                bgTop = new Color(0x48, 0x12, 0x54);
+                bgBot = new Color(0x1C, 0x06, 0x24);
+            }
+            case G_STOP_STAGE -> {
+                bgTop = new Color(0x0E, 0x3C, 0x4E);
+                bgBot = new Color(0x08, 0x18, 0x24);
+            }
+            case G_ZONE_STAGE -> {
+                bgTop = new Color(0x18, 0x18, 0x3E);
+                bgBot = new Color(0x08, 0x08, 0x1C);
+            }
+            case ACROPOLIS -> {
+                bgTop = new Color(0x52, 0x28, 0x14);
+                bgBot = new Color(0x22, 0x10, 0x0A);
+            }
+            case POSEIDON -> {
+                bgTop = new Color(0x0E, 0x32, 0x4C);
+                bgBot = new Color(0x08, 0x16, 0x26);
+            }
+            case TEMPLE -> {
+                bgTop = new Color(0x2C, 0x22, 0x38);
+                bgBot = new Color(0x12, 0x0E, 0x18);
+            }
+            default -> {
+                bgTop = new Color(0x14, 0x1A, 0x2A);
+                bgBot = new Color(0x0A, 0x0C, 0x14);
+            }
+        }
+        canvas.fillRect(5, 5, 118, 28, bgTop);
+        canvas.fillRect(5, 33, 118, 27, bgBot);
+
+        // Subtle temple columns on left/right
+        Color colColor = new Color(0x36, 0x32, 0x44);
+        canvas.fillRect(6, 14, 4, 38, colColor);
+        canvas.fillRect(118, 14, 4, 38, colColor);
+
+        // Top HUD inside LCD: Phase/Stage label + GG remaining games or Ceiling counter
+        if (st.phase == GodState.Phase.GG) {
+            drawMiniText(canvas, 8, 7, "GG SET" + st.ggSetCount, GOLD);
+            drawMiniText(canvas, 76, 7, "REM " + st.ggRemainingGames + "G", GOLD_BRIGHT);
+        } else if (st.phase == GodState.Phase.SGG) {
+            drawMiniText(canvas, 8, 7, st.sggMedusa ? "MEDUSA" : "SGG ST", st.sggMedusa ? PURPLE_GLOW : RED_GLOW);
+            drawMiniText(canvas, 78, 7, "REM " + st.sggRemaining + "G", GOLD_BRIGHT);
+        } else if (st.phase == GodState.Phase.G_STOP) {
+            drawMiniText(canvas, 8, 7, "G-STOP", CYAN_GLOW);
+            drawMiniText(canvas, 72, 7, "M:" + st.gStopMirrors + " " + st.gStopRemaining + "G", GOLD_BRIGHT);
+        } else if (st.phase == GodState.Phase.G_ZONE) {
+            drawMiniText(canvas, 8, 7, "G-ZONE", CYAN_GLOW);
+            drawMiniText(canvas, 84, 7, st.gZoneRemaining + "G", GOLD_BRIGHT);
+        } else {
+            drawMiniText(canvas, 8, 7, st.stage.name(), GOLD);
+            drawMiniText(canvas, 84, 7, st.gamesSinceLastGg + "G", Color.LIGHT_GRAY);
+        }
+
+        // 3 large digital LCD numbers in center (y=17..41)
+        int[] digits = (st.phase == GodState.Phase.G_STOP) ? st.gStopDigits : st.lcdDigits;
+        boolean spinning = engine.getStatus() == SlotStatus.PLAYING;
+        for (int i = 0; i < 3; i++) {
+            int dx = 22 + i * 30;
+            int val = (spinning && engine.getReel(i).isRunning())
+                    ? (1 + (int) ((tick + i * 3) % 7))
+                    : digits[i];
+            Color digitColor = (val == 7) ? RED_GLOW : (val == 8 || val == 9 ? GOLD_BRIGHT : GOLD);
+            drawLargeLcdDigit(canvas, dx, 18, val, digitColor);
+        }
+
+        // Role history 5 slots at bottom of LCD (y=49..57)
+        renderHistorySlots(canvas, st.history);
+
+        // Penalty warning overlay
+        if (st.penaltyRemaining > 0 && st.phase == GodState.Phase.NORMAL) {
+            canvas.fillRect(14, 41, 100, 7, new Color(0x90, 0x10, 0x10));
+            drawMiniText(canvas, 22, 42, "PENALTY " + st.penaltyRemaining + "G", GOLD_BRIGHT);
+        }
+
+        // Sky Door overlay (before door opens while spinning)
+        GodEngine.EffectType eff = engine.getActiveEffect();
+        if (spinning && !engine.isDoorOpen()
+                && (eff == GodEngine.EffectType.DOOR_NORMAL
+                || eff == GodEngine.EffectType.DOOR_RED
+                || eff == GodEngine.EffectType.DOOR_GOLD)) {
+            BufferedImage door = switch (eff) {
+                case DOOR_GOLD -> DOOR_GOLD_IMG;
+                case DOOR_RED -> DOOR_RED_IMG;
+                default -> DOOR_NORMAL_IMG;
+            };
+            canvas.drawImage(door, 5, 5);
+        }
+
+        // Thunder lightning bolt effect
+        if (engine.isThunderFlashing() && (tick % 2 == 0)) {
+            Color bolt = eff == GodEngine.EffectType.GOD_THUNDER ? GOLD_BRIGHT : CYAN_GLOW;
+            for (int y = 6; y < 58; y++) {
+                int bx = 64 + ((y / 8) % 2 == 0 ? (y % 8) - 4 : 4 - (y % 8));
+                canvas.fillRect(bx, y, 2, 1, bolt);
+            }
+        }
+
+        // Event banner
+        String banner = engine.getBannerText();
+        if (!banner.isEmpty()) {
+            canvas.fillRect(10, 26, 108, 11, new Color(0x10, 0x0C, 0x18));
+            canvas.drawRect(10, 26, 107, 10, new Color(engine.getBannerColorRgb()));
+            drawMiniText(canvas, 14, 29, toAsciiBanner(banner), new Color(engine.getBannerColorRgb()));
+        }
+    }
+
+    private String toAsciiBanner(String raw) {
+        if (raw.contains("GOD揃い")) return "GOD +5 SET!!";
+        if (raw.contains("GOD降臨")) return "GOD FREEZE!!";
+        if (raw.contains("天井")) return "CEILING GG!!";
+        if (raw.contains("左から")) return "LEFT FIRST!!";
+        if (raw.contains("赤7")) return "RED7 SGG+1!!";
+        if (raw.contains("メデューサ")) return "MEDUSA MODE!";
+        return raw;
+    }
+
+    private void renderHistorySlots(MapCanvas canvas, String history) {
+        int startX = 36;
+        int y = 50;
+        for (int i = 0; i < GodSpec.HISTORY_SIZE; i++) {
+            int x = startX + i * 11;
+            canvas.fillRect(x, y, 9, 7, new Color(0x14, 0x16, 0x20));
+            canvas.drawRect(x, y, 8, 6, new Color(0x52, 0x46, 0x2A));
+            if (i < history.length()) {
+                char code = history.charAt(i);
+                Color fill = switch (code) {
+                    case 'Y' -> GOLD;
+                    case 'B' -> CYAN_GLOW;
+                    case 'R' -> RED_GLOW;
+                    case 'G' -> GOLD_BRIGHT;
+                    default -> null;
+                };
+                if (fill != null) {
+                    canvas.fillRect(x + 2, y + 2, 5, 3, fill);
+                }
+            }
+        }
+    }
+
+    private void renderNaviOverlay(MapCanvas canvas, int[] naviOrder, int stopCount) {
+        // Draw 1 / 2 / 3 order badges above each reel
+        for (int orderIdx = 0; orderIdx < 3; orderIdx++) {
+            int reelIdx = naviOrder[orderIdx];
+            int bx = 25 + reelIdx * (REEL_ICON_WIDTH + 1);
+            int by = 64;
+            boolean nextToPress = (orderIdx == stopCount);
+            Color bg = nextToPress ? new Color(0xFF, 0xC8, 0x18) : new Color(0x2A, 0x24, 0x14);
+            Color fg = nextToPress ? Color.BLACK : GOLD;
+            canvas.fillRect(bx, by, 13, 9, bg);
+            canvas.drawRect(bx, by, 12, 8, GOLD_BRIGHT);
+            drawMiniGlyph(canvas, bx + 5, by + 2, (char) ('1' + orderIdx), fg);
+        }
+    }
+
+    private void renderSideLamps(MapCanvas canvas, boolean betLit, boolean replayLit, long tick) {
+        // Left 3BET lamp (x=4..13, y=72..92)
+        canvas.fillRect(4, 72, 10, 21, new Color(0x16, 0x14, 0x1E));
+        canvas.drawRect(4, 72, 9, 20, new Color(0x64, 0x52, 0x24));
+        Color[] betColors = {GOLD, new Color(0xFF, 0x92, 0x18), RED_GLOW};
+        for (int i = 0; i < 3; i++) {
+            canvas.fillRect(6, 74 + i * 6, 6, 5, betLit ? betColors[i] : LAMP_OFF);
+        }
+
+        // Right REPLAY lamp (x=114..123, y=74..90)
+        canvas.fillRect(114, 74, 10, 17, new Color(0x16, 0x14, 0x1E));
+        canvas.drawRect(114, 74, 9, 16, new Color(0x38, 0x52, 0x64));
+        Color repColor = !replayLit ? REP_OFF : (((tick / 4) % 2 == 0) ? Color.WHITE : CYAN_GLOW);
+        canvas.fillRect(115, 75, 8, 15, repColor);
+        drawMiniGlyph(canvas, 117, 80, 'R', replayLit ? Color.BLACK : new Color(0x3C, 0x5A, 0x70));
+    }
+
+    private void renderReadoutBar(MapCanvas canvas, GodState st) {
+        drawMiniText(canvas, 6, 120, "CR:" + st.coin, GOLD);
+        drawMiniText(canvas, 48, 120, "PAY:" + st.payOut, GOLD_BRIGHT);
+        drawMiniText(canvas, 88, 120, "G:" + st.gameCount, Color.LIGHT_GRAY);
+    }
+
+    private BufferedImage renderReels(GodEngine engine) {
+        int totalW = REEL_ICON_WIDTH * 3 + 2;
+        int totalH = REEL_ICON_HEIGHT * 3 + 2;
+        BufferedImage combined = new BufferedImage(totalW, totalH, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = combined.createGraphics();
+
+        for (int r = 0; r < 3; r++) {
+            GodReel reel = engine.getReel(r);
+            int drawX = r * REEL_ICON_WIDTH + r;
+            int pixelOffset = reel.isRunning()
+                    ? Math.min(REEL_STRIDE - 1, Math.max(0, (int) Math.round(reel.getFraction() * REEL_STRIDE)))
+                    : 0;
+
+            if (pixelOffset > 0) {
+                g.drawImage(SYMBOL_IMAGES.get(reel.getPattern(3)), drawX, pixelOffset - REEL_STRIDE, null);
+            }
+            for (int i = 0; i < 3; i++) {
+                int y = i * REEL_STRIDE + pixelOffset;
+                g.drawImage(SYMBOL_IMAGES.get(reel.getPattern(2 - i)), drawX, y, null);
+            }
+        }
+        g.dispose();
+        return combined;
+    }
+
+    private static void drawLargeLcdDigit(MapCanvas canvas, int x, int y, int val, Color color) {
+        char ch = switch (val) {
+            case 8 -> 'V';
+            case 9 -> 'S';
+            default -> (char) ('0' + Math.max(0, Math.min(9, val)));
+        };
+        int[] rows = glyphRows(ch);
+        int scaleX = 5;
+        int scaleY = 4;
+        for (int r = 0; r < rows.length; r++) {
+            int bits = rows[r];
+            for (int c = 0; c < 3; c++) {
+                if ((bits & (1 << (2 - c))) != 0) {
+                    canvas.fillRect(x + c * scaleX + 1, y + r * scaleY + 1, scaleX, scaleY, new Color(0x18, 0x0C, 0x04));
+                    canvas.fillRect(x + c * scaleX, y + r * scaleY, scaleX, scaleY, color);
+                }
+            }
+        }
+    }
+
+    private static void drawMiniText(MapCanvas canvas, int x, int y, String text, Color color) {
+        int cx = x;
+        for (int i = 0; i < text.length(); i++) {
+            char ch = Character.toUpperCase(text.charAt(i));
+            if (ch == ' ') {
+                cx += 3;
+                continue;
+            }
+            drawMiniGlyph(canvas, cx, y, ch, color);
+            cx += 4;
+        }
+    }
+
+    private static void drawMiniGlyph(MapCanvas canvas, int x, int y, char ch, Color color) {
+        int[] rows = glyphRows(ch);
+        for (int r = 0; r < rows.length; r++) {
+            int bits = rows[r];
+            for (int c = 0; c < 3; c++) {
+                if ((bits & (1 << (2 - c))) != 0) {
+                    canvas.setPixel(x + c, y + r, color);
+                }
+            }
+        }
+    }
+
+    private static int[] glyphRows(char ch) {
+        return switch (ch) {
+            case '0' -> new int[]{0b111, 0b101, 0b101, 0b101, 0b111};
+            case '1' -> new int[]{0b010, 0b110, 0b010, 0b010, 0b111};
+            case '2' -> new int[]{0b110, 0b001, 0b010, 0b100, 0b111};
+            case '3' -> new int[]{0b110, 0b001, 0b010, 0b001, 0b110};
+            case '4' -> new int[]{0b101, 0b101, 0b111, 0b001, 0b001};
+            case '5' -> new int[]{0b111, 0b100, 0b110, 0b001, 0b110};
+            case '6' -> new int[]{0b011, 0b100, 0b111, 0b101, 0b111};
+            case '7' -> new int[]{0b111, 0b001, 0b010, 0b010, 0b010};
+            case '8' -> new int[]{0b111, 0b101, 0b111, 0b101, 0b111};
+            case '9' -> new int[]{0b111, 0b101, 0b111, 0b001, 0b110};
+            case 'A' -> new int[]{0b010, 0b101, 0b111, 0b101, 0b101};
+            case 'B' -> new int[]{0b110, 0b101, 0b110, 0b101, 0b110};
+            case 'C' -> new int[]{0b011, 0b100, 0b100, 0b100, 0b011};
+            case 'D' -> new int[]{0b110, 0b101, 0b101, 0b101, 0b110};
+            case 'E' -> new int[]{0b111, 0b100, 0b110, 0b100, 0b111};
+            case 'F' -> new int[]{0b111, 0b100, 0b110, 0b100, 0b100};
+            case 'G' -> new int[]{0b011, 0b100, 0b101, 0b101, 0b011};
+            case 'H' -> new int[]{0b101, 0b101, 0b111, 0b101, 0b101};
+            case 'I' -> new int[]{0b111, 0b010, 0b010, 0b010, 0b111};
+            case 'K' -> new int[]{0b101, 0b101, 0b110, 0b101, 0b101};
+            case 'L' -> new int[]{0b100, 0b100, 0b100, 0b100, 0b111};
+            case 'M' -> new int[]{0b101, 0b111, 0b111, 0b101, 0b101};
+            case 'N' -> new int[]{0b101, 0b111, 0b111, 0b111, 0b101};
+            case 'O' -> new int[]{0b010, 0b101, 0b101, 0b101, 0b010};
+            case 'P' -> new int[]{0b110, 0b101, 0b110, 0b100, 0b100};
+            case 'R' -> new int[]{0b110, 0b101, 0b110, 0b101, 0b101};
+            case 'S' -> new int[]{0b011, 0b100, 0b010, 0b001, 0b110};
+            case 'T' -> new int[]{0b111, 0b010, 0b010, 0b010, 0b010};
+            case 'U' -> new int[]{0b101, 0b101, 0b101, 0b101, 0b111};
+            case 'V' -> new int[]{0b101, 0b101, 0b101, 0b101, 0b010};
+            case 'W' -> new int[]{0b101, 0b101, 0b111, 0b111, 0b101};
+            case 'Y' -> new int[]{0b101, 0b101, 0b010, 0b010, 0b010};
+            case 'Z' -> new int[]{0b111, 0b001, 0b010, 0b100, 0b111};
+            case ':' -> new int[]{0b000, 0b010, 0b000, 0b010, 0b000};
+            case '-' -> new int[]{0b000, 0b000, 0b111, 0b000, 0b000};
+            case '+' -> new int[]{0b000, 0b010, 0b111, 0b010, 0b000};
+            case '!' -> new int[]{0b010, 0b010, 0b010, 0b000, 0b010};
+            default -> new int[]{0, 0, 0, 0, 0};
+        };
+    }
+}

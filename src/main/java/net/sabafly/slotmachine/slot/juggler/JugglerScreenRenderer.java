@@ -44,20 +44,20 @@ public class JugglerScreenRenderer implements SlotMachineRenderer {
     private static final Color BTN_GLYPH_ON = new Color(0xFF, 0xFF, 0xFF);
     private static final Color BTN_GLYPH_OFF = new Color(0x88, 0x8C, 0x96);
 
-    private static final BufferedImage BASE_IMG = loadImage("/assets/base.png");
-    private static final BufferedImage LIGHTING_IMG = loadImage("/assets/lighting.png");
-    private static final BufferedImage GOGO_IMG = loadImage("/assets/gogo.png");
-    private static final BufferedImage SHADOW_IMG = loadImage("/assets/shadow.png");
+    private static final BufferedImage BASE_IMG = loadImage("/assets/juggler/base.png");
+    private static final BufferedImage LIGHTING_IMG = loadImage("/assets/juggler/lighting.png");
+    private static final BufferedImage GOGO_IMG = loadImage("/assets/juggler/gogo.png");
+    private static final BufferedImage SHADOW_IMG = loadImage("/assets/juggler/shadow.png");
     private static final EnumMap<WheelPattern, BufferedImage> PATTERN_IMAGES = new EnumMap<>(WheelPattern.class);
 
     static {
-        PATTERN_IMAGES.put(WheelPattern.SEVEN, loadImage("/assets/seven_icon.png"));
-        PATTERN_IMAGES.put(WheelPattern.CHERRY, loadImage("/assets/cherry_icon.png"));
-        PATTERN_IMAGES.put(WheelPattern.BELL, loadImage("/assets/bell_icon.png"));
-        PATTERN_IMAGES.put(WheelPattern.GRAPE, loadImage("/assets/grape_icon.png"));
-        PATTERN_IMAGES.put(WheelPattern.CLOWN, loadImage("/assets/clown_icon.png"));
-        PATTERN_IMAGES.put(WheelPattern.BAR, loadImage("/assets/bar_icon.png"));
-        PATTERN_IMAGES.put(WheelPattern.REPLAY, loadImage("/assets/replay_icon.png"));
+        PATTERN_IMAGES.put(WheelPattern.SEVEN, loadImage("/assets/juggler/seven_icon.png"));
+        PATTERN_IMAGES.put(WheelPattern.CHERRY, loadImage("/assets/juggler/cherry_icon.png"));
+        PATTERN_IMAGES.put(WheelPattern.BELL, loadImage("/assets/juggler/bell_icon.png"));
+        PATTERN_IMAGES.put(WheelPattern.GRAPE, loadImage("/assets/juggler/grape_icon.png"));
+        PATTERN_IMAGES.put(WheelPattern.CLOWN, loadImage("/assets/juggler/clown_icon.png"));
+        PATTERN_IMAGES.put(WheelPattern.BAR, loadImage("/assets/juggler/bar_icon.png"));
+        PATTERN_IMAGES.put(WheelPattern.REPLAY, loadImage("/assets/juggler/replay_icon.png"));
     }
 
     private static BufferedImage loadImage(String path) {
