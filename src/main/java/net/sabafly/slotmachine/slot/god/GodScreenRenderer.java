@@ -138,53 +138,81 @@ public class GodScreenRenderer implements SlotMachineRenderer {
     }
 
     private void renderLcd(MapCanvas canvas, GodEngine engine, GodState st, long tick) {
-        // Stage background fill
+        // Stage background sky gradient (Kamigami no Kiseki stages)
         Color bgTop;
         Color bgBot;
         switch (st.stage) {
-            case GG_ZEUS -> {
-                bgTop = new Color(0x4A, 0x36, 0x08);
-                bgBot = new Color(0x1E, 0x12, 0x04);
+            case GG_GOD -> {
+                bgTop = new Color(0x8A, 0x62, 0x0C);
+                bgBot = new Color(0x36, 0x22, 0x06);
             }
             case GG_AMAZING -> {
-                bgTop = new Color(0x44, 0x1A, 0x5C);
-                bgBot = new Color(0x18, 0x0A, 0x2C);
+                bgTop = new Color(0x6E, 0x54, 0x10);
+                bgBot = new Color(0x28, 0x1A, 0x08);
+            }
+            case GG_ZEUS -> {
+                bgTop = new Color(0x4E, 0x1C, 0x68);
+                bgBot = new Color(0x1E, 0x0C, 0x34);
+            }
+            case GG_POSEIDON -> {
+                bgTop = new Color(0x10, 0x48, 0x72);
+                bgBot = new Color(0x08, 0x1E, 0x36);
             }
             case GG_OLYMPUS -> {
-                bgTop = new Color(0x14, 0x2E, 0x64);
-                bgBot = new Color(0x0A, 0x14, 0x2C);
+                bgTop = new Color(0x1E, 0x3E, 0x78);
+                bgBot = new Color(0x0E, 0x1A, 0x38);
             }
-            case SGG_STAGE -> {
-                bgTop = new Color(0x64, 0x10, 0x14);
-                bgBot = new Color(0x24, 0x06, 0x0A);
+            case SGG_JUPITER -> {
+                bgTop = new Color(0x78, 0x38, 0x14);
+                bgBot = new Color(0x2C, 0x12, 0x08);
             }
-            case SGG_MEDUSA -> {
-                bgTop = new Color(0x48, 0x12, 0x54);
-                bgBot = new Color(0x1C, 0x06, 0x24);
+            case SGG_PLUTO -> {
+                bgTop = new Color(0x44, 0x14, 0x62);
+                bgBot = new Color(0x18, 0x06, 0x26);
             }
-            case G_STOP_STAGE -> {
-                bgTop = new Color(0x0E, 0x3C, 0x4E);
-                bgBot = new Color(0x08, 0x18, 0x24);
+            case SGG_SATURN -> {
+                bgTop = new Color(0x62, 0x4A, 0x18);
+                bgBot = new Color(0x24, 0x18, 0x08);
+            }
+            case SGG_MARS -> {
+                bgTop = new Color(0x68, 0x18, 0x1A);
+                bgBot = new Color(0x28, 0x08, 0x0C);
+            }
+            case SGG_MOON, SGG_RETRY_STAGE -> {
+                bgTop = new Color(0x26, 0x24, 0x48);
+                bgBot = new Color(0x0E, 0x0C, 0x20);
+            }
+            case Z_ZONE_STAGE, Z_GAME_STAGE -> {
+                bgTop = new Color(0x0A, 0x4C, 0x62);
+                bgBot = new Color(0x06, 0x1C, 0x2C);
+            }
+            case GAIA_STAGE -> {
+                bgTop = new Color(0x0E, 0x4E, 0x42);
+                bgBot = new Color(0x08, 0x20, 0x24);
             }
             case G_ZONE_STAGE -> {
                 bgTop = new Color(0x18, 0x18, 0x3E);
                 bgBot = new Color(0x08, 0x08, 0x1C);
             }
+            case ATHENA -> {
+                bgTop = new Color(0x5A, 0x2A, 0x44);
+                bgBot = new Color(0x22, 0x10, 0x1E);
+            }
             case ACROPOLIS -> {
                 bgTop = new Color(0x52, 0x28, 0x14);
                 bgBot = new Color(0x22, 0x10, 0x0A);
             }
-            case POSEIDON -> {
-                bgTop = new Color(0x0E, 0x32, 0x4C);
-                bgBot = new Color(0x08, 0x16, 0x26);
+            case ARTEMIS -> {
+                bgTop = new Color(0x16, 0x2E, 0x4C);
+                bgBot = new Color(0x0A, 0x14, 0x24);
             }
-            case TEMPLE -> {
-                bgTop = new Color(0x2C, 0x22, 0x38);
-                bgBot = new Color(0x12, 0x0E, 0x18);
+            case APHRODITE -> {
+                bgTop = new Color(0x30, 0x22, 0x42);
+                bgBot = new Color(0x14, 0x0E, 0x1E);
             }
-            default -> {
-                bgTop = new Color(0x14, 0x1A, 0x2A);
-                bgBot = new Color(0x0A, 0x0C, 0x14);
+            default -> { // APOLLO
+                bgTop = new Color(0x1C, 0x24, 0x38);
+                bgBot = new Color(0x0C, 0x10, 0x1C);
             }
         }
         canvas.fillRect(5, 5, 118, 28, bgTop);
@@ -195,26 +223,59 @@ public class GodScreenRenderer implements SlotMachineRenderer {
         canvas.fillRect(6, 14, 4, 38, colColor);
         canvas.fillRect(118, 14, 4, 38, colColor);
 
-        // Top HUD inside LCD: Phase/Stage label + GG remaining games or Ceiling counter
-        if (st.phase == GodState.Phase.GG) {
-            drawMiniText(canvas, 8, 7, "GG SET" + st.ggSetCount, GOLD);
-            drawMiniText(canvas, 76, 7, "REM " + st.ggRemainingGames + "G", GOLD_BRIGHT);
-        } else if (st.phase == GodState.Phase.SGG) {
-            drawMiniText(canvas, 8, 7, st.sggMedusa ? "MEDUSA" : "SGG ST", st.sggMedusa ? PURPLE_GLOW : RED_GLOW);
-            drawMiniText(canvas, 78, 7, "REM " + st.sggRemaining + "G", GOLD_BRIGHT);
-        } else if (st.phase == GodState.Phase.G_STOP) {
-            drawMiniText(canvas, 8, 7, "G-STOP", CYAN_GLOW);
-            drawMiniText(canvas, 72, 7, "M:" + st.gStopMirrors + " " + st.gStopRemaining + "G", GOLD_BRIGHT);
-        } else if (st.phase == GodState.Phase.G_ZONE) {
-            drawMiniText(canvas, 8, 7, "G-ZONE", CYAN_GLOW);
-            drawMiniText(canvas, 84, 7, st.gZoneRemaining + "G", GOLD_BRIGHT);
-        } else {
-            drawMiniText(canvas, 8, 7, st.stage.name(), GOLD);
-            drawMiniText(canvas, 84, 7, st.gamesSinceLastGg + "G", Color.LIGHT_GRAY);
+        // Aurora shimmer overlay in Gaia stage or AURORA effect
+        GodEngine.EffectType eff = engine.getActiveEffect();
+        if (st.stage == GodStage.GAIA_STAGE || eff == GodEngine.EffectType.AURORA) {
+            Color a1 = ((tick / 3) % 2 == 0) ? new Color(0x38, 0xF0, 0xB8) : new Color(0x48, 0xD8, 0xFF);
+            Color a2 = new Color(0xA0, 0x60, 0xFF);
+            for (int x = 10; x < 118; x += 4) {
+                int wy = 13 + (int) (((x + tick * 2) / 6) % 3);
+                canvas.fillRect(x, wy, 3, 2, (x % 8 == 0) ? a1 : a2);
+            }
         }
 
-        // 3 large digital LCD numbers in center (y=17..41)
-        int[] digits = (st.phase == GodState.Phase.G_STOP) ? st.gStopDigits : st.lcdDigits;
+        // Top HUD inside LCD: Phase/Stage label + remaining games / ceiling counter
+        switch (st.phase) {
+            case GG -> {
+                String label = (st.stage == GodStage.GG_GOD) ? "GOD STG"
+                        : (st.zeusMode || st.stage == GodStage.GG_ZEUS) ? "ZEUS"
+                        : "GG SET" + st.ggSetCount;
+                drawMiniText(canvas, 8, 7, label, GOLD);
+                drawMiniText(canvas, 76, 7, "REM " + st.ggRemainingGames + "G", GOLD_BRIGHT);
+            }
+            case SGG -> {
+                String planet = st.stage.name().replace("SGG_", "");
+                drawMiniText(canvas, 8, 7, "SGG " + planet, RED_GLOW);
+                drawMiniText(canvas, 78, 7, "REM " + st.sggRemaining + "G", GOLD_BRIGHT);
+            }
+            case SGG_RETRY -> {
+                drawMiniText(canvas, 8, 7, "SGG RETRY", PURPLE_GLOW);
+                drawMiniText(canvas, 84, 7, st.sggRetryRemaining + "G", GOLD_BRIGHT);
+            }
+            case Z_ZONE -> {
+                drawMiniText(canvas, 8, 7, "Z-ZONE Y:" + st.zZoneYellowStreak, CYAN_GLOW);
+                drawMiniText(canvas, 84, 7, st.zZoneRemaining + "G", GOLD_BRIGHT);
+            }
+            case Z_GAME -> {
+                drawMiniText(canvas, 8, 7, "Z-GAME!!", CYAN_GLOW);
+                drawMiniText(canvas, 72, 7, "STK+" + st.zGameStockEarned, GOLD_BRIGHT);
+            }
+            case GAIA -> {
+                drawMiniText(canvas, 8, 7, "GAIA", new Color(0x48, 0xF0, 0xC8));
+                drawMiniText(canvas, 76, 7, "REM " + st.gaiaRemainingGames + "G", GOLD_BRIGHT);
+            }
+            case G_ZONE -> {
+                drawMiniText(canvas, 8, 7, "G-ZONE", CYAN_GLOW);
+                drawMiniText(canvas, 84, 7, st.gZoneRemaining + "G", GOLD_BRIGHT);
+            }
+            default -> {
+                drawMiniText(canvas, 8, 7, st.stage.name(), GOLD);
+                drawMiniText(canvas, 84, 7, st.gamesSinceLastGg + "G", Color.LIGHT_GRAY);
+            }
+        }
+
+        // 3 large digital LCD numbers in center (y=16..40)
+        int[] digits = st.lcdDigits;
         boolean spinning = engine.getStatus() == SlotStatus.PLAYING;
         for (int i = 0; i < 3; i++) {
             int dx = 16 + i * 36;
@@ -224,7 +285,7 @@ public class GodScreenRenderer implements SlotMachineRenderer {
             drawLargeLcdDigit(canvas, dx, 16, val);
         }
 
-        // Role history 5 slots at bottom of LCD (y=49..57)
+        // Role history 5 slots at bottom of LCD (y=50..57)
         renderHistorySlots(canvas, st.history);
 
         // Penalty warning overlay
@@ -233,8 +294,26 @@ public class GodScreenRenderer implements SlotMachineRenderer {
             drawMiniText(canvas, 22, 42, "PENALTY " + st.penaltyRemaining + "G", GOLD_BRIGHT);
         }
 
+        // Visual staging overlays while spinning
+        if (spinning) {
+            if (eff == GodEngine.EffectType.ARTEMIS_ARROW) {
+                int ax = 12 + (int) ((tick * 12) % 92);
+                canvas.fillRect(ax, 27, 22, 2, CYAN_GLOW);
+                canvas.fillRect(ax + 18, 25, 4, 6, Color.WHITE);
+            } else if (eff == GodEngine.EffectType.BLACKHOLE) {
+                int r = 10 + (int) ((tick / 2) % 5);
+                canvas.fillRect(64 - r, 30 - r / 2, r * 2, r, new Color(0x10, 0x06, 0x1E));
+                canvas.drawRect(64 - r, 30 - r / 2, r * 2 - 1, r - 1, PURPLE_GLOW);
+            } else if (eff == GodEngine.EffectType.HEAT_HAZE) {
+                Color haze = ((tick / 2) % 2 == 0) ? new Color(0xFF, 0xA8, 0x30) : new Color(0xE0, 0x60, 0x20);
+                for (int x = 12; x < 116; x += 8) {
+                    int hy = 42 + (int) (((x + tick) / 4) % 3);
+                    canvas.fillRect(x, hy, 5, 1, haze);
+                }
+            }
+        }
+
         // Sky Door overlay (before door opens while spinning)
-        GodEngine.EffectType eff = engine.getActiveEffect();
         if (spinning && !engine.isDoorOpen()
                 && (eff == GodEngine.EffectType.DOOR_NORMAL
                 || eff == GodEngine.EffectType.DOOR_RED
@@ -266,12 +345,15 @@ public class GodScreenRenderer implements SlotMachineRenderer {
     }
 
     private String toAsciiBanner(String raw) {
-        if (raw.contains("GOD揃い")) return "GOD +5 SET!!";
+        if (raw.contains("GOD揃い")) return "GOD STAGE!!";
         if (raw.contains("GOD降臨")) return "GOD FREEZE!!";
+        if (raw.contains("天井") && raw.contains("Z-ZONE")) return "CEILING Z-ZONE";
         if (raw.contains("天井")) return "CEILING GG!!";
         if (raw.contains("左から")) return "LEFT FIRST!!";
-        if (raw.contains("赤7")) return "GG+1 SGG RESET";
-        if (raw.contains("メデューサ")) return "MEDUSA MODE!";
+        if (raw.contains("赤7")) return "SGG STOCK +1!";
+        if (raw.contains("0揃い")) return "0-0-0 Z-ZONE!";
+        if (raw.contains("Z-GAME 突入")) return "Z-GAME START!";
+        if (raw.contains("引き戻し")) return "SGG RETRY 3G!";
         return raw;
     }
 
@@ -287,6 +369,7 @@ public class GodScreenRenderer implements SlotMachineRenderer {
                 Color fill = switch (code) {
                     case 'Y' -> GOLD;
                     case 'B' -> CYAN_GLOW;
+                    case 'W' -> Color.WHITE;
                     case 'R' -> RED_GLOW;
                     case 'G' -> GOLD_BRIGHT;
                     default -> null;
@@ -404,6 +487,15 @@ public class GodScreenRenderer implements SlotMachineRenderer {
     }
 
     private static Color[] largeDigitPalette(int val) {
+        if (val == 0) {
+            // 0 (Z-ZONE): luminous cyan-platinum
+            return new Color[]{
+                    new Color(0xF0, 0xFF, 0xFF),
+                    new Color(0x60, 0xF0, 0xFF),
+                    new Color(0x20, 0xB8, 0xE8),
+                    new Color(0x10, 0x68, 0x98)
+            };
+        }
         if (val == 7) {
             return new Color[]{
                     new Color(0xFF, 0xD8, 0xB8),
@@ -440,6 +532,16 @@ public class GodScreenRenderer implements SlotMachineRenderer {
 
     private static String[] largeDigitBitmap(int val) {
         return switch (val) {
+            case 0 -> new String[]{
+                    "01111110",
+                    "11111111",
+                    "11100111",
+                    "11100111",
+                    "11100111",
+                    "11100111",
+                    "11111111",
+                    "01111110"
+            };
             case 1 -> new String[]{
                     "00111100",
                     "01111100",

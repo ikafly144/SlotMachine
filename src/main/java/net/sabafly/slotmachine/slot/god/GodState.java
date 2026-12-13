@@ -7,15 +7,35 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.Arrays;
 
+/**
+ * Persistent state for Smaslot Million God - Kamigami no Kiseki (スマスロ ミリオンゴッド-神々の軌跡-).
+ */
 public class GodState {
     private static final Gson GSON = new Gson();
 
     public enum Phase {
         NORMAL,
+        GAIA,
+        Z_ZONE,
+        Z_GAME,
         GG,
         G_ZONE,
         SGG,
-        G_STOP
+        SGG_RETRY;
+
+        public static Phase parseCompat(@Nullable String name) {
+            if (name == null || name.isBlank()) {
+                return NORMAL;
+            }
+            if ("G_STOP".equals(name)) {
+                return Z_ZONE;
+            }
+            try {
+                return Phase.valueOf(name);
+            } catch (IllegalArgumentException ignored) {
+                return NORMAL;
+            }
+        }
     }
 
     public long coin;
@@ -24,27 +44,50 @@ public class GodState {
     public long gameCount;
 
     public int gamesSinceLastGg;
+    public int ceilingTargetGames = GodSpec.CEILING_GAMES;
     public Phase phase = Phase.NORMAL;
-    public GodMode mode = GodMode.LOW;
-    public GodStage stage = GodStage.ARGOS;
+    public GodMode mode = GodMode.LOW_A;
+    public GodSpec.BackMode backMode = GodSpec.BackMode.BACK_NORMAL;
+    public GodSpec.GaiaMode gaiaMode = GodSpec.GaiaMode.GAIA_LOW;
+    public GodStage stage = GodStage.APOLLO;
 
+    // Gaia Bell cycle & Gaia stage
+    public int gaiaBellCount;
+    public int gaiaBellQuota = 7;
+    public int gaiaRemainingGames;
+
+    // Pre-announcement (本前兆)
+    public int prequelRemainingGames;
+    public boolean prequelToZZone;
+    public int prequelLoopRate;
+    public int prequelStockBonus;
+
+    // GG / G-ZONE / Zeus mode
     public int ggRemainingGames;
     public int ggStockCount;
     public int ggLoopRate;
     public int ggSetCount;
     public long ggTotalCoins;
-
+    public boolean zeusMode;
+    public boolean ggStockAddedThisSet;
     public int gZoneRemaining;
-    public int sggRemaining;
-    public boolean sggMedusa;
 
-    public int gStopRemaining;
-    public int gStopMirrors;
-    public int[] gStopDigits = {1, 3, 5};
+    // Z-ZONE & Z-GAME
+    public int zZoneRemaining;
+    public int zZoneYellowStreak;
+    public boolean zZoneAnyYellow;
+    public int zGameStockEarned;
+
+    // Planetary SGG & 3G retry
+    public int sggRemaining;
+    public int sggSetCount;
+    public int sggContinueStocks;
+    public int sggRetryRemaining;
+    public int sggTargetGames;
 
     public int penaltyRemaining;
     public boolean replay;
-    public String history = ""; // up to 5 chars: Y, B, G, R, N
+    public String history = ""; // up to 5 chars: Y, B, W (white7 Gaia bell), G, R, N
 
     public int[] lcdDigits = {1, 2, 3};
     public @Nullable int[] savedReelIndices;
@@ -75,16 +118,36 @@ public class GodState {
         history = updated;
     }
 
+    /**
+     * Count trailing streak matching target ('Y' or 'B'), treating White 7 ('W') as a wildcard for both!
+     */
     public int countTrailingHistory(char code) {
         int count = 0;
         for (int i = history.length() - 1; i >= 0; i--) {
-            if (history.charAt(i) == code) {
+            char c = history.charAt(i);
+            if (c == code || ((code == 'Y' || code == 'B') && c == 'W')) {
                 count++;
             } else {
                 break;
             }
         }
         return count;
+    }
+
+    /**
+     * Count White 7 ('W') icons inside the current uninterrupted streak of target ('Y' or 'B').
+     */
+    public int countTrailingWhiteInStreak(char code) {
+        int whites = 0;
+        for (int i = history.length() - 1; i >= 0; i--) {
+            char c = history.charAt(i);
+            if (c == 'W') {
+                whites++;
+            } else if (c != code) {
+                break;
+            }
+        }
+        return whites;
     }
 
     public GodState copy() {
@@ -94,20 +157,36 @@ public class GodState {
         c.payOut = payOut;
         c.gameCount = gameCount;
         c.gamesSinceLastGg = gamesSinceLastGg;
+        c.ceilingTargetGames = ceilingTargetGames;
         c.phase = phase;
         c.mode = mode;
+        c.backMode = backMode;
+        c.gaiaMode = gaiaMode;
         c.stage = stage;
+        c.gaiaBellCount = gaiaBellCount;
+        c.gaiaBellQuota = gaiaBellQuota;
+        c.gaiaRemainingGames = gaiaRemainingGames;
+        c.prequelRemainingGames = prequelRemainingGames;
+        c.prequelToZZone = prequelToZZone;
+        c.prequelLoopRate = prequelLoopRate;
+        c.prequelStockBonus = prequelStockBonus;
         c.ggRemainingGames = ggRemainingGames;
         c.ggStockCount = ggStockCount;
         c.ggLoopRate = ggLoopRate;
         c.ggSetCount = ggSetCount;
         c.ggTotalCoins = ggTotalCoins;
+        c.zeusMode = zeusMode;
+        c.ggStockAddedThisSet = ggStockAddedThisSet;
         c.gZoneRemaining = gZoneRemaining;
+        c.zZoneRemaining = zZoneRemaining;
+        c.zZoneYellowStreak = zZoneYellowStreak;
+        c.zZoneAnyYellow = zZoneAnyYellow;
+        c.zGameStockEarned = zGameStockEarned;
         c.sggRemaining = sggRemaining;
-        c.sggMedusa = sggMedusa;
-        c.gStopRemaining = gStopRemaining;
-        c.gStopMirrors = gStopMirrors;
-        c.gStopDigits = Arrays.copyOf(gStopDigits, gStopDigits.length);
+        c.sggSetCount = sggSetCount;
+        c.sggContinueStocks = sggContinueStocks;
+        c.sggRetryRemaining = sggRetryRemaining;
+        c.sggTargetGames = sggTargetGames;
         c.penaltyRemaining = penaltyRemaining;
         c.replay = replay;
         c.history = history;
@@ -132,20 +211,36 @@ public class GodState {
     public String toStateJson() {
         SerializedState s = new SerializedState(
                 gamesSinceLastGg,
+                ceilingTargetGames,
                 phase.name(),
                 mode.name(),
+                backMode.name(),
+                gaiaMode.name(),
                 stage.name(),
+                gaiaBellCount,
+                gaiaBellQuota,
+                gaiaRemainingGames,
+                prequelRemainingGames,
+                prequelToZZone,
+                prequelLoopRate,
+                prequelStockBonus,
                 ggRemainingGames,
                 ggStockCount,
                 ggLoopRate,
                 ggSetCount,
                 ggTotalCoins,
+                zeusMode,
+                ggStockAddedThisSet,
                 gZoneRemaining,
+                zZoneRemaining,
+                zZoneYellowStreak,
+                zZoneAnyYellow,
+                zGameStockEarned,
                 sggRemaining,
-                sggMedusa,
-                gStopRemaining,
-                gStopMirrors,
-                Arrays.copyOf(gStopDigits, gStopDigits.length),
+                sggSetCount,
+                sggContinueStocks,
+                sggRetryRemaining,
+                sggTargetGames,
                 penaltyRemaining,
                 replay,
                 history,
@@ -181,22 +276,36 @@ public class GodState {
             SerializedState s = GSON.fromJson(stateJson, SerializedState.class);
             if (s == null) return st;
             st.gamesSinceLastGg = Math.max(0, s.gamesSinceLastGg);
-            st.phase = parseEnum(Phase.class, s.phase, Phase.NORMAL);
-            st.mode = parseEnum(GodMode.class, s.mode, GodMode.LOW);
-            st.stage = parseEnum(GodStage.class, s.stage, GodStage.ARGOS);
+            st.ceilingTargetGames = s.ceilingTargetGames > 0 ? s.ceilingTargetGames : GodSpec.CEILING_GAMES;
+            st.phase = Phase.parseCompat(s.phase);
+            st.mode = GodMode.parseCompat(s.mode);
+            st.backMode = parseEnum(GodSpec.BackMode.class, s.backMode, GodSpec.BackMode.BACK_NORMAL);
+            st.gaiaMode = parseEnum(GodSpec.GaiaMode.class, s.gaiaMode, GodSpec.GaiaMode.GAIA_LOW);
+            st.stage = GodStage.parseCompat(s.stage);
+            st.gaiaBellCount = Math.max(0, s.gaiaBellCount);
+            st.gaiaBellQuota = s.gaiaBellQuota > 0 ? s.gaiaBellQuota : 7;
+            st.gaiaRemainingGames = Math.max(0, s.gaiaRemainingGames);
+            st.prequelRemainingGames = Math.max(0, s.prequelRemainingGames);
+            st.prequelToZZone = s.prequelToZZone;
+            st.prequelLoopRate = Math.max(0, Math.min(100, s.prequelLoopRate));
+            st.prequelStockBonus = Math.max(0, s.prequelStockBonus);
             st.ggRemainingGames = Math.max(0, s.ggRemainingGames);
             st.ggStockCount = Math.max(0, s.ggStockCount);
             st.ggLoopRate = Math.max(0, Math.min(100, s.ggLoopRate));
             st.ggSetCount = Math.max(0, s.ggSetCount);
             st.ggTotalCoins = Math.max(0L, s.ggTotalCoins);
+            st.zeusMode = s.zeusMode;
+            st.ggStockAddedThisSet = s.ggStockAddedThisSet;
             st.gZoneRemaining = Math.max(0, s.gZoneRemaining);
+            st.zZoneRemaining = Math.max(0, s.zZoneRemaining);
+            st.zZoneYellowStreak = Math.max(0, s.zZoneYellowStreak);
+            st.zZoneAnyYellow = s.zZoneAnyYellow;
+            st.zGameStockEarned = Math.max(0, s.zGameStockEarned);
             st.sggRemaining = Math.max(0, s.sggRemaining);
-            st.sggMedusa = s.sggMedusa;
-            st.gStopRemaining = Math.max(0, s.gStopRemaining);
-            st.gStopMirrors = Math.max(0, Math.min(3, s.gStopMirrors));
-            if (s.gStopDigits != null && s.gStopDigits.length == 3) {
-                st.gStopDigits = Arrays.copyOf(s.gStopDigits, 3);
-            }
+            st.sggSetCount = Math.max(0, s.sggSetCount);
+            st.sggContinueStocks = Math.max(0, s.sggContinueStocks);
+            st.sggRetryRemaining = Math.max(0, s.sggRetryRemaining);
+            st.sggTargetGames = Math.max(0, s.sggTargetGames);
             st.penaltyRemaining = Math.max(0, s.penaltyRemaining);
             st.replay = s.replay;
             st.history = s.history != null ? s.history : "";
@@ -242,20 +351,36 @@ public class GodState {
 
     private record SerializedState(
             int gamesSinceLastGg,
+            int ceilingTargetGames,
             @Nullable String phase,
             @Nullable String mode,
+            @Nullable String backMode,
+            @Nullable String gaiaMode,
             @Nullable String stage,
+            int gaiaBellCount,
+            int gaiaBellQuota,
+            int gaiaRemainingGames,
+            int prequelRemainingGames,
+            boolean prequelToZZone,
+            int prequelLoopRate,
+            int prequelStockBonus,
             int ggRemainingGames,
             int ggStockCount,
             int ggLoopRate,
             int ggSetCount,
             long ggTotalCoins,
+            boolean zeusMode,
+            boolean ggStockAddedThisSet,
             int gZoneRemaining,
+            int zZoneRemaining,
+            int zZoneYellowStreak,
+            boolean zZoneAnyYellow,
+            int zGameStockEarned,
             int sggRemaining,
-            boolean sggMedusa,
-            int gStopRemaining,
-            int gStopMirrors,
-            @Nullable int[] gStopDigits,
+            int sggSetCount,
+            int sggContinueStocks,
+            int sggRetryRemaining,
+            int sggTargetGames,
             int penaltyRemaining,
             boolean replay,
             @Nullable String history,
