@@ -35,6 +35,10 @@ public interface MachineRepository {
 
     boolean existsAt(String worldName, int x, int y, int z);
 
+    default boolean existsOccupying(String worldName, int x, int y, int z) {
+        return existsAt(worldName, x, y, z);
+    }
+
     void save(MachineRecord record);
 
     void delete(UUID id);

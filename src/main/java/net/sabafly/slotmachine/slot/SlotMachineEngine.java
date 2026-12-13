@@ -42,7 +42,7 @@ public interface SlotMachineEngine {
 
     default long getNetProfitMedals() {
         SlotStats s = getStatsSnapshot();
-        return (s.totalPayOut + getCredit() + getTray() + getPayOut()) - s.totalPayIn;
+        return (s.totalPayOut + getCredit() + getTray() + getPayOut()) - s.totalPayIn - s.baselineMedals;
     }
 
     default boolean isBonusActiveForChart() {

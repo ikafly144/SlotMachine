@@ -224,6 +224,10 @@ public class VirtualScreenManager extends PacketListenerAbstract {
      * without scheduling per-machine Bukkit tasks.
      */
     public void updateViewersForScreen(VirtualScreen screen) {
+        updateViewersForScreen(screen, true);
+    }
+
+    public void updateViewersForScreen(VirtualScreen screen, boolean syncSeat) {
         if (screen.isDestroyed()) return;
 
         String worldName = screen.getWorldName();
@@ -250,20 +254,26 @@ public class VirtualScreenManager extends PacketListenerAbstract {
                     if (!isViewer) {
                         screen.spawnFor(player);
                     }
-                    seatManager.syncSeatForViewer(screen.getMachineId(), player, true);
+                    if (syncSeat) {
+                        seatManager.syncSeatForViewer(screen.getMachineId(), player, true);
+                    }
                 }
             } else if (isViewer || !sameWorld) {
                 if (isViewer) {
                     Player player = Bukkit.getPlayer(playerId);
                     if (player != null && player.isOnline()) {
                         screen.destroyFor(player);
-                        seatManager.syncSeatForViewer(screen.getMachineId(), player, false);
+                        if (syncSeat) {
+                            seatManager.syncSeatForViewer(screen.getMachineId(), player, false);
+                        }
                     } else {
                         screen.removeViewerSilently(playerId);
-                        seatManager.removeViewerSilently(playerId);
+                        if (syncSeat) {
+                            seatManager.removeViewerSilently(playerId);
+                        }
                     }
                 }
-                if (!sameWorld) {
+                if (syncSeat && !sameWorld) {
                     VirtualSeatManager.SeatSession removedSeat = seatManager.unseatPlayerAtMachine(
                             playerId, screen.getMachineId(), false
                     );

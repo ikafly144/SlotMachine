@@ -119,6 +119,24 @@ public class H2MachineRepository implements MachineRepository {
         }
     }
 
+    @Override
+    public boolean existsOccupying(String worldName, int x, int y, int z) {
+        String sql = "SELECT 1 FROM slot_machines WHERE world_name = ? AND x = ? AND z = ? AND (y = ? OR (y = ? AND tall_mode = TRUE)) LIMIT 1";
+        try (Connection conn = db.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, worldName);
+            ps.setInt(2, x);
+            ps.setInt(3, z);
+            ps.setInt(4, y);
+            ps.setInt(5, y - 1);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException("Failed to check machine occupancy at " + worldName + " " + x + "," + y + "," + z, e);
+        }
+    }
+
     static String buildSaveSql(boolean isMySql) {
         if (isMySql) {
             return """

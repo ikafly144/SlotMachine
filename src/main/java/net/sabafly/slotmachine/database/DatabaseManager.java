@@ -105,9 +105,11 @@ public class DatabaseManager implements AutoCloseable {
 
     private void ensureColumnExists(Connection conn, Statement stmt, String tableName, String columnName, String columnDef) throws SQLException {
         var meta = conn.getMetaData();
+        String catalog = conn.getCatalog();
+        String schema = conn.getSchema();
         boolean found = false;
         for (String t : new String[]{tableName, tableName.toUpperCase()}) {
-            try (var rs = meta.getColumns(null, null, t, null)) {
+            try (var rs = meta.getColumns(catalog, schema, t, null)) {
                 while (rs.next()) {
                     String col = rs.getString("COLUMN_NAME");
                     if (col != null && col.equalsIgnoreCase(columnName)) {

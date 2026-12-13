@@ -627,7 +627,7 @@ public class MachineService {
                     return null;
                 }
             }
-            if (isOccupiedChunk(worldName, x >> 4, z >> 4) && repository.existsAt(worldName, x, y, z)) {
+            if (isOccupiedChunk(worldName, x >> 4, z >> 4) && repository.existsOccupying(worldName, x, y, z)) {
                 return null;
             }
             UUID id = UUID.randomUUID();
@@ -706,47 +706,47 @@ public class MachineService {
         int z = base.getZ();
         MachineRepository.ChunkCoord coord = new MachineRepository.ChunkCoord(worldName, base.getChunkX(), base.getChunkZ());
 
-        if (machine.isTallMode()) {
-            synchronized (lifecycleLock) {
-                machine.setTallMode(false);
-                machine.setTopScreen(null);
-                screenManager.removeTopScreen(id);
-            }
-            enqueueChunkIo(coord, () -> {
-                synchronized (machine.dbLock) {
-                    if (!machine.destroyed) {
-                        repository.save(machine.toRecord());
-                    }
-                }
-            });
-            return TallModeToggleResult.DISABLED;
-        }
-
-        // Check no other machine occupies (x, topY, z)
-        for (ManagedMachine existing : machines.values()) {
-            VirtualScreen s = existing.screen();
-            if (!existing.destroyed && s.getWorldName().equals(worldName)
-                    && s.getX() == x && s.getY() == topY && s.getZ() == z) {
-                return TallModeToggleResult.BLOCKED_SPACE;
-            }
-        }
-        if (isOccupiedChunk(worldName, x >> 4, z >> 4) && repository.existsAt(worldName, x, topY, z)) {
-            return TallModeToggleResult.BLOCKED_SPACE;
-        }
-        org.bukkit.World world = org.bukkit.Bukkit.getWorld(worldName);
-        if (world != null && world.getBlockAt(x, topY, z).getType().isSolid()) {
-            return TallModeToggleResult.BLOCKED_SPACE;
-        }
-
-        VirtualScreen top = createTopScreen(id, base);
-        synchronized (lifecycleLock) {
+        TallModeToggleResult result;
+        synchronized (createLock) {
             if (machine.destroyed || machine.unloaded) {
-                top.release();
                 return TallModeToggleResult.NOT_FOUND;
             }
-            machine.setTallMode(true);
-            machine.setTopScreen(top);
-            screenManager.addTopScreen(top);
+            if (machine.isTallMode()) {
+                synchronized (lifecycleLock) {
+                    machine.setTallMode(false);
+                    machine.setTopScreen(null);
+                    screenManager.removeTopScreen(id);
+                }
+                result = TallModeToggleResult.DISABLED;
+            } else {
+                // Check no other machine occupies (x, topY, z)
+                for (ManagedMachine existing : machines.values()) {
+                    VirtualScreen s = existing.screen();
+                    if (!existing.destroyed && s.getWorldName().equals(worldName)
+                            && s.getX() == x && s.getY() == topY && s.getZ() == z) {
+                        return TallModeToggleResult.BLOCKED_SPACE;
+                    }
+                }
+                if (isOccupiedChunk(worldName, x >> 4, z >> 4) && repository.existsAt(worldName, x, topY, z)) {
+                    return TallModeToggleResult.BLOCKED_SPACE;
+                }
+                org.bukkit.World world = org.bukkit.Bukkit.getWorld(worldName);
+                if (world != null && world.getBlockAt(x, topY, z).getType().isSolid()) {
+                    return TallModeToggleResult.BLOCKED_SPACE;
+                }
+
+                VirtualScreen top = createTopScreen(id, base);
+                synchronized (lifecycleLock) {
+                    if (machine.destroyed || machine.unloaded) {
+                        top.release();
+                        return TallModeToggleResult.NOT_FOUND;
+                    }
+                    machine.setTallMode(true);
+                    machine.setTopScreen(top);
+                    screenManager.addTopScreen(top);
+                }
+                result = TallModeToggleResult.ENABLED;
+            }
         }
         enqueueChunkIo(coord, () -> {
             synchronized (machine.dbLock) {
@@ -755,7 +755,7 @@ public class MachineService {
                 }
             }
         });
-        return TallModeToggleResult.ENABLED;
+        return result;
     }
 
     private Component formatTrayCount(SlotMachineEngine engine, long trayCoins) {
@@ -945,7 +945,7 @@ public class MachineService {
             if (tick % 5 == 0 || recentlyActive) {
                 screenManager.updateViewersForScreen(screen);
                 if (topScreen != null) {
-                    screenManager.updateViewersForScreen(topScreen);
+                    screenManager.updateViewersForScreen(topScreen, false);
                 }
             }
 

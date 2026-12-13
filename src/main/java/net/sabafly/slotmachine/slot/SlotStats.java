@@ -22,6 +22,7 @@ public class SlotStats {
     public int totalBonusCount = 0;
     public int totalBonusPayOut = 0;
     public int totalBigBonusCount = 0;
+    public long baselineMedals = 0L;
     public final List<SlumpPoint> slumpHistory = new ArrayList<>();
 
     public synchronized void recordSlumpPoint(long gameCount, long netMedals, boolean force) {
@@ -58,16 +59,23 @@ public class SlotStats {
     }
 
     public synchronized void reset() {
+        reset(0L);
+    }
+
+    public synchronized void reset(long initialHeldMedals) {
         totalPayIn = 0L;
         totalPayOut = 0L;
         totalGameCount = 0L;
         totalBonusCount = 0;
         totalBonusPayOut = 0;
         totalBigBonusCount = 0;
+        baselineMedals = Math.max(0L, initialHeldMedals);
         slumpHistory.clear();
     }
 
     public synchronized String serializeHistoryJson() {
+        JsonObject root = new JsonObject();
+        root.addProperty("baseline", baselineMedals);
         JsonArray arr = new JsonArray();
         for (SlumpPoint p : slumpHistory) {
             JsonObject obj = new JsonObject();
@@ -75,29 +83,43 @@ public class SlotStats {
             obj.addProperty("n", p.netMedals());
             arr.add(obj);
         }
-        return GSON.toJson(arr);
+        root.add("points", arr);
+        return GSON.toJson(root);
     }
 
     public synchronized void loadHistoryJson(@Nullable String json) {
         slumpHistory.clear();
+        baselineMedals = 0L;
         if (json == null || json.isBlank()) {
             return;
         }
         try {
             JsonElement parsed = JsonParser.parseString(json);
-            if (!parsed.isJsonArray()) {
-                return;
+            JsonArray arr = null;
+            if (parsed.isJsonArray()) {
+                arr = parsed.getAsJsonArray();
+            } else if (parsed.isJsonObject()) {
+                JsonObject root = parsed.getAsJsonObject();
+                if (root.has("baseline")) {
+                    baselineMedals = Math.max(0L, root.get("baseline").getAsLong());
+                }
+                if (root.has("points") && root.get("points").isJsonArray()) {
+                    arr = root.getAsJsonArray("points");
+                }
             }
-            for (JsonElement el : parsed.getAsJsonArray()) {
-                if (!el.isJsonObject()) continue;
-                JsonObject obj = el.getAsJsonObject();
-                if (obj.has("g") && obj.has("n")) {
-                    slumpHistory.add(new SlumpPoint(obj.get("g").getAsLong(), obj.get("n").getAsLong()));
+            if (arr != null) {
+                for (JsonElement el : arr) {
+                    if (!el.isJsonObject()) continue;
+                    JsonObject obj = el.getAsJsonObject();
+                    if (obj.has("g") && obj.has("n")) {
+                        slumpHistory.add(new SlumpPoint(obj.get("g").getAsLong(), obj.get("n").getAsLong()));
+                    }
                 }
             }
             compactIfNeeded();
         } catch (Exception ignored) {
             slumpHistory.clear();
+            baselineMedals = 0L;
         }
     }
 
@@ -109,6 +131,7 @@ public class SlotStats {
         copy.totalBonusCount = this.totalBonusCount;
         copy.totalBonusPayOut = this.totalBonusPayOut;
         copy.totalBigBonusCount = this.totalBigBonusCount;
+        copy.baselineMedals = this.baselineMedals;
         copy.slumpHistory.addAll(this.slumpHistory);
         return copy;
     }

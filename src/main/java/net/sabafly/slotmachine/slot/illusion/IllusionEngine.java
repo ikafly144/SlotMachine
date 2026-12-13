@@ -1022,10 +1022,14 @@ public class IllusionEngine implements SlotMachineEngine {
         return ram.gamesSinceLastBonus;
     }
 
+    private long currentHeldMedals() {
+        long activeBet = ram.replay ? 0L : ram.currentBet;
+        return ram.coin + ram.tray + ram.payOut + activeBet;
+    }
+
     @Override
     public synchronized long getNetProfitMedals() {
-        long activeBet = ram.replay ? 0L : ram.currentBet;
-        return (stats.totalPayOut + ram.coin + ram.tray + ram.payOut + activeBet) - stats.totalPayIn;
+        return (stats.totalPayOut + currentHeldMedals()) - stats.totalPayIn - stats.baselineMedals;
     }
 
     @Override
@@ -1035,7 +1039,7 @@ public class IllusionEngine implements SlotMachineEngine {
 
     @Override
     public synchronized void resetStats() {
-        stats.reset();
+        stats.reset(currentHeldMedals());
     }
 
     public synchronized @Nullable PayLine getHighlightLine() {

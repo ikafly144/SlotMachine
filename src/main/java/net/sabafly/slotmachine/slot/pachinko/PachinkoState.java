@@ -61,6 +61,7 @@ public class PachinkoState {
     public long tray;
     public long payOut;
     public long gameCount;
+    public long gamesSinceLastBonus = 0L;
 
     public boolean shooting = false;
     public boolean seated = false;
@@ -142,6 +143,7 @@ public class PachinkoState {
         c.tray = tray;
         c.payOut = payOut;
         c.gameCount = gameCount;
+        c.gamesSinceLastBonus = gamesSinceLastBonus;
         c.shooting = shooting;
         c.seated = seated;
         c.shootLane = shootLane;
@@ -300,6 +302,7 @@ public class PachinkoState {
         if (tray < 0) tray = 0;
         if (payOut < 0) payOut = 0;
         if (gameCount < 0) gameCount = 0;
+        if (gamesSinceLastBonus < 0) gamesSinceLastBonus = 0;
         if (activeReserve != null) {
             activeReserve = sanitizeReserve(activeReserve);
         }
