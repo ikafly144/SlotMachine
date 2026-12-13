@@ -240,16 +240,28 @@ public class JugglerEngine implements SlotMachineEngine {
         JugglerScreenRenderer.ButtonAction action = JugglerScreenRenderer.hitTest(px, py);
         if (action == null) return;
 
-        switch (action) {
+        boolean acted = switch (action) {
             case STOP_LEFT -> handleStop(ReelPosition.LEFT, nowMs, context);
             case STOP_CENTER -> handleStop(ReelPosition.CENTER, nowMs, context);
             case STOP_RIGHT -> handleStop(ReelPosition.RIGHT, nowMs, context);
             case START_LEVER -> handleStartLever(nowMs, context);
             case BET_1 -> handleBetOne(context);
             case MAX_BET -> handleBetMax(context);
-            case LEND_COINS -> context.requestLend();
-            case CASHOUT -> context.requestCashout();
-            case WITHDRAW_MEDAL -> context.requestWithdraw();
+            case LEND_COINS -> {
+                context.requestLend();
+                yield true;
+            }
+            case CASHOUT -> {
+                context.requestCashout();
+                yield true;
+            }
+            case WITHDRAW_MEDAL -> {
+                context.requestWithdraw();
+                yield true;
+            }
+        };
+        if (acted) {
+            context.swingHand();
         }
     }
 

@@ -100,6 +100,58 @@ class SeatInputSwingTest {
     }
 
     @Test
+    void jugglerAndPachinkoClickSwingsOnlyWhenButtonActs() {
+        JugglerEngine juggler = new JugglerEngine(WheelSet.JUGGLER, SettingSet.JUGGLER, 1);
+        juggler.addPayout(10);
+        for (int i = 0; i < 30; i++) {
+            juggler.processPayoutTick(i * 3L);
+        }
+
+        AtomicInteger swings = new AtomicInteger(0);
+        MachineContext ctx = countingSwingContext(swings);
+
+        // Clicking blank area or attack click does not swing
+        juggler.handleClick(64, 30, false, 1_000L, ctx);
+        juggler.handleClick(106, 70, true, 1_050L, ctx);
+        assertEquals(0, swings.get());
+
+        // Clicking BET_1 -> 1 swing
+        juggler.handleClick(106, 70, false, 1_100L, ctx);
+        assertEquals(1, swings.get());
+
+        // Clicking MAX_BET -> 2 swings
+        juggler.handleClick(118, 70, false, 1_200L, ctx);
+        assertEquals(2, swings.get());
+
+        // Clicking MAX_BET again at max bet -> no swing
+        juggler.handleClick(118, 70, false, 1_250L, ctx);
+        assertEquals(2, swings.get());
+
+        // Clicking START_LEVER -> 3 swings
+        juggler.handleClick(20, 70, false, 2_000L, ctx);
+        assertEquals(3, swings.get());
+
+        // Clicking STOP_LEFT -> 4 swings; clicking STOP_LEFT again when already stopped -> no swing
+        juggler.handleClick(35, 70, false, 2_100L, ctx);
+        assertEquals(4, swings.get());
+        juggler.handleClick(35, 70, false, 2_150L, ctx);
+        assertEquals(4, swings.get());
+
+        // Clicking LEND_COINS -> 5 swings
+        juggler.handleClick(115, 55, false, 2_200L, ctx);
+        assertEquals(5, swings.get());
+
+        // Pachinko: clicking LEND_COINS swings, clicking PUSH_BUTTON outside PUSH_CHANCE does not swing
+        PachinkoState st = new PachinkoState();
+        st.coin = 100;
+        PachinkoEngine pachinko = new PachinkoEngine(PachinkoMachineType.ID, 1, st, new SlotStats(), () -> 5);
+        pachinko.handleClick(50, 65, false, 3_000L, ctx); // PUSH_BUTTON while IDLE
+        assertEquals(5, swings.get());
+        pachinko.handleClick(118, 20, false, 3_100L, ctx); // LEND_COINS
+        assertEquals(6, swings.get());
+    }
+
+    @Test
     void pachinkoSwingsOnLaneSwitchAndShootPressButNotWhileHolding() {
         PachinkoState st = new PachinkoState();
         st.coin = 100;
