@@ -1,4 +1,4 @@
-package net.sabafly.slotmachine.slot.juggler;
+package net.sabafly.slotmachine.slot.illusion;
 
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
@@ -20,10 +20,10 @@ import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.random.RandomGenerator;
 
-public class JugglerEngine implements SlotMachineEngine {
+public class IllusionEngine implements SlotMachineEngine {
 
     /**
-     * 6th-gen Juggler payout caps (2-bet bonus mode, 14 coins payout per game):
+     * 6th-gen Illusion payout caps (2-bet bonus mode, 14 coins payout per game):
      * BB = 21G x 14 = 294 payout (net +252 coins),
      * RB = 8G x 14 = 112 payout (net +96 coins).
      */
@@ -35,10 +35,11 @@ public class JugglerEngine implements SlotMachineEngine {
     private static final long MAX_REEL_DELTA_MS = 200L;
 
     private final Key typeId;
+    private final IllusionVariant variant;
     private final WheelSet wheelSet;
     private final SettingSet settingSet;
     private final Reel[] reels;
-    private final JugglerRamData ram;
+    private final IllusionRamData ram;
     private final SlotStats stats;
 
     private int settingId;
@@ -50,6 +51,7 @@ public class JugglerEngine implements SlotMachineEngine {
     private long lastSpinStartMs = 0L;
     private long lastReelUpdateMs = 0L;
     private StartEffect lastStartEffect = StartEffect.NORMAL;
+    private boolean earlyAnnouncedThisSpin = false;
     private @Nullable PayLine highlightLine = null;
     private @Nullable Flag highlightFlag = null;
 
@@ -60,19 +62,40 @@ public class JugglerEngine implements SlotMachineEngine {
     private boolean prevInputRight = false;
     private boolean prevInputJump = false;
 
-    public JugglerEngine(WheelSet wheelSet, SettingSet settingSet, int settingId) {
-        this(JugglerMachineType.ID, wheelSet, settingSet, settingId, new JugglerRamData(), new SlotStats());
+    public IllusionEngine(WheelSet wheelSet, SettingSet settingSet, int settingId) {
+        this(IllusionMachineType.ID, wheelSet, settingSet, settingId, new IllusionRamData(), new SlotStats());
     }
 
-    public JugglerEngine(
+    public IllusionEngine(IllusionVariant variant, int settingId) {
+        this(variant, settingId, new IllusionRamData(), new SlotStats());
+    }
+
+    public IllusionEngine(IllusionVariant variant, int settingId, IllusionRamData ram, SlotStats stats) {
+        this(variant.typeId(), variant, variant.wheelSet(), variant.settingSet(), settingId, ram, stats);
+    }
+
+    public IllusionEngine(
             Key typeId,
             WheelSet wheelSet,
             SettingSet settingSet,
             int settingId,
-            JugglerRamData ram,
+            IllusionRamData ram,
+            SlotStats stats
+    ) {
+        this(typeId, IllusionVariant.fromTypeId(typeId), wheelSet, settingSet, settingId, ram, stats);
+    }
+
+    private IllusionEngine(
+            Key typeId,
+            IllusionVariant variant,
+            WheelSet wheelSet,
+            SettingSet settingSet,
+            int settingId,
+            IllusionRamData ram,
             SlotStats stats
     ) {
         this.typeId = typeId;
+        this.variant = variant;
         this.wheelSet = wheelSet;
         this.settingSet = settingSet;
         this.settingId = Math.max(1, Math.min(settingSet.size(), settingId));
@@ -116,10 +139,23 @@ public class JugglerEngine implements SlotMachineEngine {
         return typeId;
     }
 
+    public IllusionVariant getVariant() {
+        return variant;
+    }
+
+    private int bgmBarDelayTicks() {
+        return variant == IllusionVariant.CLASSIC ? 6 : 0;
+    }
+
+    public synchronized IllusionPremiumEffect getActivePremiumEffect() {
+        return ram.premiumEffect != null ? ram.premiumEffect : IllusionPremiumEffect.NONE;
+    }
+
     @Override
     public void onLoad(MachineContext context) {
         if (isBonusNow()) {
-            context.startBgmLoop(SlotSound.BIG_BGM, 6, this::isBonusNow, SlotSound.BIG_END);
+            SlotSound bgm = variant.bonusBgmSound(ram.bonusFlag, getActivePremiumEffect(), ram.bonusChainSpecial);
+            context.startBgmLoop(bgm, bgmBarDelayTicks(), this::isBonusNow, variant.bonusEndSound());
         }
     }
 
@@ -163,12 +199,12 @@ public class JugglerEngine implements SlotMachineEngine {
 
     @Override
     public boolean isSeatedClickButton(int px, int py) {
-        JugglerScreenRenderer.ButtonAction action = JugglerScreenRenderer.hitTest(px, py);
-        return action == JugglerScreenRenderer.ButtonAction.LEND_COINS
-                || action == JugglerScreenRenderer.ButtonAction.CASHOUT
-                || action == JugglerScreenRenderer.ButtonAction.WITHDRAW_MEDAL
-                || action == JugglerScreenRenderer.ButtonAction.BET_1
-                || action == JugglerScreenRenderer.ButtonAction.MAX_BET;
+        IllusionScreenRenderer.ButtonAction action = IllusionScreenRenderer.hitTest(px, py);
+        return action == IllusionScreenRenderer.ButtonAction.LEND_COINS
+                || action == IllusionScreenRenderer.ButtonAction.CASHOUT
+                || action == IllusionScreenRenderer.ButtonAction.WITHDRAW_MEDAL
+                || action == IllusionScreenRenderer.ButtonAction.BET_1
+                || action == IllusionScreenRenderer.ButtonAction.MAX_BET;
     }
 
     @Override
@@ -237,7 +273,7 @@ public class JugglerEngine implements SlotMachineEngine {
     public void handleClick(int px, int py, boolean isAttack, long nowMs, MachineContext context) {
         if (isAttack) return;
 
-        JugglerScreenRenderer.ButtonAction action = JugglerScreenRenderer.hitTest(px, py);
+        IllusionScreenRenderer.ButtonAction action = IllusionScreenRenderer.hitTest(px, py);
         if (action == null) return;
 
         boolean acted = switch (action) {
@@ -378,6 +414,20 @@ public class JugglerEngine implements SlotMachineEngine {
         return false;
     }
 
+    private static @Nullable SlotSound soundForPremium(IllusionPremiumEffect premium) {
+        return switch (premium) {
+            case MY_TORAPPI -> SlotSound.MY_ILLUSION_TORAPPI;
+            case MY_RAINBOW, MY_COLOR_GREEN, MY_COLOR_BLUE, MY_COLOR_RED, MY_STEP_UP -> SlotSound.MY_ILLUSION_PREMIUM;
+            case FUNKY_GAKO_MACHINEGUN -> SlotSound.FUNKY_GAKO_MACHINEGUN;
+            case FUNKY_ELEKI -> SlotSound.FUNKY_ELEKI;
+            case FUNKY_DRIFT -> SlotSound.FUNKY_DRIFT;
+            case FUNKY_SEVEN_SEG -> SlotSound.FUNKY_SEVEN_SEG;
+            case FUNKY_TENPAI_LETS_GO -> SlotSound.FUNKY_TENPAI_LETS_GO;
+            case FUNKY_MAROKICHI -> SlotSound.FUNKY_GAKO_MACHINEGUN;
+            case NONE -> null;
+        };
+    }
+
     private void playStartSound(MachineContext context) {
         switch (getLastStartEffect()) {
             case SILENT -> {
@@ -386,22 +436,46 @@ public class JugglerEngine implements SlotMachineEngine {
             case DELAYED -> context.playSound(SlotSound.START, 4, null);
             case NORMAL -> context.playSound(SlotSound.START);
         }
+        if (earlyAnnouncedThisSpin) {
+            IllusionPremiumEffect premium = getActivePremiumEffect();
+            SlotSound premiumSound = soundForPremium(premium);
+            if (premiumSound != null) {
+                context.playSound(premiumSound);
+            } else if (variant == IllusionVariant.FUNKY_ILLUSION_2) {
+                context.playSound(SlotSound.BONUS_ANNOUNCE);
+            }
+        }
     }
 
     private boolean handleStop(ReelPosition pos, long nowMs, MachineContext context) {
         if (!getStatus().isPlaying() || !getReel(pos).isRunning()) return false;
         advanceReels(nowMs);
-        context.playSound(SlotSound.CLICK_CHORD);
+        IllusionPremiumEffect activePremium = getActivePremiumEffect();
+        boolean driftStop = variant == IllusionVariant.FUNKY_ILLUSION_2
+                && activePremium == IllusionPremiumEffect.FUNKY_DRIFT
+                && (ram.bonusAnnounced || (spinOutcome != null && spinOutcome.flag().isBonus()));
+        context.playSound(driftStop ? SlotSound.FUNKY_DRIFT : SlotSound.CLICK_CHORD);
         StopResult result = stopReel(pos, nowMs);
         if (!result.allStopped()) {
             if (result.bonusTenpai()) {
-                context.playSound(SlotSound.TENPAI);
+                if (variant == IllusionVariant.FUNKY_ILLUSION_2
+                        && getActivePremiumEffect() == IllusionPremiumEffect.FUNKY_TENPAI_LETS_GO) {
+                    context.playSound(SlotSound.FUNKY_TENPAI_LETS_GO);
+                } else {
+                    context.playSound(SlotSound.TENPAI);
+                }
             }
             return true;
         }
 
         if (result.bonusAnnouncedNow()) {
-            context.playSound(SlotSound.BONUS_ANNOUNCE);
+            SlotSound premiumSound = soundForPremium(getActivePremiumEffect());
+            if (premiumSound != null) {
+                context.playSound(premiumSound);
+            } else if (variant.lateAnnounceSoundPercent() >= 100
+                    || ThreadLocalRandom.current().nextInt(100) < variant.lateAnnounceSoundPercent()) {
+                context.playSound(SlotSound.BONUS_ANNOUNCE);
+            }
         }
         if (result.lost()) {
             context.playSound(SlotSound.LOSE);
@@ -413,11 +487,12 @@ public class JugglerEngine implements SlotMachineEngine {
             context.playSound(SlotSound.GRAPE);
         }
         if (result.bonusStarted()) {
+            SlotSound bgm = variant.bonusBgmSound(result.matchedFlag(), getActivePremiumEffect(), ram.bonusChainSpecial);
             if (result.matchedFlag() == Flag.F_BB) {
-                context.playSound(SlotSound.BIG_WIN, 0, () ->
-                        context.startBgmLoop(SlotSound.BIG_BGM, 6, this::isBonusNow, SlotSound.BIG_END));
+                context.playSound(variant.bigWinSound(), 0, () ->
+                        context.startBgmLoop(bgm, bgmBarDelayTicks(), this::isBonusNow, variant.bonusEndSound()));
             } else {
-                context.startBgmLoop(SlotSound.BIG_BGM, 6, this::isBonusNow, SlotSound.BIG_END);
+                context.startBgmLoop(bgm, bgmBarDelayTicks(), this::isBonusNow, variant.bonusEndSound());
             }
         }
         return true;
@@ -497,11 +572,13 @@ public class JugglerEngine implements SlotMachineEngine {
         }
         if (isBonusNow()) {
             ram.bonusCoinCount++;
-            int limit = ram.bonusFlag.isBigBonus() ? BIG_BONUS_MAX_COINS : REGULAR_BONUS_MAX_COINS;
+            int limit = ram.bonusFlag.isBigBonus() ? variant.bigBonusMaxCoins() : variant.regularBonusMaxCoins();
             if (ram.bonusCoinCount >= limit) {
                 ram.bonusFlag = null;
                 ram.bonusCoinCount = 0;
                 ram.bonusAnnounced = false;
+                ram.premiumEffect = IllusionPremiumEffect.NONE;
+                ram.bonusChainSpecial = false;
             }
         }
         return true;
@@ -562,8 +639,12 @@ public class JugglerEngine implements SlotMachineEngine {
         this.boundTargetReel = null;
         ram.gameCount++;
         stats.totalGameCount++;
+        if (!isBonusNow()) {
+            ram.gamesSinceLastBonus++;
+        }
         ram.replay = false;
         this.lastSpinStartMs = nowMs;
+        this.earlyAnnouncedThisSpin = false;
 
         boolean bonusHeld = ram.estOutcome != null && ram.estOutcome.flag().isBonus();
         boolean newlyEstablishedBonus = false;
@@ -578,6 +659,9 @@ public class JugglerEngine implements SlotMachineEngine {
             }
             if (ram.estOutcome != null && ram.estOutcome.flag().isBonus()) {
                 newlyEstablishedBonus = true;
+                ram.premiumEffect = ram.estOutcome.flag().isBigBonus()
+                        ? variant.rollPremiumForBig(rng)
+                        : IllusionPremiumEffect.NONE;
                 int effectRoll = Math.floorMod(rng.nextInt(10), 10);
                 if (effectRoll == 0) {
                     effect = StartEffect.SILENT;
@@ -586,13 +670,14 @@ public class JugglerEngine implements SlotMachineEngine {
                 }
                 if (!ram.bonusAnnounced && ram.estOutcome.earlyAnnounce()) {
                     ram.bonusAnnounced = true;
+                    this.earlyAnnouncedThisSpin = true;
                     ram.estOutcome = ram.estOutcome.withoutCherry();
                 }
             }
             this.spinOutcome = ram.estOutcome;
         } else {
-            // A bonus flag is already held (GOGO CHANCE); draw small roles scaled by bet count
-            // so 1-bet alignment encounters fewer small roles, matching real Juggler.
+            // A bonus flag is already held (MAGIC! CHANCE); draw small roles scaled by bet count
+            // so 1-bet alignment encounters fewer small roles, matching real Illusion.
             SpinOutcome drawn = (activeSpinBet >= 3 || Math.floorMod(rng.nextInt(3), 3) < activeSpinBet)
                     ? Flag.generate(rng, settingSet.get(settingId))
                     : null;
@@ -684,6 +769,9 @@ public class JugglerEngine implements SlotMachineEngine {
             ram.bonusAnnounced = false;
             ram.bonusFlag = matchedFlag;
             ram.bonusCoinCount = 0;
+            ram.bonusChainSpecial = ram.hasBonusHistory && ram.gamesSinceLastBonus > 0 && ram.gamesSinceLastBonus <= 100;
+            ram.hasBonusHistory = true;
+            ram.gamesSinceLastBonus = 0;
             stats.totalBonusPayOut += matchedFlag.getCoin();
             bonusStarted = true;
         }
@@ -839,6 +927,10 @@ public class JugglerEngine implements SlotMachineEngine {
         ram.replay = false;
         ram.currentBet = 0;
         ram.lastBet = 3;
+        ram.premiumEffect = IllusionPremiumEffect.NONE;
+        ram.gamesSinceLastBonus = 0;
+        ram.bonusChainSpecial = false;
+        ram.hasBonusHistory = false;
         this.activeSpinBet = 3;
         this.lastSpinStartMs = 0L;
         this.highlightFlag = null;
@@ -914,7 +1006,7 @@ public class JugglerEngine implements SlotMachineEngine {
         return reels[pos.getIndex()];
     }
 
-    public synchronized JugglerRamData getRamSnapshot() {
+    public synchronized IllusionRamData getRamSnapshot() {
         return ram.copy();
     }
 

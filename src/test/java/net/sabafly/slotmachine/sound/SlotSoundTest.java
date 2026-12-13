@@ -87,4 +87,77 @@ class SlotSoundTest {
         assertEquals(1, completeCount.get());
         assertEquals(6 + SlotSound.BIG_BGM.getTotalDurationTicks() + 1, completedAtTick.get());
     }
+
+    @Test
+    void notePitchMatchesMinecraftNoteBlockOctaves() {
+        var pling = net.kyori.adventure.key.Key.key("block.note_block.pling");
+        var bass = net.kyori.adventure.key.Key.key("block.note_block.bass");
+        var flute = net.kyori.adventure.key.Key.key("block.note_block.flute");
+        var bell = net.kyori.adventure.key.Key.key("block.note_block.bell");
+
+        assertEquals(0.5f, SlotSound.notePitch(pling, "F#3"), 0.0005f);
+        assertEquals(1.0f, SlotSound.notePitch(pling, "F#4"), 0.0005f);
+        assertEquals(2.0f, SlotSound.notePitch(pling, "F#5"), 0.0005f);
+        assertEquals(0.5f, SlotSound.notePitch(bass, "F#1"), 0.0005f);
+        assertEquals(1.0f, SlotSound.notePitch(flute, "F#5"), 0.0005f);
+        assertEquals(0.5f, SlotSound.notePitch(bell, "F#5"), 0.0005f);
+        assertThrows(IllegalArgumentException.class, () -> SlotSound.notePitch(pling, "G5"));
+        assertThrows(IllegalArgumentException.class, () -> SlotSound.notePitch(pling, "F3"));
+    }
+
+    @Test
+    void illusionVariantBgmsAreFullLengthWithValidPitches() {
+        List<SlotSound> bgms = List.of(
+                SlotSound.MY_ILLUSION_BIG_BGM,
+                SlotSound.MY_ILLUSION_SPECIAL_BGM,
+                SlotSound.FUNKY_BIG_BGM,
+                SlotSound.FUNKY_GUNKAN_BGM,
+                SlotSound.FUNKY_WALTZ_BGM
+        );
+        for (SlotSound bgm : bgms) {
+            assertTrue(bgm.getTotalDurationTicks() >= 240,
+                    "Expected >= 240 ticks (12s), got " + bgm.getTotalDurationTicks());
+            assertTrue(bgm.getNotes().size() >= 100,
+                    "Expected rich multi-track score (>= 100 notes), got " + bgm.getNotes().size());
+            for (SlotSound.Note note : bgm.getNotes()) {
+                assertTrue(note.pitch() >= 0.5f && note.pitch() <= 2.0f,
+                        "Out-of-range pitch: " + note.pitch());
+                assertTrue(note.volume() > 0f, "Non-positive volume");
+                assertTrue(note.delayTicks() >= 0, "Negative delay");
+            }
+        }
+        for (SlotSound win : List.of(
+                SlotSound.MY_ILLUSION_BIG_WIN,
+                SlotSound.FUNKY_BIG_WIN,
+                SlotSound.MY_ILLUSION_BIG_END,
+                SlotSound.FUNKY_BIG_END
+        )) {
+            assertTrue(win.getTotalDurationTicks() >= 40);
+            for (SlotSound.Note note : win.getNotes()) {
+                assertTrue(note.pitch() >= 0.5f && note.pitch() <= 2.0f);
+            }
+        }
+    }
+
+    @Test
+    void exactScoresPreserveTickZeroToTickOneSpacingAtZeroInitialDelay() {
+        List<Integer> scheduledTicks = new ArrayList<>();
+        AtomicInteger completedAtTick = new AtomicInteger(-1);
+
+        SlotSound.FUNKY_DRIFT.schedulePlayback(
+                0,
+                () -> true,
+                () -> completedAtTick.set(scheduledTicks.isEmpty() ? -1 : scheduledTicks.getLast()),
+                (delayTicks, action) -> {
+                    scheduledTicks.add(delayTicks);
+                    action.run();
+                },
+                note -> {}
+        );
+
+        // FUNKY_DRIFT notes sit at relative ticks 0, 1, 2, 3, 4 -> shifted uniformly to 1, 2, 3, 4, 5
+        assertTrue(scheduledTicks.size() >= 6);
+        assertEquals(List.of(1, 2, 3, 4, 5), scheduledTicks.subList(0, 5));
+        assertEquals(1 + SlotSound.FUNKY_DRIFT.getTotalDurationTicks(), scheduledTicks.getLast());
+    }
 }

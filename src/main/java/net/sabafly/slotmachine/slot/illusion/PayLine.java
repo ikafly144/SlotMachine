@@ -1,4 +1,4 @@
-package net.sabafly.slotmachine.slot.juggler;
+package net.sabafly.slotmachine.slot.illusion;
 
 import java.util.List;
 
@@ -32,7 +32,7 @@ public enum PayLine {
     }
 
     /**
-     * Returns active paylines according to real Juggler bet rules:
+     * Returns active paylines according to real Illusion bet rules:
      * 1 bet = center horizontal line only;
      * 2 bet = 3 horizontal lines (top, center, bottom);
      * 3 bet = all 5 lines (3 horizontal + 2 diagonals).

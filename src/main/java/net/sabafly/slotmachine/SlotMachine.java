@@ -24,7 +24,8 @@ import net.sabafly.slotmachine.menu.ExchangeMenu;
 import net.sabafly.slotmachine.menu.PrizeMenu;
 import net.sabafly.slotmachine.slot.counter.ExchangeBoothMachineType;
 import net.sabafly.slotmachine.slot.counter.PrizeCounterMachineType;
-import net.sabafly.slotmachine.slot.juggler.JugglerMachineType;
+import net.sabafly.slotmachine.slot.illusion.IllusionMachineType;
+import net.sabafly.slotmachine.slot.illusion.IllusionVariant;
 import net.sabafly.slotmachine.slot.pachinko.PachinkoMachineType;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.spongepowered.configurate.CommentedConfigurationNode;
@@ -85,7 +86,13 @@ public final class SlotMachine extends JavaPlugin {
         }
 
         this.machineRegistry = new SlotMachineRegistry();
-        this.machineRegistry.register(new JugglerMachineType());
+        this.machineRegistry.register(new IllusionMachineType());
+        this.machineRegistry.register(new IllusionMachineType(IllusionVariant.MY_ILLUSION_V));
+        this.machineRegistry.register(new IllusionMachineType(IllusionVariant.FUNKY_ILLUSION_2));
+        // Legacy DB compatibility aliases for pre-rebrand machine IDs
+        this.machineRegistry.registerAlias(net.kyori.adventure.key.Key.key("slotmachine", "juggler"), IllusionVariant.CLASSIC.typeId());
+        this.machineRegistry.registerAlias(net.kyori.adventure.key.Key.key("slotmachine", "my_juggler_v"), IllusionVariant.MY_ILLUSION_V.typeId());
+        this.machineRegistry.registerAlias(net.kyori.adventure.key.Key.key("slotmachine", "funky_juggler_2"), IllusionVariant.FUNKY_ILLUSION_2.typeId());
         this.machineRegistry.register(new PachinkoMachineType(() -> config.pachinko.ballsPerMedal));
         this.machineRegistry.register(new PrizeCounterMachineType(messageService));
         this.machineRegistry.register(new ExchangeBoothMachineType(messageService));
