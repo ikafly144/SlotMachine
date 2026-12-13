@@ -36,6 +36,22 @@ public interface SlotMachineEngine {
 
     SlotStats getStatsSnapshot();
 
+    default long getGamesSinceLastBonus() {
+        return 0L;
+    }
+
+    default long getNetProfitMedals() {
+        SlotStats s = getStatsSnapshot();
+        return (s.totalPayOut + getCredit() + getTray() + getPayOut()) - s.totalPayIn - s.baselineMedals;
+    }
+
+    default boolean isBonusActiveForChart() {
+        return false;
+    }
+
+    default void resetStats() {
+    }
+
     void addPayout(long amount);
 
     default void addMedals(long medals) {

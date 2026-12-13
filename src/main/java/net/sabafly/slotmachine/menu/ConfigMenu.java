@@ -88,6 +88,23 @@ public class ConfigMenu extends BaseMenu {
                 messages.getList(player, "menu.config-reset-lore")
         ));
 
+        if (machine.type().supportsTallMode()) {
+            inv.setItem(5, button(
+                    Material.PAINTING,
+                    messages.get(player, "menu.config-tall-name"),
+                    "TOGGLE_TALL_MODE",
+                    messages.getList(player, "menu.config-tall-lore",
+                            Placeholder.unparsed("enabled", machine.isTallMode() ? "ON" : "OFF"))
+            ));
+        }
+
+        inv.setItem(6, button(
+                Material.CLOCK,
+                messages.get(player, "menu.config-reset-stats-name"),
+                "RESET_STATS",
+                messages.getList(player, "menu.config-reset-stats-lore")
+        ));
+
         inv.setItem(7, button(
                 Material.PAPER,
                 messages.get(player, "menu.config-info-name"),

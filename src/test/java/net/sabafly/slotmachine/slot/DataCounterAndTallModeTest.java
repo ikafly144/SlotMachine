@@ -1,0 +1,217 @@
+package net.sabafly.slotmachine.slot;
+
+import net.sabafly.slotmachine.database.DatabaseManager;
+import net.sabafly.slotmachine.database.H2MachineRepository;
+import net.sabafly.slotmachine.slot.illusion.IllusionEngine;
+import net.sabafly.slotmachine.slot.illusion.IllusionMachineType;
+import net.sabafly.slotmachine.slot.illusion.IllusionVariant;
+import net.sabafly.slotmachine.slot.pachinko.PachinkoEngine;
+import net.sabafly.slotmachine.slot.pachinko.PachinkoMachineType;
+import net.sabafly.slotmachine.slot.pachinko.PachinkoState;
+import org.junit.jupiter.api.Test;
+
+import java.sql.Connection;
+import java.sql.Statement;
+import java.util.Arrays;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class DataCounterAndTallModeTest {
+
+    @Test
+    void slumpHistoryRecordsCompactsSerializesAndResets() {
+        SlotStats stats = new SlotStats();
+        for (int g = 1; g <= 150; g++) {
+            stats.totalGameCount = g;
+            long net = (g % 25 == 0) ? g * 10L : -g * 2L;
+            stats.recordSlumpPoint(g, net, g % 25 == 0);
+        }
+
+        assertFalse(stats.slumpHistory.isEmpty());
+        assertTrue(stats.slumpHistory.size() <= SlotStats.MAX_SLUMP_POINTS);
+        assertEquals(150L, stats.slumpHistory.getLast().gameCount());
+
+        String json = stats.serializeHistoryJson();
+        SlotStats restored = new SlotStats();
+        restored.loadHistoryJson(json);
+        assertEquals(stats.slumpHistory, restored.slumpHistory);
+
+        // Legacy array JSON format remains readable
+        SlotStats legacyParsed = new SlotStats();
+        legacyParsed.loadHistoryJson("[{\"g\":10,\"n\":-30},{\"g\":50,\"n\":120}]");
+        assertEquals(2, legacyParsed.slumpHistory.size());
+        assertEquals(0L, legacyParsed.baselineMedals);
+        assertEquals(120L, legacyParsed.slumpHistory.getLast().netMedals());
+
+        restored.reset(57L);
+        assertTrue(restored.slumpHistory.isEmpty());
+        assertEquals(0L, restored.totalGameCount);
+        assertEquals(0L, restored.totalPayIn);
+        assertEquals(0L, restored.totalPayOut);
+        assertEquals(57L, restored.baselineMedals);
+    }
+
+    @Test
+    void databasePersistsTallModeAndHistoryAndMigratesLegacySchema() throws Exception {
+        String jdbcUrl = "jdbc:h2:mem:tall_mode_test_" + UUID.randomUUID() + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
+        try (DatabaseManager db = new DatabaseManager(jdbcUrl)) {
+            H2MachineRepository repo = new H2MachineRepository(db);
+            UUID id = UUID.randomUUID();
+            SlotStats stats = new SlotStats();
+            stats.totalPayIn = 200L;
+            stats.totalPayOut = 450L;
+            stats.totalGameCount = 120L;
+            stats.totalBonusCount = 2;
+            stats.totalBigBonusCount = 1;
+            stats.baselineMedals = 57L;
+            stats.recordSlumpPoint(0L, 0L, true);
+            stats.recordSlumpPoint(60L, -90L, false);
+            stats.recordSlumpPoint(120L, 250L, true);
+
+            MachineRecord rec = new MachineRecord(
+                    id, "world", 10, 64, -5, "NORTH",
+                    false, true, IllusionVariant.MY_ILLUSION_V.typeId(), 6,
+                    12L, 0L, 0L, 120L, "{}", stats, true
+            );
+            repo.save(rec);
+
+            Optional<MachineRecord> loadedOpt = repo.findById(id);
+            assertTrue(loadedOpt.isPresent());
+            MachineRecord loaded = loadedOpt.get();
+            assertTrue(loaded.tallMode());
+            assertEquals(57L, loaded.stats().baselineMedals);
+            assertEquals(3, loaded.stats().slumpHistory.size());
+            assertEquals(250L, loaded.stats().slumpHistory.getLast().netMedals());
+
+            // Occupancy check must detect both base (y=64) and upper (y=65) of a tall machine
+            assertTrue(repo.existsOccupying("world", 10, 64, -5));
+            assertTrue(repo.existsOccupying("world", 10, 65, -5));
+            assertFalse(repo.existsOccupying("world", 10, 66, -5));
+        }
+
+        // Legacy schema without tall_mode / stats_history_json should auto-migrate
+        String legacyUrl = "jdbc:h2:mem:legacy_mig_" + UUID.randomUUID() + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
+        try (Connection raw = java.sql.DriverManager.getConnection(legacyUrl);
+             Statement st = raw.createStatement()) {
+            st.execute("""
+                    CREATE TABLE slot_machines (
+                        id VARCHAR(36) PRIMARY KEY,
+                        world_name VARCHAR(128) NOT NULL,
+                        x INT NOT NULL,
+                        y INT NOT NULL,
+                        z INT NOT NULL,
+                        facing VARCHAR(16) NOT NULL,
+                        frame_visible BOOLEAN NOT NULL DEFAULT TRUE,
+                        frame_glowing BOOLEAN NOT NULL DEFAULT FALSE,
+                        machine_type VARCHAR(128) NOT NULL,
+                        setting_id INT NOT NULL,
+                        coin BIGINT NOT NULL DEFAULT 0,
+                        tray BIGINT NOT NULL DEFAULT 0,
+                        pay_out BIGINT NOT NULL DEFAULT 0,
+                        game_count BIGINT NOT NULL DEFAULT 0,
+                        state_json TEXT,
+                        total_pay_in BIGINT NOT NULL DEFAULT 0,
+                        total_pay_out BIGINT NOT NULL DEFAULT 0,
+                        total_game_count BIGINT NOT NULL DEFAULT 0,
+                        total_bonus_count INT NOT NULL DEFAULT 0,
+                        total_bonus_pay_out INT NOT NULL DEFAULT 0,
+                        total_big_bonus_count INT NOT NULL DEFAULT 0
+                    )
+                    """);
+            st.execute("""
+                    INSERT INTO slot_machines (id, world_name, x, y, z, facing, machine_type, setting_id)
+                    VALUES ('11111111-1111-1111-1111-111111111111', 'world', 1, 64, 1, 'SOUTH', 'slotmachine:illusion', 3)
+                    """);
+        }
+        try (DatabaseManager migratedDb = new DatabaseManager(legacyUrl)) {
+            H2MachineRepository repo = new H2MachineRepository(migratedDb);
+            Optional<MachineRecord> migrated = repo.findById(UUID.fromString("11111111-1111-1111-1111-111111111111"));
+            assertTrue(migrated.isPresent());
+            assertFalse(migrated.get().tallMode());
+            assertTrue(migrated.get().stats().slumpHistory.isEmpty());
+        }
+    }
+
+    @Test
+    void resetStatsPreservesHeldMedalsAsBaselineForIllusionAndPachinko() {
+        IllusionMachineType myType = new IllusionMachineType(IllusionVariant.MY_ILLUSION_V);
+        SlotStats stats = new SlotStats();
+        stats.totalPayIn = 100L;
+        IllusionEngine illusion = (IllusionEngine) myType.createEngine(6, 50L, 7L, 0L, 30L, null, stats);
+
+        illusion.resetStats();
+        assertEquals(0L, illusion.getNetProfitMedals());
+        assertEquals(57L, illusion.getStatsSnapshot().baselineMedals);
+
+        // Borrowing another 57 medals without playing must keep net profit at 0
+        illusion.addPayInStat(57L);
+        illusion.addPayout(57L);
+        assertEquals(0L, illusion.getNetProfitMedals());
+
+        // Reloading from serialized history preserves baseline
+        String histJson = illusion.getStatsSnapshot().serializeHistoryJson();
+        SlotStats reloadedStats = illusion.getStatsSnapshot();
+        reloadedStats.loadHistoryJson(histJson);
+        IllusionEngine reloaded = (IllusionEngine) myType.createEngine(
+                6, illusion.getCredit(), illusion.getTray(), illusion.getPayOut(), 0L, illusion.serializeState(), reloadedStats);
+        assertEquals(0L, reloaded.getNetProfitMedals());
+
+        // Pachinko baseline + gamesSinceLastBonus + isBonusActiveForChart
+        PachinkoMachineType pType = new PachinkoMachineType(() -> 5);
+        PachinkoState pState = new PachinkoState();
+        pState.coin = 25; // 5 medals worth of balls
+        pState.gamesSinceLastBonus = 18;
+        pState.phase = PachinkoState.Phase.JACKPOT_ROUND;
+        SlotStats pStats = new SlotStats();
+        pStats.totalPayIn = 20L;
+        PachinkoEngine pachinko = (PachinkoEngine) pType.createEngine(
+                3, pState.coin, 0L, 0L, 18L, pState.toJson(), pStats);
+
+        assertEquals(18L, pachinko.getGamesSinceLastBonus());
+        assertTrue(pachinko.isBonusActiveForChart());
+
+        pachinko.resetStats();
+        assertEquals(0L, pachinko.getNetProfitMedals());
+        assertEquals(5L, pachinko.getStatsSnapshot().baselineMedals);
+
+        pachinko.resetRam();
+        assertEquals(0L, pachinko.getGamesSinceLastBonus());
+        assertFalse(pachinko.isBonusActiveForChart());
+    }
+
+    @Test
+    void dataCounterRendererDrawsDistinctPagesAndHandlesSupportsTallMode() {
+        IllusionMachineType myType = new IllusionMachineType(IllusionVariant.MY_ILLUSION_V);
+        PachinkoMachineType pachinkoType = new PachinkoMachineType(() -> 5);
+        assertTrue(myType.supportsTallMode());
+        assertTrue(pachinkoType.supportsTallMode());
+
+        SlotStats stats = new SlotStats();
+        stats.totalPayIn = 300L;
+        stats.totalPayOut = 580L;
+        stats.totalGameCount = 250L;
+        stats.totalBonusCount = 3;
+        stats.totalBigBonusCount = 2;
+        stats.recordSlumpPoint(0L, 0L, true);
+        stats.recordSlumpPoint(100L, -150L, false);
+        stats.recordSlumpPoint(180L, 120L, true);
+        stats.recordSlumpPoint(250L, 280L, true);
+
+        IllusionEngine engine = (IllusionEngine) myType.createEngine(6, 15L, 0L, 0L, 250L, null, stats);
+        DataCounterRenderer renderer = new DataCounterRenderer();
+
+        byte[] page0 = renderer.render(myType, engine, 10L, 0);
+        byte[] page1 = renderer.render(myType, engine, 10L, 1);
+
+        assertEquals(128 * 128, page0.length);
+        assertEquals(128 * 128, page1.length);
+        assertFalse(Arrays.equals(page0, page1));
+
+        // Reset stats clears slump history and counters
+        engine.resetStats();
+        assertEquals(0L, engine.getStatsSnapshot().totalGameCount);
+        assertTrue(engine.getStatsSnapshot().slumpHistory.isEmpty());
+    }
+}

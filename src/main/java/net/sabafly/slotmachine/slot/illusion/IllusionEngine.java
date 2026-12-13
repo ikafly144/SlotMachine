@@ -745,6 +745,7 @@ public class IllusionEngine implements SlotMachineEngine {
         }
 
         if (matchedFlag == null) {
+            stats.recordSlumpPoint(stats.totalGameCount, getNetProfitMedals(), false);
             return new StopResult(true, true, null, bonusAnnouncedNow, false, true, false, boundStopped);
         }
 
@@ -775,6 +776,7 @@ public class IllusionEngine implements SlotMachineEngine {
             stats.totalBonusPayOut += matchedFlag.getCoin();
             bonusStarted = true;
         }
+        stats.recordSlumpPoint(stats.totalGameCount, getNetProfitMedals(), bonusStarted);
         return new StopResult(true, true, matchedFlag, bonusAnnouncedNow, bonusStarted, false, false, boundStopped);
     }
 
@@ -1013,6 +1015,31 @@ public class IllusionEngine implements SlotMachineEngine {
     @Override
     public synchronized SlotStats getStatsSnapshot() {
         return stats.copy();
+    }
+
+    @Override
+    public synchronized long getGamesSinceLastBonus() {
+        return ram.gamesSinceLastBonus;
+    }
+
+    private long currentHeldMedals() {
+        long activeBet = ram.replay ? 0L : ram.currentBet;
+        return ram.coin + ram.tray + ram.payOut + activeBet;
+    }
+
+    @Override
+    public synchronized long getNetProfitMedals() {
+        return (stats.totalPayOut + currentHeldMedals()) - stats.totalPayIn - stats.baselineMedals;
+    }
+
+    @Override
+    public synchronized boolean isBonusActiveForChart() {
+        return isBonusNow();
+    }
+
+    @Override
+    public synchronized void resetStats() {
+        stats.reset(currentHeldMedals());
     }
 
     public synchronized @Nullable PayLine getHighlightLine() {

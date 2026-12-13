@@ -92,10 +92,36 @@ public class DatabaseManager implements AutoCloseable {
                         total_game_count BIGINT NOT NULL DEFAULT 0,
                         total_bonus_count INT NOT NULL DEFAULT 0,
                         total_bonus_pay_out INT NOT NULL DEFAULT 0,
-                        total_big_bonus_count INT NOT NULL DEFAULT 0
+                        total_big_bonus_count INT NOT NULL DEFAULT 0,
+                        tall_mode BOOLEAN NOT NULL DEFAULT FALSE,
+                        stats_history_json TEXT
                     )
                     """);
+            ensureColumnExists(conn, stmt, "slot_machines", "tall_mode", "BOOLEAN NOT NULL DEFAULT FALSE");
+            ensureColumnExists(conn, stmt, "slot_machines", "stats_history_json", "TEXT");
             ensureLocationIndex(stmt);
+        }
+    }
+
+    private void ensureColumnExists(Connection conn, Statement stmt, String tableName, String columnName, String columnDef) throws SQLException {
+        var meta = conn.getMetaData();
+        String catalog = conn.getCatalog();
+        String schema = conn.getSchema();
+        boolean found = false;
+        for (String t : new String[]{tableName, tableName.toUpperCase()}) {
+            try (var rs = meta.getColumns(catalog, schema, t, null)) {
+                while (rs.next()) {
+                    String col = rs.getString("COLUMN_NAME");
+                    if (col != null && col.equalsIgnoreCase(columnName)) {
+                        found = true;
+                        break;
+                    }
+                }
+            }
+            if (found) break;
+        }
+        if (!found) {
+            stmt.execute("ALTER TABLE " + tableName + " ADD COLUMN " + columnName + " " + columnDef);
         }
     }
 

@@ -20,6 +20,28 @@ public record MachineRecord(
         long payOut,
         long gameCount,
         String stateJson,
-        SlotStats stats
+        SlotStats stats,
+        boolean tallMode
 ) {
+    public MachineRecord(
+            UUID id,
+            String worldName,
+            int x,
+            int y,
+            int z,
+            String facing,
+            boolean frameVisible,
+            boolean frameGlowing,
+            Key machineType,
+            int settingId,
+            long coin,
+            long tray,
+            long payOut,
+            long gameCount,
+            String stateJson,
+            SlotStats stats
+    ) {
+        this(id, worldName, x, y, z, facing, frameVisible, frameGlowing, machineType,
+                settingId, coin, tray, payOut, gameCount, stateJson, stats, false);
+    }
 }

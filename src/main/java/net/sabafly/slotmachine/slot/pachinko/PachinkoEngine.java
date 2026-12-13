@@ -633,6 +633,36 @@ public class PachinkoEngine implements SlotMachineEngine {
         return stats.copy();
     }
 
+    private long currentHeldMedals() {
+        long rate = Math.max(1L, getBallsPerMedal());
+        long currentBalls = state.coin + state.tray + state.payOut + animator.activeBallCount();
+        return currentBalls / rate;
+    }
+
+    @Override
+    public synchronized long getGamesSinceLastBonus() {
+        return state.gamesSinceLastBonus;
+    }
+
+    @Override
+    public synchronized boolean isBonusActiveForChart() {
+        return state.phase == PachinkoState.Phase.STREAK_CUTIN
+                || state.phase == PachinkoState.Phase.JACKPOT_INTRO
+                || state.phase == PachinkoState.Phase.ROUND_PROMOTE
+                || state.phase == PachinkoState.Phase.JACKPOT_ROUND
+                || state.phase == PachinkoState.Phase.JACKPOT_END;
+    }
+
+    @Override
+    public synchronized long getNetProfitMedals() {
+        return (stats.totalPayOut + currentHeldMedals()) - stats.totalPayIn - stats.baselineMedals;
+    }
+
+    @Override
+    public synchronized void resetStats() {
+        stats.reset(currentHeldMedals());
+    }
+
     @Override
     public synchronized void addPayout(long amount) {
         if (amount > 0) {
@@ -760,6 +790,7 @@ public class PachinkoEngine implements SlotMachineEngine {
         state.tray = 0;
         state.payOut = 0;
         state.gameCount = 0;
+        state.gamesSinceLastBonus = 0;
         state.shooting = false;
         state.shootLane = PachinkoState.ShootLane.LEFT;
         state.mode = PachinkoState.Mode.NORMAL;
@@ -1516,7 +1547,9 @@ public class PachinkoEngine implements SlotMachineEngine {
         state.witherEffectTicks = 0;
         state.leftShootWarningTicks = 0;
 
+        state.gamesSinceLastBonus = 0;
         stats.totalBonusCount++;
+        stats.recordSlumpPoint(stats.totalGameCount, getNetProfitMedals(), true);
         if (state.currentSpinRounds >= PachinkoSpec.BIG_ROUNDS) {
             stats.totalBigBonusCount++;
         }
@@ -1663,7 +1696,9 @@ public class PachinkoEngine implements SlotMachineEngine {
 
     private void startDigitalSpin(PachinkoStaging.ReserveEntry entry, boolean consumesSt, RandomGenerator rng) {
         state.gameCount++;
+        state.gamesSinceLastBonus++;
         stats.totalGameCount++;
+        stats.recordSlumpPoint(stats.totalGameCount, getNetProfitMedals(), false);
         state.currentSpinConsumesSt = consumesSt;
 
         PachinkoStaging.ReserveEntry active = entry;

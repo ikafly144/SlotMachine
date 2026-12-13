@@ -67,6 +67,11 @@ public class PachinkoMachineType implements SlotMachineType {
     }
 
     @Override
+    public boolean supportsTallMode() {
+        return true;
+    }
+
+    @Override
     public SlotMachineRenderer renderer() {
         return renderer;
     }
