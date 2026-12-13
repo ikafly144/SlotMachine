@@ -48,6 +48,21 @@ public class JugglerScreenRenderer implements SlotMachineRenderer {
     private static final BufferedImage LIGHTING_IMG = loadImage("/assets/lighting.png");
     private static final BufferedImage GOGO_IMG = loadImage("/assets/gogo.png");
     private static final BufferedImage SHADOW_IMG = loadImage("/assets/shadow.png");
+
+    // Dedicated pixel-art assets for My Juggler V
+    private static final BufferedImage MY_BASE_IMG = loadImage("/assets/my_juggler_v/base.png");
+    private static final BufferedImage MY_LIGHTING_IMG = loadImage("/assets/my_juggler_v/lighting.png");
+    private static final BufferedImage MY_GOGO_IMG = loadImage("/assets/my_juggler_v/gogo.png");
+    private static final BufferedImage MY_REPLAY_IMG = loadImage("/assets/my_juggler_v/replay_icon.png");
+    private static final BufferedImage MY_SEVEN_IMG = loadImage("/assets/my_juggler_v/seven_icon.png");
+
+    // Dedicated pixel-art assets for Funky Juggler 2
+    private static final BufferedImage FUNKY_BASE_IMG = loadImage("/assets/funky_juggler_2/base.png");
+    private static final BufferedImage FUNKY_LIGHTING_IMG = loadImage("/assets/funky_juggler_2/lighting.png");
+    private static final BufferedImage FUNKY_GOGO_IMG = loadImage("/assets/funky_juggler_2/gogo.png");
+    private static final BufferedImage FUNKY_REPLAY_IMG = loadImage("/assets/funky_juggler_2/replay_icon.png");
+    private static final BufferedImage FUNKY_SEVEN_IMG = loadImage("/assets/funky_juggler_2/seven_icon.png");
+
     private static final EnumMap<WheelPattern, BufferedImage> PATTERN_IMAGES = new EnumMap<>(WheelPattern.class);
 
     static {
@@ -58,6 +73,61 @@ public class JugglerScreenRenderer implements SlotMachineRenderer {
         PATTERN_IMAGES.put(WheelPattern.CLOWN, loadImage("/assets/clown_icon.png"));
         PATTERN_IMAGES.put(WheelPattern.BAR, loadImage("/assets/bar_icon.png"));
         PATTERN_IMAGES.put(WheelPattern.REPLAY, loadImage("/assets/replay_icon.png"));
+    }
+
+    private static BufferedImage baseImageFor(JugglerVariant variant) {
+        return switch (variant) {
+            case MY_JUGGLER_V -> MY_BASE_IMG;
+            case FUNKY_JUGGLER_2 -> FUNKY_BASE_IMG;
+            case CLASSIC -> BASE_IMG;
+        };
+    }
+
+    private static BufferedImage lightingImageFor(JugglerVariant variant) {
+        return switch (variant) {
+            case MY_JUGGLER_V -> MY_LIGHTING_IMG;
+            case FUNKY_JUGGLER_2 -> FUNKY_LIGHTING_IMG;
+            case CLASSIC -> LIGHTING_IMG;
+        };
+    }
+
+    private static BufferedImage patternImageFor(JugglerVariant variant, WheelPattern pattern) {
+        if (variant == JugglerVariant.MY_JUGGLER_V) {
+            if (pattern == WheelPattern.REPLAY) return MY_REPLAY_IMG;
+            if (pattern == WheelPattern.SEVEN) return MY_SEVEN_IMG;
+        } else if (variant == JugglerVariant.FUNKY_JUGGLER_2) {
+            if (pattern == WheelPattern.REPLAY) return FUNKY_REPLAY_IMG;
+            if (pattern == WheelPattern.SEVEN) return FUNKY_SEVEN_IMG;
+        }
+        return PATTERN_IMAGES.get(pattern);
+    }
+
+    private static BufferedImage tintImage(BufferedImage source, Color tint) {
+        BufferedImage out = new BufferedImage(source.getWidth(), source.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        float tr = tint.getRed() / 255.0f;
+        float tg = tint.getGreen() / 255.0f;
+        float tb = tint.getBlue() / 255.0f;
+        for (int y = 0; y < source.getHeight(); y++) {
+            for (int x = 0; x < source.getWidth(); x++) {
+                int argb = source.getRGB(x, y);
+                int a = (argb >>> 24) & 0xFF;
+                if (a == 0) continue;
+                int r = (argb >>> 16) & 0xFF;
+                int g = (argb >>> 8) & 0xFF;
+                int b = argb & 0xFF;
+                // Keep bright white text crisp while tinting the glowing aura
+                int lum = (r + g + b) / 3;
+                if (lum > 235) {
+                    out.setRGB(x, y, argb);
+                } else {
+                    int nr = Math.min(255, Math.round(lum * tr * 1.4f));
+                    int ng = Math.min(255, Math.round(lum * tg * 1.4f));
+                    int nb = Math.min(255, Math.round(lum * tb * 1.4f));
+                    out.setRGB(x, y, (a << 24) | (nr << 16) | (ng << 8) | nb);
+                }
+            }
+        }
+        return out;
     }
 
     private static BufferedImage loadImage(String path) {
@@ -120,12 +190,9 @@ public class JugglerScreenRenderer implements SlotMachineRenderer {
         JugglerRamData ram = engine.getRamSnapshot();
         JugglerPremiumEffect premium = ram.premiumEffect != null ? ram.premiumEffect : JugglerPremiumEffect.NONE;
 
-        canvas.drawImage(BASE_IMG, 0, 0);
-        if (variant != JugglerVariant.CLASSIC) {
-            renderVariantCabinetTheme(canvas, variant, ram, premium, tick);
-        }
+        canvas.drawImage(baseImageFor(variant), 0, 0);
         canvas.drawImage(renderReels(engine, tick), 16, 16);
-        canvas.drawImage(LIGHTING_IMG, 0, 0);
+        canvas.drawImage(lightingImageFor(variant), 0, 0);
 
         if (variant == JugglerVariant.MY_JUGGLER_V) {
             renderMyJugglerCentralLamp(canvas, ram.bonusAnnounced, premium, tick);
@@ -233,51 +300,15 @@ public class JugglerScreenRenderer implements SlotMachineRenderer {
     /**
      * Draws a crisp 3x5 pixel bitmap glyph directly onto the map canvas.
      */
-    private void renderVariantCabinetTheme(
-            MapCanvas canvas,
-            JugglerVariant variant,
-            JugglerRamData ram,
-            JugglerPremiumEffect premium,
-            long tick
-    ) {
-        if (variant == JugglerVariant.MY_JUGGLER_V) {
-            // Royal purple / deep violet header & lower panel bezel
-            canvas.fillRect(0, 0, 128, 15, new Color(0x28, 0x10, 0x3C));
-            canvas.fillRect(0, 14, 128, 2, new Color(0xB8, 0x4C, 0xD8));
-            canvas.fillRect(0, 91, 128, 37, new Color(0x1E, 0x0C, 0x2E));
-            canvas.drawRect(2, 92, 123, 34, new Color(0x88, 0x38, 0xB8));
-        } else if (variant == JugglerVariant.FUNKY_JUGGLER_2) {
-            // Jet black + neon magenta/crimson header & lower panel bezel
-            boolean blackout = ram.bonusAnnounced
-                    && premium == JugglerPremiumEffect.FUNKY_GAKO_MACHINEGUN
-                    && (tick % 4 == 0);
-            Color headerBg = blackout ? new Color(0x0A, 0x04, 0x0C) : new Color(0x1C, 0x08, 0x18);
-            Color accent = (ram.bonusAnnounced && premium.isFunkyRapidFlash() && (tick / 2) % 2 == 0)
-                    ? new Color(0xFF, 0xF0, 0x30)
-                    : new Color(0xFF, 0x24, 0x88);
-            canvas.fillRect(0, 0, 128, 15, headerBg);
-            canvas.fillRect(0, 14, 128, 2, accent);
-            canvas.fillRect(0, 91, 128, 37, new Color(0x14, 0x06, 0x12));
-            canvas.drawRect(2, 92, 123, 34, accent);
-        }
-    }
-
     private void renderMyJugglerCentralLamp(
             MapCanvas canvas,
             boolean lit,
             JugglerPremiumEffect premium,
             long tick
     ) {
-        // Signature My Juggler V large central GOGO! window (x=28..99, y=94..123)
-        canvas.fillRect(28, 94, 72, 30, new Color(0x12, 0x08, 0x1C));
-        canvas.drawRect(28, 94, 71, 29, new Color(0xD8, 0x88, 0xFF));
-        canvas.fillRect(30, 96, 68, 26, new Color(0x0A, 0x06, 0x12));
-
         if (!lit) {
-            drawMiniString(canvas, 44, 106, "MY JUG V", new Color(0x3E, 0x28, 0x52));
             return;
         }
-
         Color glowColor = switch (premium) {
             case MY_RAINBOW -> {
                 Color[] rainbow = {
@@ -299,22 +330,15 @@ public class JugglerScreenRenderer implements SlotMachineRenderer {
         int stepPhase = premium == JugglerPremiumEffect.MY_STEP_UP ? (int) ((tick / 6) % 3) : 2;
         canvas.drawRect(30, 96, 67, 25, glowColor);
         if (stepPhase >= 1) {
-            canvas.fillRect(32, 98, 64, 22, new Color(
-                    Math.min(255, glowColor.getRed() / 3),
-                    Math.min(255, glowColor.getGreen() / 3),
-                    Math.min(255, glowColor.getBlue() / 3)
-            ));
-            drawMiniString(canvas, 49, 101, "GOGO!", Color.WHITE);
-        }
-        if (stepPhase >= 2) {
-            drawMiniString(canvas, 47, 111, "CHANCE", glowColor);
+            BufferedImage lamp = (premium == JugglerPremiumEffect.NONE)
+                    ? MY_GOGO_IMG
+                    : tintImage(MY_GOGO_IMG, glowColor);
+            canvas.drawImage(lamp, 32, 97);
         }
         if (premium == JugglerPremiumEffect.MY_TORAPPI) {
-            // Golden paw/hat indicators flanking the central window
-            canvas.fillRect(10, 102, 12, 12, new Color(0xFF, 0xA8, 0x18));
-            drawMiniGlyph(canvas, 14, 105, 'T', new Color(0x28, 0x10, 0x00));
-            canvas.fillRect(106, 102, 12, 12, new Color(0xFF, 0xA8, 0x18));
-            drawMiniGlyph(canvas, 110, 105, 'T', new Color(0x28, 0x10, 0x00));
+            // Highlight flanking Torappi paw touch pads in gold
+            canvas.drawRect(7, 99, 18, 20, new Color(0xFF, 0xD8, 0x40));
+            canvas.drawRect(102, 99, 18, 20, new Color(0xFF, 0xD8, 0x40));
         }
     }
 
@@ -324,11 +348,11 @@ public class JugglerScreenRenderer implements SlotMachineRenderer {
             JugglerPremiumEffect premium,
             long tick
     ) {
-        // Left-bottom GOGO! lamp (with rapid strobe on Funky premiums)
+        // Left-bottom dedicated Funky GOGO! lamp
         if (lit) {
             boolean showLamp = !premium.isFunkyRapidFlash() || ((tick / 2) % 2 == 0);
             if (showLamp) {
-                canvas.drawImage(GOGO_IMG, 0, 47);
+                canvas.drawImage(FUNKY_GOGO_IMG, 0, 47);
             }
             if (premium == JugglerPremiumEffect.FUNKY_ELEKI || premium == JugglerPremiumEffect.FUNKY_GAKO_MACHINEGUN) {
                 Color spark = ((tick / 2) % 2 == 0) ? new Color(0xFF, 0xF0, 0x20) : new Color(0x30, 0xF0, 0xFF);
@@ -336,25 +360,20 @@ public class JugglerScreenRenderer implements SlotMachineRenderer {
             }
         }
 
-        // Funky lower panel: 7-segment display + Marokichi / Funky emblem (y=94..123)
-        canvas.fillRect(12, 95, 48, 28, new Color(0x0E, 0x06, 0x10));
-        canvas.drawRect(12, 95, 47, 27, new Color(0xFF, 0x30, 0x90));
-        canvas.fillRect(68, 95, 48, 28, new Color(0x0E, 0x06, 0x10));
-        canvas.drawRect(68, 95, 47, 27, new Color(0xFF, 0xC8, 0x20));
-
+        // Dynamic LED contents inside dedicated 7-segment & Marokichi housings
         if (!lit) {
-            drawMiniString(canvas, 22, 106, "7-SEG", new Color(0x54, 0x24, 0x38));
-            drawMiniString(canvas, 76, 106, "FUNKY 2", new Color(0x64, 0x48, 0x20));
+            drawMiniString(canvas, 20, 106, "8 8 8", new Color(0x3C, 0x16, 0x24));
+            drawMiniString(canvas, 76, 108, "FUNKY 2", new Color(0x90, 0x48, 0x68));
             return;
         }
 
         boolean flash = (tick / 2) % 2 == 0;
         if (premium == JugglerPremiumEffect.FUNKY_SEVEN_SEG) {
             Color segColor = flash ? new Color(0xFF, 0x30, 0x30) : new Color(0xFF, 0xE8, 0x30);
-            drawMiniString(canvas, 22, 106, "7 7 7", segColor);
+            drawMiniString(canvas, 20, 106, "7 7 7", segColor);
         } else {
             Color segColor = flash ? new Color(0xFF, 0x40, 0xC0) : new Color(0x40, 0xF0, 0xFF);
-            drawMiniString(canvas, 24, 106, "GOGO!", segColor);
+            drawMiniString(canvas, 22, 106, "GOGO!", segColor);
         }
 
         String badge = switch (premium) {
@@ -366,7 +385,7 @@ public class JugglerScreenRenderer implements SlotMachineRenderer {
             default -> "FUNKY!";
         };
         Color badgeColor = flash ? new Color(0xFF, 0xE8, 0x20) : new Color(0xFF, 0x50, 0xB8);
-        drawMiniString(canvas, 78, 106, badge, badgeColor);
+        drawMiniString(canvas, 78, 108, badge, badgeColor);
     }
 
     private static void drawMiniString(MapCanvas canvas, int x, int y, String text, Color color) {
@@ -437,6 +456,7 @@ public class JugglerScreenRenderer implements SlotMachineRenderer {
         BufferedImage combined = new BufferedImage(totalW, totalH, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = combined.createGraphics();
 
+        JugglerVariant variant = engine.getVariant();
         long nowMs = System.currentTimeMillis();
         Flag highlightFlag = engine.getHighlightFlag();
         PayLine highlightLine = engine.getHighlightLine();
@@ -450,11 +470,11 @@ public class JugglerScreenRenderer implements SlotMachineRenderer {
                     : reel.getBoundPixelOffset(nowMs);
 
             if (pixelOffset > 0) {
-                g.drawImage(PATTERN_IMAGES.get(reel.getPattern(3)), drawX, pixelOffset - REEL_STRIDE, null);
+                g.drawImage(patternImageFor(variant, reel.getPattern(3)), drawX, pixelOffset - REEL_STRIDE, null);
             }
             for (int i = 0; i < 3; i++) {
                 int y = i * REEL_STRIDE + pixelOffset;
-                g.drawImage(PATTERN_IMAGES.get(reel.getPattern(2 - i)), drawX, y, null);
+                g.drawImage(patternImageFor(variant, reel.getPattern(2 - i)), drawX, y, null);
                 if (!reel.isRunning()
                         && drawShadow
                         && highlightLine.get(pos) == 2 - i
@@ -463,7 +483,7 @@ public class JugglerScreenRenderer implements SlotMachineRenderer {
                 }
             }
             if (pixelOffset < 0) {
-                g.drawImage(PATTERN_IMAGES.get(reel.getPattern(-1)), drawX, 3 * REEL_STRIDE + pixelOffset, null);
+                g.drawImage(patternImageFor(variant, reel.getPattern(-1)), drawX, 3 * REEL_STRIDE + pixelOffset, null);
             }
         }
         g.dispose();
