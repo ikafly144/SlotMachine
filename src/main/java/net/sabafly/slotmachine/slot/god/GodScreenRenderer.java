@@ -217,12 +217,11 @@ public class GodScreenRenderer implements SlotMachineRenderer {
         int[] digits = (st.phase == GodState.Phase.G_STOP) ? st.gStopDigits : st.lcdDigits;
         boolean spinning = engine.getStatus() == SlotStatus.PLAYING;
         for (int i = 0; i < 3; i++) {
-            int dx = 22 + i * 30;
+            int dx = 16 + i * 36;
             int val = (spinning && engine.getReel(i).isRunning())
                     ? (1 + (int) ((tick + i * 3) % 7))
                     : digits[i];
-            Color digitColor = (val == 7) ? RED_GLOW : (val == 8 || val == 9 ? GOLD_BRIGHT : GOLD);
-            drawLargeLcdDigit(canvas, dx, 18, val, digitColor);
+            drawLargeLcdDigit(canvas, dx, 16, val);
         }
 
         // Role history 5 slots at bottom of LCD (y=49..57)
@@ -362,24 +361,186 @@ public class GodScreenRenderer implements SlotMachineRenderer {
         return combined;
     }
 
-    private static void drawLargeLcdDigit(MapCanvas canvas, int x, int y, int val, Color color) {
-        char ch = switch (val) {
-            case 8 -> 'V';
-            case 9 -> 'S';
-            default -> (char) ('0' + Math.max(0, Math.min(9, val)));
-        };
-        int[] rows = glyphRows(ch);
-        int scaleX = 5;
-        int scaleY = 4;
-        for (int r = 0; r < rows.length; r++) {
-            int bits = rows[r];
-            for (int c = 0; c < 3; c++) {
-                if ((bits & (1 << (2 - c))) != 0) {
-                    canvas.fillRect(x + c * scaleX + 1, y + r * scaleY + 1, scaleX, scaleY, new Color(0x18, 0x0C, 0x04));
-                    canvas.fillRect(x + c * scaleX, y + r * scaleY, scaleX, scaleY, color);
+    /**
+     * Draws bold, thick-stroke Million God style metallic LCD digits (24x24px)
+     * with dark outline, drop shadow, and 3-tone vertical metallic gradient.
+     */
+    private static void drawLargeLcdDigit(MapCanvas canvas, int x, int y, int val) {
+        String[] bitmap = largeDigitBitmap(val);
+        Color[] palette = largeDigitPalette(val);
+        Color shadow = new Color(0x10, 0x08, 0x06);
+        Color outline = new Color(0x24, 0x10, 0x08);
+        int h = bitmap.length;
+        int w = bitmap[0].length();
+        int scale = 3;
+
+        // 1. Drop shadow + outline pass
+        for (int r = 0; r < h; r++) {
+            for (int c = 0; c < w; c++) {
+                if (bitmap[r].charAt(c) == '1') {
+                    int px = x + c * scale;
+                    int py = y + r * scale;
+                    canvas.fillRect(px + 2, py + 2, scale, scale, shadow);
+                    canvas.fillRect(px - 1, py - 1, scale + 2, scale + 2, outline);
                 }
             }
         }
+
+        // 2. Metallic vertical gradient fill + top-left bevel highlight
+        for (int r = 0; r < h; r++) {
+            Color fill = palette[Math.min(palette.length - 1, (r * palette.length) / h)];
+            for (int c = 0; c < w; c++) {
+                if (bitmap[r].charAt(c) == '1') {
+                    int px = x + c * scale;
+                    int py = y + r * scale;
+                    canvas.fillRect(px, py, scale, scale, fill);
+                    boolean topEmpty = (r == 0 || bitmap[r - 1].charAt(c) != '1');
+                    if (topEmpty) {
+                        canvas.fillRect(px, py, scale, 1, palette[0]);
+                    }
+                }
+            }
+        }
+    }
+
+    private static Color[] largeDigitPalette(int val) {
+        if (val == 7) {
+            return new Color[]{
+                    new Color(0xFF, 0xD8, 0xB8),
+                    new Color(0xFF, 0x48, 0x38),
+                    new Color(0xE0, 0x18, 0x1C),
+                    new Color(0x98, 0x0C, 0x12)
+            };
+        }
+        if (val == 8 || val == 9) {
+            return new Color[]{
+                    new Color(0xFF, 0xFF, 0xE0),
+                    new Color(0xFF, 0xE6, 0x70),
+                    new Color(0xF0, 0xB0, 0x20),
+                    new Color(0xB8, 0x70, 0x10)
+            };
+        }
+        if (val % 2 == 1) {
+            // Odd digits (1, 3, 5): rich imperial gold
+            return new Color[]{
+                    new Color(0xFF, 0xFA, 0xC8),
+                    new Color(0xFF, 0xD4, 0x38),
+                    new Color(0xE6, 0x9C, 0x18),
+                    new Color(0xA4, 0x5E, 0x0C)
+            };
+        }
+        // Even digits (2, 4, 6): cool steel/azure silver
+        return new Color[]{
+                new Color(0xE8, 0xF8, 0xFF),
+                new Color(0x70, 0xC8, 0xF8),
+                new Color(0x38, 0x8C, 0xD8),
+                new Color(0x1E, 0x4E, 0x8C)
+        };
+    }
+
+    private static String[] largeDigitBitmap(int val) {
+        return switch (val) {
+            case 1 -> new String[]{
+                    "00111100",
+                    "01111100",
+                    "11111100",
+                    "00111100",
+                    "00111100",
+                    "00111100",
+                    "00111100",
+                    "11111111"
+            };
+            case 2 -> new String[]{
+                    "01111110",
+                    "11111111",
+                    "11000111",
+                    "00011110",
+                    "01111100",
+                    "11110000",
+                    "11111111",
+                    "11111111"
+            };
+            case 3 -> new String[]{
+                    "11111110",
+                    "11111111",
+                    "00000111",
+                    "00111110",
+                    "00111111",
+                    "00000111",
+                    "11111111",
+                    "11111110"
+            };
+            case 4 -> new String[]{
+                    "00011110",
+                    "00111110",
+                    "01110110",
+                    "11100110",
+                    "11111111",
+                    "11111111",
+                    "00000110",
+                    "00000110"
+            };
+            case 5 -> new String[]{
+                    "11111111",
+                    "11111111",
+                    "11100000",
+                    "11111110",
+                    "11111111",
+                    "00000111",
+                    "11111111",
+                    "11111110"
+            };
+            case 6 -> new String[]{
+                    "01111110",
+                    "11111111",
+                    "11100000",
+                    "11111110",
+                    "11111111",
+                    "11100111",
+                    "11111111",
+                    "01111110"
+            };
+            case 7 -> new String[]{
+                    "11111111",
+                    "11111111",
+                    "11000111",
+                    "00001110",
+                    "00011110",
+                    "00111100",
+                    "00111100",
+                    "00111100"
+            };
+            case 8 -> new String[]{ // V
+                    "11100111",
+                    "11100111",
+                    "11100111",
+                    "11100111",
+                    "01111110",
+                    "01111110",
+                    "00111100",
+                    "00011000"
+            };
+            case 9 -> new String[]{ // S
+                    "01111111",
+                    "11111111",
+                    "11100000",
+                    "01111110",
+                    "00111111",
+                    "00000111",
+                    "11111111",
+                    "11111110"
+            };
+            default -> new String[]{
+                    "01111110",
+                    "11111111",
+                    "11100111",
+                    "11100111",
+                    "11100111",
+                    "11100111",
+                    "11111111",
+                    "01111110"
+            };
+        };
     }
 
     private static void drawMiniText(MapCanvas canvas, int x, int y, String text, Color color) {
