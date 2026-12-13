@@ -1414,9 +1414,15 @@ public class SlotSound {
             });
         }
         if (onComplete != null) {
-            int endTick = exactLoopDuration
-                    ? Math.max(cumulative + 1, startTick + totalDurationTicks)
-                    : Math.max(1, cumulative + 1);
+            int endTick;
+            if (exactLoopDuration) {
+                int targetEnd = baseDelay == 0
+                        ? startTick + totalDurationTicks - 1
+                        : startTick + totalDurationTicks;
+                endTick = Math.max(cumulative + 1, targetEnd);
+            } else {
+                endTick = Math.max(1, cumulative + 1);
+            }
             scheduler.schedule(endTick, finishOnce);
         }
     }

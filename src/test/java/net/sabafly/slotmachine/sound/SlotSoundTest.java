@@ -163,6 +163,48 @@ class SlotSoundTest {
         // FUNKY_DRIFT notes sit at relative ticks 0, 1, 2, 3, 4 -> shifted uniformly to 1, 2, 3, 4, 5
         assertTrue(scheduledTicks.size() >= 6);
         assertEquals(List.of(1, 2, 3, 4, 5), scheduledTicks.subList(0, 5));
-        assertEquals(1 + SlotSound.FUNKY_DRIFT.getTotalDurationTicks(), scheduledTicks.getLast());
+        assertEquals(SlotSound.FUNKY_DRIFT.getTotalDurationTicks(), scheduledTicks.getLast());
+    }
+
+    @Test
+    void zeroDelayExactLoopBgmsMaintainExact256TickPeriodAcrossTwoCycles() {
+        for (SlotSound bgm : List.of(SlotSound.BIG_BGM, SlotSound.CLASSIC_SPECIAL_BGM)) {
+            List<Integer> cycleStarts = new ArrayList<>();
+            AtomicInteger clock = new AtomicInteger(0);
+            AtomicInteger remainingCycles = new AtomicInteger(2);
+
+            Runnable[] scheduleCycle = new Runnable[1];
+            scheduleCycle[0] = () -> {
+                if (remainingCycles.getAndDecrement() <= 0) {
+                    return;
+                }
+                int baseClock = clock.get();
+                List<ScheduledTask> tasks = new ArrayList<>();
+                AtomicBoolean recordedStart = new AtomicBoolean(false);
+                bgm.schedulePlayback(
+                        0,
+                        () -> true,
+                        () -> scheduleCycle[0].run(),
+                        (delayTicks, action) -> tasks.add(new ScheduledTask(baseClock + delayTicks, action)),
+                        note -> {
+                            if (recordedStart.compareAndSet(false, true)) {
+                                cycleStarts.add(clock.get());
+                            }
+                        }
+                );
+                tasks.sort(Comparator.comparingInt(ScheduledTask::tick));
+                for (ScheduledTask task : tasks) {
+                    clock.set(task.tick());
+                    task.action().run();
+                }
+            };
+
+            scheduleCycle[0].run();
+
+            assertEquals(2, cycleStarts.size(), "Expected 2 cycles to play");
+            assertEquals(1, cycleStarts.get(0), "First cycle starts at tick 1");
+            assertEquals(256, cycleStarts.get(1) - cycleStarts.get(0),
+                    "Cycle-to-cycle start interval must be exactly 256 ticks");
+        }
     }
 }
