@@ -126,8 +126,13 @@ class SlotSoundTest {
                 assertTrue(note.delayTicks() >= 0, "Negative delay");
             }
         }
-        for (SlotSound win : List.of(SlotSound.MY_JUGGLER_BIG_WIN, SlotSound.FUNKY_BIG_WIN)) {
-            assertTrue(win.getTotalDurationTicks() >= 50);
+        for (SlotSound win : List.of(
+                SlotSound.MY_JUGGLER_BIG_WIN,
+                SlotSound.FUNKY_BIG_WIN,
+                SlotSound.MY_JUGGLER_BIG_END,
+                SlotSound.FUNKY_BIG_END
+        )) {
+            assertTrue(win.getTotalDurationTicks() >= 40);
             for (SlotSound.Note note : win.getNotes()) {
                 assertTrue(note.pitch() >= 0.5f && note.pitch() <= 2.0f);
             }

@@ -52,7 +52,7 @@ public enum JugglerVariant {
             SlotSound.MY_JUGGLER_BIG_WIN,
             SlotSound.MY_JUGGLER_BIG_BGM,
             SlotSound.MY_JUGGLER_SPECIAL_BGM,
-            SlotSound.BIG_END
+            SlotSound.MY_JUGGLER_BIG_END
     ),
     FUNKY_JUGGLER_2(
             Key.key("slotmachine", "funky_juggler_2"),
@@ -77,7 +77,7 @@ public enum JugglerVariant {
             SlotSound.FUNKY_BIG_WIN,
             SlotSound.FUNKY_BIG_BGM,
             SlotSound.FUNKY_GUNKAN_BGM,
-            SlotSound.BIG_END
+            SlotSound.FUNKY_BIG_END
     );
 
     private final Key typeId;

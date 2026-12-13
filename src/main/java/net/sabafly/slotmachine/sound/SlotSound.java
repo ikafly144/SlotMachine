@@ -441,6 +441,7 @@ public class SlotSound {
     public static final SlotSound MY_JUGGLER_BIG_WIN = buildMyJugglerBigWin();
     public static final SlotSound MY_JUGGLER_BIG_BGM = buildMyJugglerNutcrackerMarch();
     public static final SlotSound MY_JUGGLER_SPECIAL_BGM = buildMyJugglerFlohwalzer();
+    public static final SlotSound MY_JUGGLER_BIG_END = buildMyJugglerBigEnd();
 
     // === Funky Juggler 2 Dedicated SE & BGM (Note-name multi-track NoteBlock scores) ===
     public static final SlotSound FUNKY_GAKO_MACHINEGUN = new SlotSound(List.of(
@@ -491,6 +492,7 @@ public class SlotSound {
     public static final SlotSound FUNKY_BIG_BGM = buildFunkyFateRock();
     public static final SlotSound FUNKY_GUNKAN_BGM = buildFunkyGunkanMarch();
     public static final SlotSound FUNKY_WALTZ_BGM = buildFunkyMinuteWaltz();
+    public static final SlotSound FUNKY_BIG_END = buildFunkyBigEnd();
 
     // =========================================================================
     // Score Builders (Exact Sheet-Music Multi-Track Arrangements)
@@ -1028,6 +1030,52 @@ public class SlotSound {
         s.note(276, NOTE_PLING, "D5",  1.25f).note(276, NOTE_HARP, "A4", 0.7f);
 
         return s.build(288);
+    }
+
+
+    private static SlotSound buildMyJugglerBigEnd() {
+        // Warm, graceful My Juggler style music-box/chime ending jingle (G major, 44 ticks = 2.2s)
+        ScoreBuilder s = ScoreBuilder.create();
+        String[] mel = {"D5", "B4", "G4", "A4", "B4", "C5", "D5", "B4", "G4"};
+        int[] t =      {0,    3,    6,    9,    12,   15,   18,   22,   28};
+        for (int i = 0; i < mel.length; i++) {
+            s.note(t[i], NOTE_PLING, mel[i], 1.1f);
+            s.note(t[i], NOTE_HARP, mel[i], 0.5f);
+        }
+        s.note(0,  NOTE_BASS, "G2", 0.85f);
+        s.note(9,  NOTE_BASS, "D2", 0.8f);
+        s.note(15, NOTE_BASS, "C2", 0.85f);
+        s.note(22, NOTE_BASS, "D2", 0.85f);
+        // Gentle sparkling final G major cadence
+        s.note(28, NOTE_BASS, "G2", 0.95f)
+         .note(28, NOTE_HARP, "B4", 0.65f)
+         .note(28, NOTE_HARP, "D5", 0.65f)
+         .note(28, NOTE_BELL, "G5", 0.95f)
+         .note(31, NOTE_CHIME, "B5", 0.7f)
+         .note(34, NOTE_CHIME, "D6", 0.75f);
+        return s.build(44);
+    }
+
+    private static SlotSound buildFunkyBigEnd() {
+        // Punchy Funky Juggler 2 synth-rock ending jingle (C major, 44 ticks = 2.2s)
+        ScoreBuilder s = ScoreBuilder.create();
+        String[] mel = {"G4", "A4", "B4", "C5", "D5", "E5", "C5", "G4", "C5"};
+        int[] t =      {0,    2,    4,    6,    10,   14,   18,   22,   28};
+        for (int i = 0; i < mel.length; i++) {
+            s.note(t[i], NOTE_BIT, mel[i], 1.15f);
+        }
+        s.note(0,  NOTE_BASS, "G1", 0.9f).perc(0,  NOTE_SNARE, 1.05f, 0.75f);
+        s.note(6,  NOTE_BASS, "C2", 0.95f).perc(6,  NOTE_BASEDRUM, 0.9f, 0.9f);
+        s.note(14, NOTE_BASS, "F2", 0.95f).perc(14, NOTE_SNARE, 1.1f, 0.8f);
+        s.note(22, NOTE_BASS, "G1", 0.95f).perc(22, NOTE_SNARE, 1.15f, 0.85f);
+        // Final rock power-chord punch
+        s.note(28, NOTE_BASS,   "C2", 1.1f)
+         .note(28, NOTE_GUITAR, "C3", 0.85f)
+         .note(28, NOTE_BIT,    "E5", 1.15f)
+         .note(28, NOTE_BELL,   "G5", 0.95f)
+         .perc(28, NOTE_BASEDRUM, 0.85f, 1.0f)
+         .perc(28, NOTE_SNARE,    1.2f,  0.9f);
+        return s.build(44);
     }
 
     // =========================================================================
