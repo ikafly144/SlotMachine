@@ -171,41 +171,51 @@ public class VirtualSeatManager {
      * Synchronizes a machine's active virtual seat entity for another player entering or leaving view range.
      */
     public void syncSeatForViewer(UUID machineId, Player viewer, boolean inRange) {
-        SeatVisual visual = visualsByMachine.get(machineId);
-        if (visual == null) {
+        if (!visualsByMachine.containsKey(machineId)) {
             return;
         }
+        SeatVisual scheduleResendFor = null;
         UUID viewerId = viewer.getUniqueId();
-        if (viewerId.equals(visual.session().playerId())) {
-            return;
-        }
-        if (inRange) {
-            Player occupant = Bukkit.getPlayer(visual.session().playerId());
-            if (occupant == null || !occupant.isOnline() || !viewer.canSee(occupant)) {
+        synchronized (this) {
+            SeatVisual visual = visualsByMachine.get(machineId);
+            if (visual == null || viewerId.equals(visual.session().playerId())) {
                 return;
             }
-            if (visual.viewers().add(viewerId)) {
-                sendSpawnAndMount(viewer, visual);
-                if (plugin.isEnabled()) {
-                    // Resend SetPassengers briefly after spawn in case the occupant entity packet arrived after screen spawn.
-                    viewer.getScheduler().runDelayed(plugin, task -> {
-                        if (!viewer.isOnline()
-                                || visualsByMachine.get(machineId) != visual
-                                || !visual.viewers().contains(viewerId)) {
-                            return;
-                        }
-                        PacketEvents.getAPI().getPlayerManager().sendPacket(
-                                viewer,
-                                new WrapperPlayServerSetPassengers(
-                                        visual.session().seatEntityId(),
-                                        new int[]{visual.occupantEntityId()}
-                                )
-                        );
-                    }, null, LATE_VIEWER_MOUNT_RESEND_TICKS);
+            if (inRange) {
+                Player occupant = Bukkit.getPlayer(visual.session().playerId());
+                if (occupant == null || !occupant.isOnline() || !viewer.canSee(occupant)) {
+                    return;
                 }
+                if (visual.viewers().add(viewerId)) {
+                    sendSpawnAndMount(viewer, visual);
+                    if (plugin.isEnabled()) {
+                        scheduleResendFor = visual;
+                    }
+                }
+            } else if (visual.viewers().remove(viewerId) && viewer.isOnline()) {
+                sendDismountAndDestroy(viewer, visual.session().seatEntityId());
             }
-        } else if (visual.viewers().remove(viewerId) && viewer.isOnline()) {
-            sendDismountAndDestroy(viewer, visual.session().seatEntityId());
+        }
+
+        if (scheduleResendFor != null) {
+            SeatVisual expectedVisual = scheduleResendFor;
+            // Resend SetPassengers briefly after spawn in case the occupant entity packet arrived after screen spawn.
+            viewer.getScheduler().runDelayed(plugin, task -> {
+                synchronized (VirtualSeatManager.this) {
+                    if (!viewer.isOnline()
+                            || visualsByMachine.get(machineId) != expectedVisual
+                            || !expectedVisual.viewers().contains(viewerId)) {
+                        return;
+                    }
+                    PacketEvents.getAPI().getPlayerManager().sendPacket(
+                            viewer,
+                            new WrapperPlayServerSetPassengers(
+                                    expectedVisual.session().seatEntityId(),
+                                    new int[]{expectedVisual.occupantEntityId()}
+                            )
+                    );
+                }
+            }, null, LATE_VIEWER_MOUNT_RESEND_TICKS);
         }
     }
 
