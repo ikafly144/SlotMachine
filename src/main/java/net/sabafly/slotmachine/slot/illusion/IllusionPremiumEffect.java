@@ -1,14 +1,14 @@
-package net.sabafly.slotmachine.slot.juggler;
+package net.sabafly.slotmachine.slot.illusion;
 
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Variant-specific premium GOGO! announcement effects (all guarantee BIG BONUS).
+ * Variant-specific premium MAGIC! announcement effects (all guarantee BIG BONUS).
  */
-public enum JugglerPremiumEffect {
+public enum IllusionPremiumEffect {
     NONE,
 
-    // My Juggler V premium effects
+    // My Illusion V premium effects
     MY_RAINBOW,
     MY_COLOR_GREEN,
     MY_COLOR_BLUE,
@@ -16,7 +16,7 @@ public enum JugglerPremiumEffect {
     MY_STEP_UP,
     MY_TORAPPI,
 
-    // Funky Juggler 2 premium effects
+    // Funky Illusion 2 premium effects
     FUNKY_GAKO_MACHINEGUN,
     FUNKY_ELEKI,
     FUNKY_DRIFT,
@@ -35,7 +35,7 @@ public enum JugglerPremiumEffect {
                 || this == FUNKY_MAROKICHI;
     }
 
-    public static JugglerPremiumEffect parseOrNone(@Nullable String name) {
+    public static IllusionPremiumEffect parseOrNone(@Nullable String name) {
         if (name == null || name.isBlank()) {
             return NONE;
         }

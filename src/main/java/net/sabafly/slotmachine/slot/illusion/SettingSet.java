@@ -1,9 +1,9 @@
-package net.sabafly.slotmachine.slot.juggler;
+package net.sabafly.slotmachine.slot.illusion;
 
 import java.util.List;
 
 public enum SettingSet {
-    JUGGLER(List.of(
+    ILLUSION(List.of(
             new Setting(128, 96, 58, 48, 1839, 64, 8192, 8977, 64),
             new Setting(169, 152, 58, 53, 1839, 64, 8192, 8977, 64),
             new Setting(196, 164, 58, 60, 1839, 64, 8192, 8977, 64),
@@ -12,7 +12,7 @@ public enum SettingSet {
             new Setting(255, 255, 60, 76, 1839, 64, 11338, 8977, 64)
     )),
     /**
-     * My Juggler V (6th-gen):
+     * My Illusion V (6th-gen):
      * Setting 1..6:
      * BIG 1/273.1 .. 1/229.1, REG 1/409.6 .. 1/229.1 (Setting 6 is 1:1, combined 1/114.6),
      * Grape 1/5.90 .. 1/5.66, Cherry ~1/38, Replay 1/7.30.
@@ -20,7 +20,7 @@ public enum SettingSet {
      * Note: Setting record field order is (big, reg, bigCherry, regCherry, bell, cherry, grape, replay, clown)
      * Wait: in Flag.generate(), setting.cherry() is non-dup cherry and setting.bell() is bell!
      */
-    MY_JUGGLER_V(List.of(
+    MY_ILLUSION_V(List.of(
             new Setting(151, 101, 89, 59, 64, 1720, 11108, 8980, 64),
             new Setting(158, 103, 84, 67, 64, 1720, 11203, 8980, 64),
             new Setting(161, 133, 85, 62, 64, 1720, 11299, 8980, 64),
@@ -29,12 +29,12 @@ public enum SettingSet {
             new Setting(193, 197, 93, 89, 64, 1720, 11579, 8980, 64)
     )),
     /**
-     * Funky Juggler 2 (6th-gen):
+     * Funky Illusion 2 (6th-gen):
      * Setting 1..6:
      * BIG 1/266.4 .. 1/219.9 (BIG-heavy), REG 1/439.8 .. 1/262.1 (combined 1/165.9 .. 1/119.6),
      * Grape 1/5.93 .. 1/5.68, Cherry ~1/35.6, Replay 1/7.30.
      */
-    FUNKY_JUGGLER_2(List.of(
+    FUNKY_ILLUSION_2(List.of(
             new Setting(162, 104, 84, 45, 63, 1840, 11052, 8980, 64),
             new Setting(163, 112, 90, 49, 63, 1840, 11127, 8980, 64),
             new Setting(166, 128, 90, 51, 63, 1840, 11260, 8980, 64),

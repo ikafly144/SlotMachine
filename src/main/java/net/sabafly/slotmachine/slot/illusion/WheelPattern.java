@@ -1,4 +1,4 @@
-package net.sabafly.slotmachine.slot.juggler;
+package net.sabafly.slotmachine.slot.illusion;
 
 public enum WheelPattern {
     SEVEN,

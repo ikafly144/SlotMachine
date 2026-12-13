@@ -1,4 +1,4 @@
-package net.sabafly.slotmachine.slot.juggler;
+package net.sabafly.slotmachine.slot.illusion;
 
 import org.junit.jupiter.api.Test;
 
@@ -10,11 +10,11 @@ class ReelSpeedTest {
 
     @Test
     void reelCompletesOneRevolutionIn750MsAt80Rpm() {
-        Reel reel = new Reel(WheelSet.JUGGLER.getPatterns(ReelPosition.LEFT), ReelPosition.LEFT, 3);
+        Reel reel = new Reel(WheelSet.ILLUSION.getPatterns(ReelPosition.LEFT), ReelPosition.LEFT, 3);
         reel.start();
 
         // 40 FPS (25ms/frame) * 30 frames = 750ms = 1 full revolution (21 symbols) at 80 RPM
-        double symbolsPer25Ms = 25.0 * (JugglerEngine.REEL_RPM * reel.getLength()) / 60_000.0;
+        double symbolsPer25Ms = 25.0 * (IllusionEngine.REEL_RPM * reel.getLength()) / 60_000.0;
         assertEquals(0.7, symbolsPer25Ms, 1e-9);
 
         for (int frame = 0; frame < 30; frame++) {
@@ -35,8 +35,8 @@ class ReelSpeedTest {
     }
 
     @Test
-    void jugglerEngineRequestsHighFrameRateOnlyWhileSpinningAndAdvancesAt80Rpm() {
-        JugglerEngine engine = new JugglerEngine(WheelSet.JUGGLER, SettingSet.JUGGLER, 1);
+    void illusionEngineRequestsHighFrameRateOnlyWhileSpinningAndAdvancesAt80Rpm() {
+        IllusionEngine engine = new IllusionEngine(WheelSet.ILLUSION, SettingSet.ILLUSION, 1);
         engine.addPayout(10);
         // Move payout into credit
         for (int i = 0; i < 30; i++) {
@@ -47,8 +47,8 @@ class ReelSpeedTest {
 
         long startMs = 10_000L;
         int initialLeft = engine.getReel(ReelPosition.LEFT).getCount();
-        assertEquals(JugglerEngine.BetResult.ACCEPTED, engine.betMax());
-        assertEquals(JugglerEngine.StartResult.STARTED, engine.start(new Random(42L), startMs));
+        assertEquals(IllusionEngine.BetResult.ACCEPTED, engine.betMax());
+        assertEquals(IllusionEngine.StartResult.STARTED, engine.start(new Random(42L), startMs));
         assertTrue(engine.needsHighFrameRate());
 
         // Advance 30 frames of 25ms (750ms total = 1 full revolution at 80 RPM)
@@ -70,7 +70,7 @@ class ReelSpeedTest {
 
     @Test
     void advanceReelsClampsLargeTimeJumps() {
-        JugglerEngine engine = new JugglerEngine(WheelSet.JUGGLER, SettingSet.JUGGLER, 1);
+        IllusionEngine engine = new IllusionEngine(WheelSet.ILLUSION, SettingSet.ILLUSION, 1);
         engine.addPayout(10);
         for (int i = 0; i < 30; i++) {
             engine.processPayoutTick(i * 3L);
@@ -78,8 +78,8 @@ class ReelSpeedTest {
 
         long startMs = 5_000L;
         int initialLeft = engine.getReel(ReelPosition.LEFT).getCount();
-        assertEquals(JugglerEngine.BetResult.ACCEPTED, engine.betMax());
-        assertEquals(JugglerEngine.StartResult.STARTED, engine.start(new Random(1L), startMs));
+        assertEquals(IllusionEngine.BetResult.ACCEPTED, engine.betMax());
+        assertEquals(IllusionEngine.StartResult.STARTED, engine.start(new Random(1L), startMs));
 
         // 10 second pause should be clamped to 200ms = 5.6 symbols (5 whole steps, 0.6 fraction)
         assertTrue(engine.advanceReels(startMs + 10_000L));

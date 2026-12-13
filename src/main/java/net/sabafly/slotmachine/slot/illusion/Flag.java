@@ -1,11 +1,11 @@
-package net.sabafly.slotmachine.slot.juggler;
+package net.sabafly.slotmachine.slot.illusion;
 
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 import java.util.random.RandomGenerator;
 
-import static net.sabafly.slotmachine.slot.juggler.WheelPattern.*;
+import static net.sabafly.slotmachine.slot.illusion.WheelPattern.*;
 
 public enum Flag {
     F_BB(0, SEVEN, SEVEN, SEVEN),

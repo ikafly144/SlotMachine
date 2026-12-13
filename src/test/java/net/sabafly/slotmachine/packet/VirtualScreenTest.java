@@ -142,20 +142,20 @@ class VirtualScreenTest {
     }
 
     @Test
-    void jugglerAndPachinkoUseGlowingFramesWhileCountersDoNot() {
-        var juggler = new net.sabafly.slotmachine.slot.juggler.JugglerMachineType();
+    void illusionAndPachinkoUseGlowingFramesWhileCountersDoNot() {
+        var illusion = new net.sabafly.slotmachine.slot.illusion.IllusionMachineType();
         var pachinko = new net.sabafly.slotmachine.slot.pachinko.PachinkoMachineType(() -> 5);
         var prize = new net.sabafly.slotmachine.slot.counter.PrizeCounterMachineType();
         var exchange = new net.sabafly.slotmachine.slot.counter.ExchangeBoothMachineType();
 
-        assertTrue(juggler.glowingFrame(), "Juggler should use a glowing item frame");
+        assertTrue(illusion.glowingFrame(), "Illusion should use a glowing item frame");
         assertTrue(pachinko.glowingFrame(), "Pachinko should use a glowing item frame");
         assertFalse(prize.glowingFrame(), "Prize counter should use a normal item frame");
         assertFalse(exchange.glowingFrame(), "Exchange booth should use a normal item frame");
 
         VirtualScreen glowScreen = new VirtualScreen(
                 java.util.UUID.randomUUID(), "world", 0, 64, 0,
-                org.bukkit.block.BlockFace.NORTH, false, juggler.glowingFrame(), null
+                org.bukkit.block.BlockFace.NORTH, false, illusion.glowingFrame(), null
         );
         assertTrue(glowScreen.isGlowing());
     }

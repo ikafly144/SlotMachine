@@ -1,4 +1,4 @@
-package net.sabafly.slotmachine.slot.juggler;
+package net.sabafly.slotmachine.slot.illusion;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonSyntaxException;
@@ -7,7 +7,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.Arrays;
 
-public class JugglerRamData {
+public class IllusionRamData {
     private static final Gson GSON = new Gson();
 
     public long coin;
@@ -23,7 +23,7 @@ public class JugglerRamData {
     public int lastBet = 3;
 
     // Variant-specific premium & chain BGM tracking
-    public JugglerPremiumEffect premiumEffect = JugglerPremiumEffect.NONE;
+    public IllusionPremiumEffect premiumEffect = IllusionPremiumEffect.NONE;
     public int gamesSinceLastBonus;
     public boolean bonusChainSpecial;
 
@@ -33,10 +33,10 @@ public class JugglerRamData {
     public @Nullable int[] savedReelIndices;
     public @Nullable boolean[] savedReelRunning;
 
-    public JugglerRamData() {
+    public IllusionRamData() {
     }
 
-    public JugglerRamData(
+    public IllusionRamData(
             long coin,
             long tray,
             long payOut,
@@ -58,8 +58,8 @@ public class JugglerRamData {
         this.replay = replay;
     }
 
-    public JugglerRamData copy() {
-        JugglerRamData c = new JugglerRamData(
+    public IllusionRamData copy() {
+        IllusionRamData c = new IllusionRamData(
                 coin,
                 tray,
                 payOut,
@@ -72,7 +72,7 @@ public class JugglerRamData {
         );
         c.currentBet = currentBet;
         c.lastBet = lastBet;
-        c.premiumEffect = premiumEffect != null ? premiumEffect : JugglerPremiumEffect.NONE;
+        c.premiumEffect = premiumEffect != null ? premiumEffect : IllusionPremiumEffect.NONE;
         c.gamesSinceLastBonus = gamesSinceLastBonus;
         c.bonusChainSpecial = bonusChainSpecial;
         c.savedStatus = savedStatus;
@@ -99,21 +99,21 @@ public class JugglerRamData {
                 savedSpinOutcome != null && savedSpinOutcome.earlyAnnounce(),
                 savedReelIndices != null ? Arrays.copyOf(savedReelIndices, savedReelIndices.length) : null,
                 savedReelRunning != null ? Arrays.copyOf(savedReelRunning, savedReelRunning.length) : null,
-                premiumEffect != null ? premiumEffect.name() : JugglerPremiumEffect.NONE.name(),
+                premiumEffect != null ? premiumEffect.name() : IllusionPremiumEffect.NONE.name(),
                 gamesSinceLastBonus,
                 bonusChainSpecial
         );
         return GSON.toJson(state);
     }
 
-    public static JugglerRamData fromState(
+    public static IllusionRamData fromState(
             long coin,
             long tray,
             long payOut,
             long gameCount,
             @Nullable String stateJson
     ) {
-        JugglerRamData ram = new JugglerRamData();
+        IllusionRamData ram = new IllusionRamData();
         ram.coin = coin;
         ram.tray = tray;
         ram.payOut = payOut;
@@ -151,11 +151,11 @@ public class JugglerRamData {
             if (state.reelRunning != null && state.reelRunning.length == 3) {
                 ram.savedReelRunning = Arrays.copyOf(state.reelRunning, 3);
             }
-            ram.premiumEffect = JugglerPremiumEffect.parseOrNone(state.premiumEffect);
+            ram.premiumEffect = IllusionPremiumEffect.parseOrNone(state.premiumEffect);
             ram.gamesSinceLastBonus = Math.max(0, state.gamesSinceLastBonus);
             ram.bonusChainSpecial = state.bonusChainSpecial;
         } catch (JsonSyntaxException ignored) {
-            // Fall back to clean Juggler-specific state if JSON is malformed
+            // Fall back to clean Illusion-specific state if JSON is malformed
         }
         return ram;
     }

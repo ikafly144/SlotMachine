@@ -1,11 +1,11 @@
-package net.sabafly.slotmachine.slot.juggler;
+package net.sabafly.slotmachine.slot.illusion;
 
 import java.util.List;
 
-import static net.sabafly.slotmachine.slot.juggler.WheelPattern.*;
+import static net.sabafly.slotmachine.slot.illusion.WheelPattern.*;
 
 public enum WheelSet {
-    JUGGLER(
+    ILLUSION(
             List.of(
                     GRAPE, REPLAY, GRAPE, BAR, CHERRY, GRAPE, REPLAY,
                     GRAPE, CLOWN, SEVEN, GRAPE, REPLAY, GRAPE, CHERRY,

@@ -423,27 +423,27 @@ public class SlotSound {
     ));
 
 
-    // === My Juggler V Dedicated SE & BGM (Note-name multi-track NoteBlock scores) ===
-    public static final SlotSound MY_JUGGLER_PREMIUM = ScoreBuilder.create()
+    // === My Illusion V Dedicated SE & BGM (Note-name multi-track NoteBlock scores) ===
+    public static final SlotSound MY_ILLUSION_PREMIUM = ScoreBuilder.create()
             .note(0, NOTE_CHIME, "G5", 1.1f)
             .note(2, NOTE_CHIME, "B5", 1.1f)
             .note(4, NOTE_CHIME, "D6", 1.2f)
             .note(6, NOTE_BELL, "G6", 1.2f)
             .build(10);
 
-    public static final SlotSound MY_JUGGLER_TORAPPI = ScoreBuilder.create()
+    public static final SlotSound MY_ILLUSION_TORAPPI = ScoreBuilder.create()
             .note(0, NOTE_PLING, "F#4", 1.1f)
             .note(2, NOTE_PLING, "A4", 1.1f)
             .note(4, NOTE_PLING, "D5", 1.2f)
             .note(7, NOTE_BELL, "F#6", 1.3f)
             .build(11);
 
-    public static final SlotSound MY_JUGGLER_BIG_WIN = buildMyJugglerBigWin();
-    public static final SlotSound MY_JUGGLER_BIG_BGM = buildMyJugglerNutcrackerMarch();
-    public static final SlotSound MY_JUGGLER_SPECIAL_BGM = buildMyJugglerFlohwalzer();
-    public static final SlotSound MY_JUGGLER_BIG_END = buildMyJugglerBigEnd();
+    public static final SlotSound MY_ILLUSION_BIG_WIN = buildMyIllusionBigWin();
+    public static final SlotSound MY_ILLUSION_BIG_BGM = buildMyIllusionNutcrackerMarch();
+    public static final SlotSound MY_ILLUSION_SPECIAL_BGM = buildMyIllusionFlohwalzer();
+    public static final SlotSound MY_ILLUSION_BIG_END = buildMyIllusionBigEnd();
 
-    // === Funky Juggler 2 Dedicated SE & BGM (Note-name multi-track NoteBlock scores) ===
+    // === Funky Illusion 2 Dedicated SE & BGM (Note-name multi-track NoteBlock scores) ===
     public static final SlotSound FUNKY_GAKO_MACHINEGUN = new SlotSound(List.of(
             new Note(PISTON_CONTRACT, 1.1f, 0, 1.2f),
             new Note(NOTE_SNARE, 1.2f, 0, 0.9f),
@@ -498,7 +498,7 @@ public class SlotSound {
     // Score Builders (Exact Sheet-Music Multi-Track Arrangements)
     // =========================================================================
 
-    private static SlotSound buildMyJugglerBigWin() {
+    private static SlotSound buildMyIllusionBigWin() {
         // Celebratory G-major classical fanfare (56 ticks = 2.8s)
         ScoreBuilder s = ScoreBuilder.create();
         // Rising royal arpeggio + brassy cadence
@@ -529,7 +529,7 @@ public class SlotSound {
      * Transposed to F major so the full melody (C4..F5) sits cleanly inside NOTE_PLING's F#3..F#5 range.
      * 16 full bars in 4/4 (1 beat = 4 ticks, 1 bar = 16 ticks, total = 256 ticks = 12.8s).
      */
-    private static SlotSound buildMyJugglerNutcrackerMarch() {
+    private static SlotSound buildMyIllusionNutcrackerMarch() {
         ScoreBuilder s = ScoreBuilder.create();
         int barLen = 16;
 
@@ -660,7 +660,7 @@ public class SlotSound {
      * Der Flohwalzer ("Neko Funjatta") in F# major.
      * 32 bars of 2/4 (1 bar = 8 ticks, A-A-B-B full chorus, total = 256 ticks = 12.8s).
      */
-    private static SlotSound buildMyJugglerFlohwalzer() {
+    private static SlotSound buildMyIllusionFlohwalzer() {
         ScoreBuilder s = ScoreBuilder.create();
 
         // A Section (8 bars = 64 ticks), played twice (ticks 0..63 and 64..127)
@@ -1033,8 +1033,8 @@ public class SlotSound {
     }
 
 
-    private static SlotSound buildMyJugglerBigEnd() {
-        // Warm, graceful My Juggler style music-box/chime ending jingle (G major, 44 ticks = 2.2s)
+    private static SlotSound buildMyIllusionBigEnd() {
+        // Warm, graceful My Illusion style music-box/chime ending jingle (G major, 44 ticks = 2.2s)
         ScoreBuilder s = ScoreBuilder.create();
         String[] mel = {"D5", "B4", "G4", "A4", "B4", "C5", "D5", "B4", "G4"};
         int[] t =      {0,    3,    6,    9,    12,   15,   18,   22,   28};
@@ -1057,7 +1057,7 @@ public class SlotSound {
     }
 
     private static SlotSound buildFunkyBigEnd() {
-        // Punchy Funky Juggler 2 synth-rock ending jingle (C major, 44 ticks = 2.2s)
+        // Punchy Funky Illusion 2 synth-rock ending jingle (C major, 44 ticks = 2.2s)
         ScoreBuilder s = ScoreBuilder.create();
         String[] mel = {"G4", "A4", "B4", "C5", "D5", "E5", "C5", "G4", "C5"};
         int[] t =      {0,    2,    4,    6,    10,   14,   18,   22,   28};

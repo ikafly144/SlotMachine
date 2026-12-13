@@ -106,10 +106,10 @@ class SlotSoundTest {
     }
 
     @Test
-    void jugglerVariantBgmsAreFullLengthWithValidPitches() {
+    void illusionVariantBgmsAreFullLengthWithValidPitches() {
         List<SlotSound> bgms = List.of(
-                SlotSound.MY_JUGGLER_BIG_BGM,
-                SlotSound.MY_JUGGLER_SPECIAL_BGM,
+                SlotSound.MY_ILLUSION_BIG_BGM,
+                SlotSound.MY_ILLUSION_SPECIAL_BGM,
                 SlotSound.FUNKY_BIG_BGM,
                 SlotSound.FUNKY_GUNKAN_BGM,
                 SlotSound.FUNKY_WALTZ_BGM
@@ -127,9 +127,9 @@ class SlotSoundTest {
             }
         }
         for (SlotSound win : List.of(
-                SlotSound.MY_JUGGLER_BIG_WIN,
+                SlotSound.MY_ILLUSION_BIG_WIN,
                 SlotSound.FUNKY_BIG_WIN,
-                SlotSound.MY_JUGGLER_BIG_END,
+                SlotSound.MY_ILLUSION_BIG_END,
                 SlotSound.FUNKY_BIG_END
         )) {
             assertTrue(win.getTotalDurationTicks() >= 40);

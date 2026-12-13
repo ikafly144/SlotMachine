@@ -1,4 +1,4 @@
-package net.sabafly.slotmachine.slot.juggler;
+package net.sabafly.slotmachine.slot.illusion;
 
 import net.kyori.adventure.key.Key;
 import net.sabafly.slotmachine.sound.SlotSound;
@@ -8,18 +8,18 @@ import java.util.List;
 import java.util.random.RandomGenerator;
 
 /**
- * Defines model-specific specs, announcement rates, premium effects, and sounds for Juggler variants.
+ * Defines model-specific specs, announcement rates, premium effects, and sounds for Illusion variants.
  */
-public enum JugglerVariant {
+public enum IllusionVariant {
     CLASSIC(
-            Key.key("slotmachine", "juggler"),
-            "JUGGLER",
-            "JUGGLER",
-            WheelSet.JUGGLER,
-            SettingSet.JUGGLER,
+            Key.key("slotmachine", "illusion"),
+            "ILLUSION",
+            "ILLUSION",
+            WheelSet.ILLUSION,
+            SettingSet.ILLUSION,
             2,
-            JugglerEngine.BIG_BONUS_MAX_COINS,
-            JugglerEngine.REGULAR_BONUS_MAX_COINS,
+            IllusionEngine.BIG_BONUS_MAX_COINS,
+            IllusionEngine.REGULAR_BONUS_MAX_COINS,
             25,   // 1/4 early announce
             100,  // classic always plays announce SE
             0,    // no variant premium effects
@@ -29,50 +29,50 @@ public enum JugglerVariant {
             SlotSound.BIG_BGM,
             SlotSound.BIG_END
     ),
-    MY_JUGGLER_V(
-            Key.key("slotmachine", "my_juggler_v"),
-            "MY JUGGLER V",
-            "MY JUGGLER V",
-            WheelSet.JUGGLER,
-            SettingSet.MY_JUGGLER_V,
+    MY_ILLUSION_V(
+            Key.key("slotmachine", "my_illusion_v"),
+            "MY ILLUSION V",
+            "MY ILLUSION V",
+            WheelSet.ILLUSION,
+            SettingSet.MY_ILLUSION_V,
             2,
-            280,  // 6th-gen MyJuggler V: 20G x 14 = 280 payout (net +240)
+            280,  // 6th-gen MyIllusion V: 20G x 14 = 280 payout (net +240)
             112,  // 8G x 14 = 112 payout (net +96)
             25,   // 1/4 early announce, 3/4 late announce
-            10,   // MyJuggler V is primarily silent lamp glow (rare chime)
-            30,   // 30% of BIGs trigger a MyJuggler V premium lamp effect
+            10,   // MyIllusion V is primarily silent lamp glow (rare chime)
+            30,   // 30% of BIGs trigger a MyIllusion V premium lamp effect
             List.of(
-                    JugglerPremiumEffect.MY_RAINBOW,
-                    JugglerPremiumEffect.MY_COLOR_GREEN,
-                    JugglerPremiumEffect.MY_COLOR_BLUE,
-                    JugglerPremiumEffect.MY_COLOR_RED,
-                    JugglerPremiumEffect.MY_STEP_UP,
-                    JugglerPremiumEffect.MY_TORAPPI
+                    IllusionPremiumEffect.MY_RAINBOW,
+                    IllusionPremiumEffect.MY_COLOR_GREEN,
+                    IllusionPremiumEffect.MY_COLOR_BLUE,
+                    IllusionPremiumEffect.MY_COLOR_RED,
+                    IllusionPremiumEffect.MY_STEP_UP,
+                    IllusionPremiumEffect.MY_TORAPPI
             ),
-            SlotSound.MY_JUGGLER_BIG_WIN,
-            SlotSound.MY_JUGGLER_BIG_BGM,
-            SlotSound.MY_JUGGLER_SPECIAL_BGM,
-            SlotSound.MY_JUGGLER_BIG_END
+            SlotSound.MY_ILLUSION_BIG_WIN,
+            SlotSound.MY_ILLUSION_BIG_BGM,
+            SlotSound.MY_ILLUSION_SPECIAL_BGM,
+            SlotSound.MY_ILLUSION_BIG_END
     ),
-    FUNKY_JUGGLER_2(
-            Key.key("slotmachine", "funky_juggler_2"),
-            "FUNKY JUGGLER 2",
+    FUNKY_ILLUSION_2(
+            Key.key("slotmachine", "funky_illusion_2"),
+            "FUNKY ILLUSION 2",
             "FUNKY JUG 2",
-            WheelSet.JUGGLER,
-            SettingSet.FUNKY_JUGGLER_2,
+            WheelSet.ILLUSION,
+            SettingSet.FUNKY_ILLUSION_2,
             2,
-            280,  // 6th-gen Funky Juggler 2: 20G x 14 = 280 payout (net +240)
+            280,  // 6th-gen Funky Illusion 2: 20G x 14 = 280 payout (net +240)
             112,  // 8G x 14 = 112 payout (net +96)
             25,   // 1/4 early announce, 3/4 late announce
             50,   // 1/2 of late announcements play GAKO! sound
             35,   // 35% of BIGs trigger a flashy Funky premium effect
             List.of(
-                    JugglerPremiumEffect.FUNKY_GAKO_MACHINEGUN,
-                    JugglerPremiumEffect.FUNKY_ELEKI,
-                    JugglerPremiumEffect.FUNKY_DRIFT,
-                    JugglerPremiumEffect.FUNKY_SEVEN_SEG,
-                    JugglerPremiumEffect.FUNKY_TENPAI_LETS_GO,
-                    JugglerPremiumEffect.FUNKY_MAROKICHI
+                    IllusionPremiumEffect.FUNKY_GAKO_MACHINEGUN,
+                    IllusionPremiumEffect.FUNKY_ELEKI,
+                    IllusionPremiumEffect.FUNKY_DRIFT,
+                    IllusionPremiumEffect.FUNKY_SEVEN_SEG,
+                    IllusionPremiumEffect.FUNKY_TENPAI_LETS_GO,
+                    IllusionPremiumEffect.FUNKY_MAROKICHI
             ),
             SlotSound.FUNKY_BIG_WIN,
             SlotSound.FUNKY_BIG_BGM,
@@ -91,13 +91,13 @@ public enum JugglerVariant {
     private final int earlyAnnouncePercent;
     private final int lateAnnounceSoundPercent;
     private final int bigPremiumPercent;
-    private final List<JugglerPremiumEffect> premiumEffects;
+    private final List<IllusionPremiumEffect> premiumEffects;
     private final SlotSound bigWinSound;
     private final SlotSound bigBgmSound;
     private final SlotSound specialBigBgmSound;
     private final SlotSound bonusEndSound;
 
-    JugglerVariant(
+    IllusionVariant(
             Key typeId,
             String displayName,
             String headerTitle,
@@ -109,7 +109,7 @@ public enum JugglerVariant {
             int earlyAnnouncePercent,
             int lateAnnounceSoundPercent,
             int bigPremiumPercent,
-            List<JugglerPremiumEffect> premiumEffects,
+            List<IllusionPremiumEffect> premiumEffects,
             SlotSound bigWinSound,
             SlotSound bigBgmSound,
             SlotSound specialBigBgmSound,
@@ -173,16 +173,16 @@ public enum JugglerVariant {
         return lateAnnounceSoundPercent;
     }
 
-    public List<JugglerPremiumEffect> premiumEffects() {
+    public List<IllusionPremiumEffect> premiumEffects() {
         return premiumEffects;
     }
 
-    public JugglerPremiumEffect rollPremiumForBig(RandomGenerator rng) {
+    public IllusionPremiumEffect rollPremiumForBig(RandomGenerator rng) {
         if (premiumEffects.isEmpty() || bigPremiumPercent <= 0) {
-            return JugglerPremiumEffect.NONE;
+            return IllusionPremiumEffect.NONE;
         }
         if (Math.floorMod(rng.nextInt(100), 100) >= bigPremiumPercent) {
-            return JugglerPremiumEffect.NONE;
+            return IllusionPremiumEffect.NONE;
         }
         return premiumEffects.get(Math.floorMod(rng.nextInt(premiumEffects.size()), premiumEffects.size()));
     }
@@ -191,17 +191,17 @@ public enum JugglerVariant {
         return bigWinSound;
     }
 
-    public SlotSound bonusBgmSound(Flag bonusFlag, JugglerPremiumEffect premium, boolean isChainWithin100G) {
+    public SlotSound bonusBgmSound(Flag bonusFlag, IllusionPremiumEffect premium, boolean isChainWithin100G) {
         if (bonusFlag != Flag.F_BB) {
             return bigBgmSound;
         }
-        if (this == FUNKY_JUGGLER_2 && premium == JugglerPremiumEffect.FUNKY_MAROKICHI) {
+        if (this == FUNKY_ILLUSION_2 && premium == IllusionPremiumEffect.FUNKY_MAROKICHI) {
             return SlotSound.FUNKY_WALTZ_BGM;
         }
-        if (this == MY_JUGGLER_V && (isChainWithin100G || premium == JugglerPremiumEffect.MY_TORAPPI || premium == JugglerPremiumEffect.MY_RAINBOW)) {
+        if (this == MY_ILLUSION_V && (isChainWithin100G || premium == IllusionPremiumEffect.MY_TORAPPI || premium == IllusionPremiumEffect.MY_RAINBOW)) {
             return specialBigBgmSound;
         }
-        if (this == FUNKY_JUGGLER_2 && (isChainWithin100G || premium == JugglerPremiumEffect.FUNKY_GAKO_MACHINEGUN)) {
+        if (this == FUNKY_ILLUSION_2 && (isChainWithin100G || premium == IllusionPremiumEffect.FUNKY_GAKO_MACHINEGUN)) {
             return specialBigBgmSound;
         }
         return bigBgmSound;
@@ -211,11 +211,11 @@ public enum JugglerVariant {
         return bonusEndSound;
     }
 
-    public static JugglerVariant fromTypeId(@Nullable Key typeId) {
+    public static IllusionVariant fromTypeId(@Nullable Key typeId) {
         if (typeId == null) {
             return CLASSIC;
         }
-        for (JugglerVariant v : values()) {
+        for (IllusionVariant v : values()) {
             if (v.typeId.equals(typeId)) {
                 return v;
             }

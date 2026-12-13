@@ -1,4 +1,4 @@
-package net.sabafly.slotmachine.slot.juggler;
+package net.sabafly.slotmachine.slot.illusion;
 
 import net.sabafly.slotmachine.slot.MachineContext;
 import net.sabafly.slotmachine.slot.MachineSnapshot;
@@ -15,7 +15,7 @@ import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class JugglerVariantsTest {
+class IllusionVariantsTest {
 
     private static final class RecordingContext implements MachineContext {
         final List<SlotSound> sounds = new ArrayList<>();
@@ -57,31 +57,31 @@ class JugglerVariantsTest {
     }
 
     @Test
-    void registrySupportsClassicMyJugglerVAndFunkyJuggler2() {
+    void registrySupportsClassicMyIllusionVAndFunkyIllusion2() {
         SlotMachineRegistry registry = new SlotMachineRegistry();
-        registry.register(new JugglerMachineType());
-        registry.register(new JugglerMachineType(JugglerVariant.MY_JUGGLER_V));
-        registry.register(new JugglerMachineType(JugglerVariant.FUNKY_JUGGLER_2));
+        registry.register(new IllusionMachineType());
+        registry.register(new IllusionMachineType(IllusionVariant.MY_ILLUSION_V));
+        registry.register(new IllusionMachineType(IllusionVariant.FUNKY_ILLUSION_2));
 
-        assertNotNull(registry.get(JugglerMachineType.ID));
-        assertNotNull(registry.get(JugglerMachineType.MY_JUGGLER_V_ID));
-        assertNotNull(registry.get(JugglerMachineType.FUNKY_JUGGLER_2_ID));
-        assertEquals("MY JUGGLER V", registry.get(JugglerMachineType.MY_JUGGLER_V_ID).displayName());
-        assertEquals("FUNKY JUGGLER 2", registry.get(JugglerMachineType.FUNKY_JUGGLER_2_ID).displayName());
+        assertNotNull(registry.get(IllusionMachineType.ID));
+        assertNotNull(registry.get(IllusionMachineType.MY_ILLUSION_V_ID));
+        assertNotNull(registry.get(IllusionMachineType.FUNKY_ILLUSION_2_ID));
+        assertEquals("MY ILLUSION V", registry.get(IllusionMachineType.MY_ILLUSION_V_ID).displayName());
+        assertEquals("FUNKY ILLUSION 2", registry.get(IllusionMachineType.FUNKY_ILLUSION_2_ID).displayName());
     }
 
     @Test
     void settingTablesMatchRealMachineProbabilitiesAndCharacteristics() {
-        // My Juggler V Setting 6: BIG = 286/65536 (~1/229.1), REG = 286/65536 (~1/229.1) -> exact 1:1
-        Setting my6 = SettingSet.MY_JUGGLER_V.get(6);
+        // My Illusion V Setting 6: BIG = 286/65536 (~1/229.1), REG = 286/65536 (~1/229.1) -> exact 1:1
+        Setting my6 = SettingSet.MY_ILLUSION_V.get(6);
         int my6Big = my6.big() + my6.bigCherry();
         int my6Reg = my6.reg() + my6.regCherry();
         assertEquals(286, my6Big);
         assertEquals(286, my6Reg);
         assertEquals(11579, my6.grape());
 
-        // Funky Juggler 2 Setting 6: BIG = 298/65536 (~1/219.9) > REG = 250/65536 (~1/262.1) -> BIG-heavy
-        Setting fk6 = SettingSet.FUNKY_JUGGLER_2.get(6);
+        // Funky Illusion 2 Setting 6: BIG = 298/65536 (~1/219.9) > REG = 250/65536 (~1/262.1) -> BIG-heavy
+        Setting fk6 = SettingSet.FUNKY_ILLUSION_2.get(6);
         int fk6Big = fk6.big() + fk6.bigCherry();
         int fk6Reg = fk6.reg() + fk6.regCherry();
         assertEquals(298, fk6Big);
@@ -89,7 +89,7 @@ class JugglerVariantsTest {
         assertTrue(fk6Big > fk6Reg);
 
         // Setting 1..6 bonus total strictly increases
-        for (SettingSet set : List.of(SettingSet.MY_JUGGLER_V, SettingSet.FUNKY_JUGGLER_2)) {
+        for (SettingSet set : List.of(SettingSet.MY_ILLUSION_V, SettingSet.FUNKY_ILLUSION_2)) {
             int prev = 0;
             for (int s = 1; s <= SettingSet.MAX_SETTING; s++) {
                 Setting st = set.get(s);
@@ -102,65 +102,65 @@ class JugglerVariantsTest {
 
     @Test
     void bigBonusMaxCoinsDifferBetweenClassicAnd6thGenVariants() {
-        assertEquals(294, JugglerVariant.CLASSIC.bigBonusMaxCoins());
-        assertEquals(280, JugglerVariant.MY_JUGGLER_V.bigBonusMaxCoins());
-        assertEquals(280, JugglerVariant.FUNKY_JUGGLER_2.bigBonusMaxCoins());
-        assertEquals(112, JugglerVariant.MY_JUGGLER_V.regularBonusMaxCoins());
-        assertEquals(112, JugglerVariant.FUNKY_JUGGLER_2.regularBonusMaxCoins());
+        assertEquals(294, IllusionVariant.CLASSIC.bigBonusMaxCoins());
+        assertEquals(280, IllusionVariant.MY_ILLUSION_V.bigBonusMaxCoins());
+        assertEquals(280, IllusionVariant.FUNKY_ILLUSION_2.bigBonusMaxCoins());
+        assertEquals(112, IllusionVariant.MY_ILLUSION_V.regularBonusMaxCoins());
+        assertEquals(112, IllusionVariant.FUNKY_ILLUSION_2.regularBonusMaxCoins());
 
-        // Verify MY_JUGGLER_V finishes BIG at 280 coins paid out
-        JugglerRamData ram = new JugglerRamData();
+        // Verify MY_ILLUSION_V finishes BIG at 280 coins paid out
+        IllusionRamData ram = new IllusionRamData();
         ram.coin = 20;
         ram.bonusFlag = Flag.F_BB;
         ram.bonusCoinCount = 279;
         ram.payOut = 1;
-        ram.premiumEffect = JugglerPremiumEffect.MY_RAINBOW;
-        JugglerEngine engine = new JugglerEngine(JugglerVariant.MY_JUGGLER_V, 6, ram, new SlotStats());
+        ram.premiumEffect = IllusionPremiumEffect.MY_RAINBOW;
+        IllusionEngine engine = new IllusionEngine(IllusionVariant.MY_ILLUSION_V, 6, ram, new SlotStats());
 
         assertTrue(engine.processPayoutTick(0));
         assertFalse(engine.isBonusNow());
-        assertEquals(JugglerPremiumEffect.NONE, engine.getActivePremiumEffect());
+        assertEquals(IllusionPremiumEffect.NONE, engine.getActivePremiumEffect());
     }
 
     @Test
     void premiumEffectsSelectDedicatedSoundsAndSpecialBgms() {
-        // My Juggler V Torappi -> Toy Soldiers special BGM
+        // My Illusion V Torappi -> Toy Soldiers special BGM
         assertEquals(
-                SlotSound.MY_JUGGLER_SPECIAL_BGM,
-                JugglerVariant.MY_JUGGLER_V.bonusBgmSound(Flag.F_BB, JugglerPremiumEffect.MY_TORAPPI, false)
+                SlotSound.MY_ILLUSION_SPECIAL_BGM,
+                IllusionVariant.MY_ILLUSION_V.bonusBgmSound(Flag.F_BB, IllusionPremiumEffect.MY_TORAPPI, false)
         );
         assertEquals(
-                SlotSound.MY_JUGGLER_BIG_BGM,
-                JugglerVariant.MY_JUGGLER_V.bonusBgmSound(Flag.F_BB, JugglerPremiumEffect.NONE, false)
+                SlotSound.MY_ILLUSION_BIG_BGM,
+                IllusionVariant.MY_ILLUSION_V.bonusBgmSound(Flag.F_BB, IllusionPremiumEffect.NONE, false)
         );
         assertEquals(
-                SlotSound.MY_JUGGLER_SPECIAL_BGM,
-                JugglerVariant.MY_JUGGLER_V.bonusBgmSound(Flag.F_BB, JugglerPremiumEffect.NONE, true)
+                SlotSound.MY_ILLUSION_SPECIAL_BGM,
+                IllusionVariant.MY_ILLUSION_V.bonusBgmSound(Flag.F_BB, IllusionPremiumEffect.NONE, true)
         );
 
-        // Funky Juggler 2 Marokichi -> Waltz BGM; Gako Machinegun or 100G chain -> Gunkan BGM
+        // Funky Illusion 2 Marokichi -> Waltz BGM; Gako Machinegun or 100G chain -> Gunkan BGM
         assertEquals(
                 SlotSound.FUNKY_WALTZ_BGM,
-                JugglerVariant.FUNKY_JUGGLER_2.bonusBgmSound(Flag.F_BB, JugglerPremiumEffect.FUNKY_MAROKICHI, false)
+                IllusionVariant.FUNKY_ILLUSION_2.bonusBgmSound(Flag.F_BB, IllusionPremiumEffect.FUNKY_MAROKICHI, false)
         );
         assertEquals(
                 SlotSound.FUNKY_GUNKAN_BGM,
-                JugglerVariant.FUNKY_JUGGLER_2.bonusBgmSound(Flag.F_BB, JugglerPremiumEffect.FUNKY_GAKO_MACHINEGUN, false)
+                IllusionVariant.FUNKY_ILLUSION_2.bonusBgmSound(Flag.F_BB, IllusionPremiumEffect.FUNKY_GAKO_MACHINEGUN, false)
         );
         assertEquals(
                 SlotSound.FUNKY_GUNKAN_BGM,
-                JugglerVariant.FUNKY_JUGGLER_2.bonusBgmSound(Flag.F_BB, JugglerPremiumEffect.NONE, true)
+                IllusionVariant.FUNKY_ILLUSION_2.bonusBgmSound(Flag.F_BB, IllusionPremiumEffect.NONE, true)
         );
         assertEquals(
                 SlotSound.FUNKY_BIG_BGM,
-                JugglerVariant.FUNKY_JUGGLER_2.bonusBgmSound(Flag.F_BB, JugglerPremiumEffect.NONE, false)
+                IllusionVariant.FUNKY_ILLUSION_2.bonusBgmSound(Flag.F_BB, IllusionPremiumEffect.NONE, false)
         );
 
         // onLoad starts variant BGM
-        JugglerRamData ram = new JugglerRamData();
+        IllusionRamData ram = new IllusionRamData();
         ram.bonusFlag = Flag.F_BB;
-        ram.premiumEffect = JugglerPremiumEffect.FUNKY_MAROKICHI;
-        JugglerEngine funky = new JugglerEngine(JugglerVariant.FUNKY_JUGGLER_2, 6, ram, new SlotStats());
+        ram.premiumEffect = IllusionPremiumEffect.FUNKY_MAROKICHI;
+        IllusionEngine funky = new IllusionEngine(IllusionVariant.FUNKY_ILLUSION_2, 6, ram, new SlotStats());
         RecordingContext ctx = new RecordingContext();
         funky.onLoad(ctx);
         assertEquals(List.of(SlotSound.FUNKY_WALTZ_BGM), ctx.bgms);
@@ -172,49 +172,49 @@ class JugglerVariantsTest {
         int myPremiums = 0;
         int funkyPremiums = 0;
         for (int i = 0; i < 500; i++) {
-            if (JugglerVariant.MY_JUGGLER_V.rollPremiumForBig(rng).isActive()) myPremiums++;
-            if (JugglerVariant.FUNKY_JUGGLER_2.rollPremiumForBig(rng).isActive()) funkyPremiums++;
-            assertEquals(JugglerPremiumEffect.NONE, JugglerVariant.CLASSIC.rollPremiumForBig(rng));
+            if (IllusionVariant.MY_ILLUSION_V.rollPremiumForBig(rng).isActive()) myPremiums++;
+            if (IllusionVariant.FUNKY_ILLUSION_2.rollPremiumForBig(rng).isActive()) funkyPremiums++;
+            assertEquals(IllusionPremiumEffect.NONE, IllusionVariant.CLASSIC.rollPremiumForBig(rng));
         }
-        assertTrue(myPremiums >= 100 && myPremiums <= 210, "MyJuggler V premium rate ~30%, got " + myPremiums);
+        assertTrue(myPremiums >= 100 && myPremiums <= 210, "MyIllusion V premium rate ~30%, got " + myPremiums);
         assertTrue(funkyPremiums >= 120 && funkyPremiums <= 230, "Funky 2 premium rate ~35%, got " + funkyPremiums);
     }
 
     @Test
     void ramPersistenceSupportsPremiumStateAndLegacyJsonCompat() {
-        JugglerRamData ram = new JugglerRamData();
+        IllusionRamData ram = new IllusionRamData();
         ram.coin = 35;
         ram.bonusAnnounced = true;
-        ram.premiumEffect = JugglerPremiumEffect.MY_RAINBOW;
+        ram.premiumEffect = IllusionPremiumEffect.MY_RAINBOW;
         ram.gamesSinceLastBonus = 42;
         ram.bonusChainSpecial = true;
 
-        JugglerMachineType type = new JugglerMachineType(JugglerVariant.MY_JUGGLER_V);
-        JugglerEngine engine = new JugglerEngine(JugglerVariant.MY_JUGGLER_V, 6, ram, new SlotStats());
+        IllusionMachineType type = new IllusionMachineType(IllusionVariant.MY_ILLUSION_V);
+        IllusionEngine engine = new IllusionEngine(IllusionVariant.MY_ILLUSION_V, 6, ram, new SlotStats());
         MachineSnapshot snap = engine.snapshot();
-        JugglerEngine restored = (JugglerEngine) type.createEngine(
+        IllusionEngine restored = (IllusionEngine) type.createEngine(
                 snap.settingId(), snap.coin(), snap.tray(), snap.payOut(), snap.gameCount(), snap.stateJson(), snap.stats());
 
-        assertEquals(JugglerVariant.MY_JUGGLER_V, restored.getVariant());
-        assertEquals(JugglerPremiumEffect.MY_RAINBOW, restored.getActivePremiumEffect());
+        assertEquals(IllusionVariant.MY_ILLUSION_V, restored.getVariant());
+        assertEquals(IllusionPremiumEffect.MY_RAINBOW, restored.getActivePremiumEffect());
         assertEquals(42, restored.getRamSnapshot().gamesSinceLastBonus);
         assertTrue(restored.getRamSnapshot().bonusChainSpecial);
 
         // Legacy JSON without premiumEffect / gamesSinceLastBonus / bonusChainSpecial
         String legacyJson = "{\"bonusCoinCount\":0,\"bonusAnnounced\":true,\"replay\":false,\"currentBet\":3,\"lastBet\":3}";
-        JugglerRamData legacy = JugglerRamData.fromState(20, 0, 0, 100, legacyJson);
-        assertEquals(JugglerPremiumEffect.NONE, legacy.premiumEffect);
+        IllusionRamData legacy = IllusionRamData.fromState(20, 0, 0, 100, legacyJson);
+        assertEquals(IllusionPremiumEffect.NONE, legacy.premiumEffect);
         assertEquals(0, legacy.gamesSinceLastBonus);
         assertFalse(legacy.bonusChainSpecial);
     }
 
     @Test
     void rendererProducesDistinctFramesForVariantsAndAllPremiumEffects() {
-        JugglerScreenRenderer renderer = new JugglerScreenRenderer();
+        IllusionScreenRenderer renderer = new IllusionScreenRenderer();
 
-        JugglerEngine classic = new JugglerEngine(JugglerVariant.CLASSIC, 2);
-        JugglerEngine myJug = new JugglerEngine(JugglerVariant.MY_JUGGLER_V, 6);
-        JugglerEngine funky = new JugglerEngine(JugglerVariant.FUNKY_JUGGLER_2, 6);
+        IllusionEngine classic = new IllusionEngine(IllusionVariant.CLASSIC, 2);
+        IllusionEngine myJug = new IllusionEngine(IllusionVariant.MY_ILLUSION_V, 6);
+        IllusionEngine funky = new IllusionEngine(IllusionVariant.FUNKY_ILLUSION_2, 6);
 
         byte[] classicBytes = renderer.render(classic, 10L, -1, -1);
         byte[] myBytes = renderer.render(myJug, 10L, -1, -1);
@@ -228,24 +228,24 @@ class JugglerVariantsTest {
         assertFalse(Arrays.equals(myBytes, funkyBytes));
 
         // Render every premium effect cleanly
-        for (JugglerPremiumEffect effect : JugglerPremiumEffect.values()) {
-            JugglerRamData ram = new JugglerRamData();
+        for (IllusionPremiumEffect effect : IllusionPremiumEffect.values()) {
+            IllusionRamData ram = new IllusionRamData();
             ram.bonusAnnounced = true;
             ram.premiumEffect = effect;
-            JugglerVariant v = effect.name().startsWith("FUNKY_")
-                    ? JugglerVariant.FUNKY_JUGGLER_2
-                    : (effect.name().startsWith("MY_") ? JugglerVariant.MY_JUGGLER_V : JugglerVariant.CLASSIC);
-            JugglerEngine eng = new JugglerEngine(v, 6, ram, new SlotStats());
+            IllusionVariant v = effect.name().startsWith("FUNKY_")
+                    ? IllusionVariant.FUNKY_ILLUSION_2
+                    : (effect.name().startsWith("MY_") ? IllusionVariant.MY_ILLUSION_V : IllusionVariant.CLASSIC);
+            IllusionEngine eng = new IllusionEngine(v, 6, ram, new SlotStats());
             byte[] frame = renderer.render(eng, 12L, -1, -1);
             assertEquals(128 * 128, frame.length);
         }
 
         // Button hitboxes remain non-overlapping
-        JugglerScreenRenderer.ButtonAction[] actions = JugglerScreenRenderer.ButtonAction.values();
+        IllusionScreenRenderer.ButtonAction[] actions = IllusionScreenRenderer.ButtonAction.values();
         for (int i = 0; i < actions.length; i++) {
             for (int j = i + 1; j < actions.length; j++) {
-                JugglerScreenRenderer.ButtonAction a = actions[i];
-                JugglerScreenRenderer.ButtonAction b = actions[j];
+                IllusionScreenRenderer.ButtonAction a = actions[i];
+                IllusionScreenRenderer.ButtonAction b = actions[j];
                 boolean overlaps = a.x < b.x + b.width && a.x + a.width > b.x
                         && a.y < b.y + b.height && a.y + a.height > b.y;
                 assertFalse(overlaps, "Overlap between " + a + " and " + b);

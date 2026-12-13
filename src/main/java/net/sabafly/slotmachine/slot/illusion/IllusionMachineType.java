@@ -1,4 +1,4 @@
-package net.sabafly.slotmachine.slot.juggler;
+package net.sabafly.slotmachine.slot.illusion;
 
 import net.kyori.adventure.key.Key;
 import net.sabafly.slotmachine.slot.SlotMachineEngine;
@@ -9,24 +9,24 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.Objects;
 
-public class JugglerMachineType implements SlotMachineType {
-    public static final Key ID = JugglerVariant.CLASSIC.typeId();
-    public static final Key MY_JUGGLER_V_ID = JugglerVariant.MY_JUGGLER_V.typeId();
-    public static final Key FUNKY_JUGGLER_2_ID = JugglerVariant.FUNKY_JUGGLER_2.typeId();
+public class IllusionMachineType implements SlotMachineType {
+    public static final Key ID = IllusionVariant.CLASSIC.typeId();
+    public static final Key MY_ILLUSION_V_ID = IllusionVariant.MY_ILLUSION_V.typeId();
+    public static final Key FUNKY_ILLUSION_2_ID = IllusionVariant.FUNKY_ILLUSION_2.typeId();
     public static final int DEFAULT_SETTING = 2;
 
-    private final JugglerVariant variant;
-    private final JugglerScreenRenderer renderer = new JugglerScreenRenderer();
+    private final IllusionVariant variant;
+    private final IllusionScreenRenderer renderer = new IllusionScreenRenderer();
 
-    public JugglerMachineType() {
-        this(JugglerVariant.CLASSIC);
+    public IllusionMachineType() {
+        this(IllusionVariant.CLASSIC);
     }
 
-    public JugglerMachineType(JugglerVariant variant) {
+    public IllusionMachineType(IllusionVariant variant) {
         this.variant = Objects.requireNonNull(variant, "variant");
     }
 
-    public JugglerVariant variant() {
+    public IllusionVariant variant() {
         return variant;
     }
 
@@ -60,8 +60,8 @@ public class JugglerMachineType implements SlotMachineType {
             @Nullable String stateJson,
             SlotStats stats
     ) {
-        JugglerRamData ram = JugglerRamData.fromState(coin, tray, payOut, gameCount, stateJson);
-        return new JugglerEngine(
+        IllusionRamData ram = IllusionRamData.fromState(coin, tray, payOut, gameCount, stateJson);
+        return new IllusionEngine(
                 variant,
                 settingId,
                 ram,
