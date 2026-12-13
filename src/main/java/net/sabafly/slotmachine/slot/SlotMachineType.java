@@ -34,5 +34,9 @@ public interface SlotMachineType {
         return false;
     }
 
+    default boolean supportsTallMode() {
+        return false;
+    }
+
     SlotMachineRenderer renderer();
 }

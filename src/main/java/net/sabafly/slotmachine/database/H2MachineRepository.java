@@ -127,8 +127,9 @@ public class H2MachineRepository implements MachineRepository {
                         machine_type, setting_id,
                         coin, tray, pay_out, game_count, state_json,
                         total_pay_in, total_pay_out, total_game_count,
-                        total_bonus_count, total_bonus_pay_out, total_big_bonus_count
-                    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                        total_bonus_count, total_bonus_pay_out, total_big_bonus_count,
+                        tall_mode, stats_history_json
+                    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                     ON DUPLICATE KEY UPDATE
                         world_name = VALUES(world_name),
                         x = VALUES(x),
@@ -149,7 +150,9 @@ public class H2MachineRepository implements MachineRepository {
                         total_game_count = VALUES(total_game_count),
                         total_bonus_count = VALUES(total_bonus_count),
                         total_bonus_pay_out = VALUES(total_bonus_pay_out),
-                        total_big_bonus_count = VALUES(total_big_bonus_count)
+                        total_big_bonus_count = VALUES(total_big_bonus_count),
+                        tall_mode = VALUES(tall_mode),
+                        stats_history_json = VALUES(stats_history_json)
                     """;
         }
         return """
@@ -158,8 +161,9 @@ public class H2MachineRepository implements MachineRepository {
                     machine_type, setting_id,
                     coin, tray, pay_out, game_count, state_json,
                     total_pay_in, total_pay_out, total_game_count,
-                    total_bonus_count, total_bonus_pay_out, total_big_bonus_count
-                ) KEY (id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    total_bonus_count, total_bonus_pay_out, total_big_bonus_count,
+                    tall_mode, stats_history_json
+                ) KEY (id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """;
     }
 
@@ -193,6 +197,8 @@ public class H2MachineRepository implements MachineRepository {
             ps.setInt(19, stats.totalBonusCount);
             ps.setInt(20, stats.totalBonusPayOut);
             ps.setInt(21, stats.totalBigBonusCount);
+            ps.setBoolean(22, r.tallMode());
+            ps.setString(23, stats.serializeHistoryJson());
             ps.executeUpdate();
         } catch (SQLException e) {
             throw new RuntimeException("Failed to save machine " + r.id(), e);
@@ -228,6 +234,8 @@ public class H2MachineRepository implements MachineRepository {
         stats.totalBonusCount = rs.getInt("total_bonus_count");
         stats.totalBonusPayOut = rs.getInt("total_bonus_pay_out");
         stats.totalBigBonusCount = rs.getInt("total_big_bonus_count");
+        stats.loadHistoryJson(rs.getString("stats_history_json"));
+        boolean tallMode = rs.getBoolean("tall_mode");
         return new MachineRecord(
                 UUID.fromString(rs.getString("id")),
                 rs.getString("world_name"),
@@ -244,7 +252,8 @@ public class H2MachineRepository implements MachineRepository {
                 rs.getLong("pay_out"),
                 rs.getLong("game_count"),
                 rs.getString("state_json"),
-                stats
+                stats,
+                tallMode
         );
     }
 }

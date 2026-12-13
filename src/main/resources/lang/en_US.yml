@@ -33,6 +33,7 @@ slot:
   machine-already-exists: "<prefix><red>A machine already exists at this location.</red>"
   placer-horizontal-only: "<prefix><red>Machines can only be placed on vertical block faces (N/S/E/W).</red>"
   placer-type-cycled: "<prefix><green>Selected machine type: <white><type></white> <gray>(<type_id>)</gray></green>"
+  tall-mode-blocked: "<red>Cannot enable 2-block tall mode: space above is blocked.</red>"
   machine-destroyed: "<prefix><yellow>Machine removed.</yellow>"
   setting-wand-cycled: "<prefix><aqua>Setting Wand mode switched to <yellow><setting></yellow>.</aqua>"
   setting-applied: "<prefix><green>Machine setting changed to <yellow><setting></yellow>.</green>"
@@ -171,6 +172,13 @@ menu:
     - "<!italic><gray>totalBonus: <white><total_bonus></white></gray>"
     - "<!italic><gray>totalBigBonus: <white><total_big_bonus></white></gray>"
     - "<!italic><gray>totalGameCount: <white><total_game_count></white></gray>"
+  config-tall-name: "<!italic><aqua>2-Block Tall Mode (Data Counter)</aqua>"
+  config-tall-lore:
+    - "<!italic><gray>Display slump graph & data counter above</gray>"
+    - "<!italic><gray>Current: <yellow><enabled></yellow></gray>"
+  config-reset-stats-name: "<!italic><gold>Reset Stats & Chart</gold>"
+  config-reset-stats-lore:
+    - "<!italic><gray>Clear cumulative stats and slump graph history</gray>"
   config-destroy-name: "<!italic><dark_red>Remove Machine</dark_red>"
   config-destroy-lore:
     - "<!italic><gray>Permanently remove this machine</gray>"

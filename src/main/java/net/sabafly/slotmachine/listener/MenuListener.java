@@ -109,6 +109,18 @@ public class MenuListener implements Listener {
             case "TOGGLE_SETTING" -> machine.engine().nextSetting();
             case "TOGGLE_DEBUG" -> machine.engine().toggleDebug();
             case "RESET" -> machine.engine().resetRam();
+            case "RESET_STATS" -> machine.engine().resetStats();
+            case "TOGGLE_TALL_MODE" -> {
+                var res = machineService.toggleTallMode(machine.id());
+                if (res == MachineService.TallModeToggleResult.BLOCKED_SPACE) {
+                    player.sendMessage(messages.get(player, "slot.tall-mode-blocked"));
+                    player.playSound(Sound.sound(Key.key("entity.villager.no"), Sound.Source.MASTER, 0.8f, 1.0f));
+                    return;
+                }
+                if (res == MachineService.TallModeToggleResult.UNSUPPORTED || res == MachineService.TallModeToggleResult.NOT_FOUND) {
+                    return;
+                }
+            }
             case "DESTROY" -> {
                 machineService.destroyMachine(machine.id());
                 player.sendMessage(messages.get(player, "slot.machine-destroyed"));

@@ -14,6 +14,7 @@ import net.sabafly.slotmachine.packet.VirtualScreen;
 import net.sabafly.slotmachine.packet.VirtualScreenManager;
 import net.sabafly.slotmachine.packet.VirtualSeatManager;
 import net.sabafly.slotmachine.slot.CashoutResult;
+import net.sabafly.slotmachine.slot.DataCounterRenderer;
 import net.sabafly.slotmachine.slot.MachineContext;
 import net.sabafly.slotmachine.slot.MachineRecord;
 import net.sabafly.slotmachine.slot.MachineSnapshot;
@@ -63,6 +64,9 @@ public class MachineService {
         private volatile int lastClickX = -1;
         private volatile int lastClickY = -1;
         private volatile boolean bgmActive = false;
+        private volatile @Nullable VirtualScreen topScreen;
+        private volatile boolean tallMode = false;
+        private volatile int chartPage = 0;
         private volatile boolean destroyed = false;
         private volatile boolean unloaded = false;
 
@@ -87,6 +91,34 @@ public class MachineService {
 
         public VirtualScreen screen() {
             return screen;
+        }
+
+        public @Nullable VirtualScreen topScreen() {
+            return topScreen;
+        }
+
+        public void setTopScreen(@Nullable VirtualScreen topScreen) {
+            this.topScreen = topScreen;
+        }
+
+        public boolean isTopScreen(VirtualScreen candidate) {
+            return candidate != null && candidate == topScreen;
+        }
+
+        public boolean isTallMode() {
+            return tallMode;
+        }
+
+        public void setTallMode(boolean tallMode) {
+            this.tallMode = tallMode;
+        }
+
+        public int chartPage() {
+            return chartPage;
+        }
+
+        public void nextChartPage() {
+            this.chartPage = (this.chartPage + 1) % DataCounterRenderer.PAGE_COUNT;
         }
 
         public void markActive(int px, int py) {
@@ -117,7 +149,8 @@ public class MachineService {
                     snap.payOut(),
                     snap.gameCount(),
                     snap.stateJson(),
-                    snap.stats()
+                    snap.stats(),
+                    tallMode
             );
         }
     }
@@ -132,6 +165,7 @@ public class MachineService {
     private final EconomyService economy;
     private final AdminItemService adminItemService;
     private final SlotMachineRegistry registry;
+    private final DataCounterRenderer dataCounterRenderer = new DataCounterRenderer();
 
     public record MachineListEntry(MachineRecord record, boolean loaded) {}
 
@@ -378,15 +412,25 @@ public class MachineService {
         }
         screen.updateOverlay(engine.getOverlayLines(0L), engine.getOverlayItems(0L), engine.getOverlayMobs(0L));
         ManagedMachine managed = new ManagedMachine(rec.id(), type, engine, screen);
+        VirtualScreen topScreen = null;
+        if (rec.tallMode() && type.supportsTallMode()) {
+            topScreen = createTopScreen(rec.id(), screen);
+            managed.setTallMode(true);
+            managed.setTopScreen(topScreen);
+        }
 
         synchronized (lifecycleLock) {
             if (stopping || !loadedChunks.contains(coord) || machines.containsKey(rec.id())) {
                 screen.release();
+                if (topScreen != null) topScreen.release();
                 return false;
             }
             machines.put(rec.id(), managed);
             machinesByChunk.computeIfAbsent(coord, k -> ConcurrentHashMap.newKeySet()).add(rec.id());
             screenManager.addScreen(screen);
+            if (topScreen != null) {
+                screenManager.addTopScreen(topScreen);
+            }
         }
         engine.onLoad(createContext(managed, null));
         return true;
@@ -578,8 +622,8 @@ public class MachineService {
                 if (!existing.destroyed
                         && s.getWorldName().equals(worldName)
                         && s.getX() == x
-                        && s.getY() == y
-                        && s.getZ() == z) {
+                        && s.getZ() == z
+                        && (s.getY() == y || (existing.isTallMode() && s.getY() + 1 == y))) {
                     return null;
                 }
             }
@@ -621,6 +665,97 @@ public class MachineService {
             });
             return managed;
         }
+    }
+
+    public enum TallModeToggleResult {
+        ENABLED,
+        DISABLED,
+        UNSUPPORTED,
+        BLOCKED_SPACE,
+        NOT_FOUND
+    }
+
+    private VirtualScreen createTopScreen(UUID id, VirtualScreen baseScreen) {
+        return new VirtualScreen(
+                id,
+                baseScreen.getWorldName(),
+                baseScreen.getX(),
+                baseScreen.getY() + 1,
+                baseScreen.getZ(),
+                baseScreen.getFacing(),
+                baseScreen.isVisible(),
+                baseScreen.isGlowing(),
+                count -> Component.empty(),
+                false,
+                false
+        );
+    }
+
+    public TallModeToggleResult toggleTallMode(UUID id) {
+        ManagedMachine machine = machines.get(id);
+        if (machine == null || machine.destroyed || machine.unloaded) {
+            return TallModeToggleResult.NOT_FOUND;
+        }
+        if (!machine.type().supportsTallMode()) {
+            return TallModeToggleResult.UNSUPPORTED;
+        }
+        VirtualScreen base = machine.screen();
+        String worldName = base.getWorldName();
+        int x = base.getX();
+        int topY = base.getY() + 1;
+        int z = base.getZ();
+        MachineRepository.ChunkCoord coord = new MachineRepository.ChunkCoord(worldName, base.getChunkX(), base.getChunkZ());
+
+        if (machine.isTallMode()) {
+            synchronized (lifecycleLock) {
+                machine.setTallMode(false);
+                machine.setTopScreen(null);
+                screenManager.removeTopScreen(id);
+            }
+            enqueueChunkIo(coord, () -> {
+                synchronized (machine.dbLock) {
+                    if (!machine.destroyed) {
+                        repository.save(machine.toRecord());
+                    }
+                }
+            });
+            return TallModeToggleResult.DISABLED;
+        }
+
+        // Check no other machine occupies (x, topY, z)
+        for (ManagedMachine existing : machines.values()) {
+            VirtualScreen s = existing.screen();
+            if (!existing.destroyed && s.getWorldName().equals(worldName)
+                    && s.getX() == x && s.getY() == topY && s.getZ() == z) {
+                return TallModeToggleResult.BLOCKED_SPACE;
+            }
+        }
+        if (isOccupiedChunk(worldName, x >> 4, z >> 4) && repository.existsAt(worldName, x, topY, z)) {
+            return TallModeToggleResult.BLOCKED_SPACE;
+        }
+        org.bukkit.World world = org.bukkit.Bukkit.getWorld(worldName);
+        if (world != null && world.getBlockAt(x, topY, z).getType().isSolid()) {
+            return TallModeToggleResult.BLOCKED_SPACE;
+        }
+
+        VirtualScreen top = createTopScreen(id, base);
+        synchronized (lifecycleLock) {
+            if (machine.destroyed || machine.unloaded) {
+                top.release();
+                return TallModeToggleResult.NOT_FOUND;
+            }
+            machine.setTallMode(true);
+            machine.setTopScreen(top);
+            screenManager.addTopScreen(top);
+        }
+        enqueueChunkIo(coord, () -> {
+            synchronized (machine.dbLock) {
+                if (!machine.destroyed) {
+                    repository.save(machine.toRecord());
+                }
+            }
+        });
+        return TallModeToggleResult.ENABLED;
     }
 
     private Component formatTrayCount(SlotMachineEngine engine, long trayCoins) {
@@ -806,28 +941,39 @@ public class MachineService {
             UUID seatedPlayerId = seat != null ? seat.playerId() : null;
             boolean recentlyActive = seatedPlayerId != null || (now - machine.lastActiveMs.get()) < 30_000L;
 
+            VirtualScreen topScreen = machine.topScreen();
             if (tick % 5 == 0 || recentlyActive) {
                 screenManager.updateViewersForScreen(screen);
+                if (topScreen != null) {
+                    screenManager.updateViewersForScreen(topScreen);
+                }
             }
 
-            if (!screen.hasViewers()) {
-                continue;
+            if (screen.hasViewers()) {
+                Set<UUID> viewingPlayers = screenManager.getViewingPlayers(screen, seatedPlayerId);
+                boolean viewedByPlayer = !viewingPlayers.isEmpty();
+                boolean fullRate = recentlyActive || viewedByPlayer;
+
+                if (fullRate || tick % 20 == 0) {
+                    screen.updateTray(engine.getTray());
+                    screen.updateOverlay(engine.getOverlayLines(tick), engine.getOverlayItems(tick), engine.getOverlayMobs(tick));
+                    byte[] bytes = machine.type().renderer().render(engine, tick, machine.lastClickX, machine.lastClickY);
+                    if (viewedByPlayer) {
+                        screen.updateBytes(bytes, viewingPlayers);
+                    } else {
+                        // Nobody is currently looking at the screen: update internal buffer and mark viewers stale
+                        // so zero map packets are sent until a player turns back toward the machine.
+                        screen.updateBytes(bytes, Collections.emptySet());
+                    }
+                }
             }
 
-            Set<UUID> viewingPlayers = screenManager.getViewingPlayers(screen, seatedPlayerId);
-            boolean viewedByPlayer = !viewingPlayers.isEmpty();
-            boolean fullRate = recentlyActive || viewedByPlayer;
-
-            if (fullRate || tick % 20 == 0) {
-                screen.updateTray(engine.getTray());
-                screen.updateOverlay(engine.getOverlayLines(tick), engine.getOverlayItems(tick), engine.getOverlayMobs(tick));
-                byte[] bytes = machine.type().renderer().render(engine, tick, machine.lastClickX, machine.lastClickY);
-                if (viewedByPlayer) {
-                    screen.updateBytes(bytes, viewingPlayers);
-                } else {
-                    // Nobody is currently looking at the screen: update internal buffer and mark viewers stale
-                    // so zero map packets are sent until a player turns back toward the machine.
-                    screen.updateBytes(bytes, Collections.emptySet());
+            if (topScreen != null && topScreen.hasViewers()) {
+                Set<UUID> topViewers = screenManager.getViewingPlayers(topScreen, seatedPlayerId);
+                boolean topViewed = !topViewers.isEmpty();
+                if (recentlyActive || topViewed || tick % 20 == 0) {
+                    byte[] topBytes = dataCounterRenderer.render(machine.type(), engine, tick, machine.chartPage());
+                    topScreen.updateBytes(topBytes, topViewed ? topViewers : Collections.emptySet());
                 }
             }
         }
@@ -933,6 +1079,15 @@ public class MachineService {
         if (!player.hasPermission(requiredPerm)) {
             if (machine.engine().requiresPurchasePermissionOnly()) {
                 player.sendMessage(messages.get(player, "command.no-permission"));
+            }
+            return;
+        }
+
+        if (machine.isTopScreen(screen)) {
+            if (!isAttack) {
+                machine.nextChartPage();
+                machine.markActive(px, py);
+                player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 0.7f, 1.3f));
             }
             return;
         }
