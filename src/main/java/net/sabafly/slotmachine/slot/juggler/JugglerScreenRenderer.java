@@ -21,45 +21,56 @@ public class JugglerScreenRenderer implements SlotMachineRenderer {
     private static final Color DEBUG_TEXT = new Color(0xFF, 0x00, 0xFF);
     private static final Color DEBUG_DOT = new Color(0xFF, 0x00, 0xFF);
 
-    private static final Color LAMP_HOUSING = new Color(0x18, 0x1A, 0x20);
-    private static final Color LAMP_BORDER = new Color(0x38, 0x3C, 0x46);
-    private static final Color BET_LAMP_OFF = new Color(0x3B, 0x1A, 0x1A);
-    private static final Color BET_LAMP_1_ON = new Color(0xFF, 0xD4, 0x28);
-    private static final Color BET_LAMP_2_ON = new Color(0xFF, 0x92, 0x18);
-    private static final Color BET_LAMP_3_ON = new Color(0xFF, 0x44, 0x22);
-    private static final Color BET_GLYPH_ON = new Color(0x1A, 0x10, 0x08);
-    private static final Color BET_GLYPH_OFF = new Color(0x6E, 0x48, 0x48);
-
-    private static final Color REPLAY_LAMP_OFF = new Color(0x14, 0x26, 0x36);
-    private static final Color REPLAY_LAMP_ON = new Color(0x1E, 0xD8, 0xFF);
-    private static final Color REPLAY_LAMP_PULSE = new Color(0x88, 0xF4, 0xFF);
-    private static final Color REPLAY_GLYPH_ON = new Color(0x06, 0x22, 0x30);
-    private static final Color REPLAY_GLYPH_OFF = new Color(0x3C, 0x5C, 0x70);
-
-    private static final Color BTN_BEZEL = new Color(0x20, 0x24, 0x2C);
-    private static final Color BTN_1B_ACTIVE = new Color(0xD8, 0x9B, 0x20);
-    private static final Color BTN_MAX_ACTIVE = new Color(0xD8, 0x34, 0x28);
-    private static final Color BTN_DISABLED = new Color(0x46, 0x4A, 0x54);
-    private static final Color BTN_HIGHLIGHT = new Color(0xFF, 0xF0, 0xC8);
-    private static final Color BTN_GLYPH_ON = new Color(0xFF, 0xFF, 0xFF);
-    private static final Color BTN_GLYPH_OFF = new Color(0x88, 0x8C, 0x96);
+    // 7-segment LED colors (ghost unlit segments + glowing lit segments)
+    private static final Color SEG_GHOST_RED = new Color(0x2A, 0x0C, 0x12);
+    private static final Color SEG_GHOST_GOLD = new Color(0x2A, 0x1E, 0x0A);
+    private static final Color SEG_LED_RED = new Color(0xFF, 0x26, 0x2A);
+    private static final Color SEG_LED_RED_CORE = new Color(0xFF, 0x9C, 0x98);
+    private static final Color SEG_LED_GOLD = new Color(0xFF, 0xB8, 0x1C);
+    private static final Color SEG_LED_GOLD_CORE = new Color(0xFF, 0xF2, 0x9A);
+    private static final Color SEG_LED_ORANGE = new Color(0xFF, 0x58, 0x1E);
+    private static final Color SEG_LED_ORANGE_CORE = new Color(0xFF, 0xBE, 0x80);
 
     private static final BufferedImage BASE_IMG = loadImage("/assets/base.png");
     private static final BufferedImage LIGHTING_IMG = loadImage("/assets/lighting.png");
     private static final BufferedImage GOGO_IMG = loadImage("/assets/gogo.png");
     private static final BufferedImage SHADOW_IMG = loadImage("/assets/shadow.png");
 
+    // Shared real-machine pixel-art indicators
+    private static final BufferedImage BET_HOUSING_IMG = loadImage("/assets/indicators/bet_housing.png");
+    private static final BufferedImage[] BET_LAMP_OFF = {
+            loadImage("/assets/indicators/bet_lamp_1_off.png"),
+            loadImage("/assets/indicators/bet_lamp_2_off.png"),
+            loadImage("/assets/indicators/bet_lamp_3_off.png")
+    };
+    private static final BufferedImage[] BET_LAMP_ON = {
+            loadImage("/assets/indicators/bet_lamp_1_on.png"),
+            loadImage("/assets/indicators/bet_lamp_2_on.png"),
+            loadImage("/assets/indicators/bet_lamp_3_on.png")
+    };
+    private static final BufferedImage REPLAY_OFF_IMG = loadImage("/assets/indicators/replay_off.png");
+    private static final BufferedImage REPLAY_ON_IMG = loadImage("/assets/indicators/replay_on.png");
+    private static final BufferedImage REPLAY_PULSE_IMG = loadImage("/assets/indicators/replay_pulse.png");
+    private static final BufferedImage BTN_1BET_OFF_IMG = loadImage("/assets/indicators/btn_1bet_off.png");
+    private static final BufferedImage BTN_1BET_ON_IMG = loadImage("/assets/indicators/btn_1bet_on.png");
+    private static final BufferedImage BTN_MAXBET_OFF_IMG = loadImage("/assets/indicators/btn_maxbet_off.png");
+    private static final BufferedImage BTN_MAXBET_ON_IMG = loadImage("/assets/indicators/btn_maxbet_on.png");
+    private static final BufferedImage COUNTER_BAR_IMG = loadImage("/assets/indicators/counter_bar.png");
+
     // Dedicated pixel-art assets for My Juggler V
     private static final BufferedImage MY_BASE_IMG = loadImage("/assets/my_juggler_v/base.png");
     private static final BufferedImage MY_LIGHTING_IMG = loadImage("/assets/my_juggler_v/lighting.png");
     private static final BufferedImage MY_GOGO_IMG = loadImage("/assets/my_juggler_v/gogo.png");
     private static final BufferedImage MY_REPLAY_IMG = loadImage("/assets/my_juggler_v/replay_icon.png");
+    private static final BufferedImage MY_PAW_GLOW_IMG = loadImage("/assets/my_juggler_v/paw_glow.png");
 
     // Dedicated pixel-art assets for Funky Juggler 2
     private static final BufferedImage FUNKY_BASE_IMG = loadImage("/assets/funky_juggler_2/base.png");
     private static final BufferedImage FUNKY_LIGHTING_IMG = loadImage("/assets/funky_juggler_2/lighting.png");
     private static final BufferedImage FUNKY_GOGO_IMG = loadImage("/assets/funky_juggler_2/gogo.png");
     private static final BufferedImage FUNKY_REPLAY_IMG = loadImage("/assets/funky_juggler_2/replay_icon.png");
+    private static final BufferedImage FUNKY_EMBLEM_OFF_IMG = loadImage("/assets/funky_juggler_2/emblem_off.png");
+    private static final BufferedImage FUNKY_EMBLEM_ON_IMG = loadImage("/assets/funky_juggler_2/emblem_on.png");
 
     private static final EnumMap<WheelPattern, BufferedImage> PATTERN_IMAGES = new EnumMap<>(WheelPattern.class);
 
@@ -72,6 +83,20 @@ public class JugglerScreenRenderer implements SlotMachineRenderer {
         PATTERN_IMAGES.put(WheelPattern.BAR, loadImage("/assets/bar_icon.png"));
         PATTERN_IMAGES.put(WheelPattern.REPLAY, loadImage("/assets/replay_icon.png"));
     }
+
+    // 7-segment bitmask: bit 0=a(top), 1=b(top-right), 2=c(bot-right), 3=d(bot), 4=e(bot-left), 5=f(top-left), 6=g(mid)
+    private static final int[] DIGIT_SEG_MASKS = {
+            0b0111111, // 0
+            0b0000110, // 1
+            0b1011011, // 2
+            0b1001111, // 3
+            0b1100110, // 4
+            0b1101101, // 5
+            0b1111101, // 6
+            0b0000111, // 7
+            0b1111111, // 8
+            0b1101111  // 9
+    };
 
     private static BufferedImage baseImageFor(JugglerVariant variant) {
         return switch (variant) {
@@ -110,7 +135,6 @@ public class JugglerScreenRenderer implements SlotMachineRenderer {
                 int r = (argb >>> 16) & 0xFF;
                 int g = (argb >>> 8) & 0xFF;
                 int b = argb & 0xFF;
-                // Keep bright white text crisp while tinting the glowing aura
                 int lum = (r + g + b) / 3;
                 if (lum > 235) {
                     out.setRGB(x, y, argb);
@@ -200,12 +224,8 @@ public class JugglerScreenRenderer implements SlotMachineRenderer {
         renderBetIndicators(canvas, engine.getDisplayBet(), engine.getMaxBet());
         renderReplayIndicator(canvas, ram.replay, tick);
         renderBetButtons(canvas, engine, ram);
+        renderCounterBar(canvas, ram);
 
-        canvas.drawText(25, 81, String.valueOf(ram.coin), GOLD_TEXT);
-        if (ram.bonusFlag != null) {
-            canvas.drawText(55, 81, String.valueOf(ram.bonusCoinCount), GOLD_TEXT);
-        }
-        canvas.drawText(88, 81, String.valueOf(ram.payOut), GOLD_TEXT);
         if (variant == JugglerVariant.CLASSIC) {
             canvas.drawText(40, 3, engine.getWheelSet().name(), GOLD_TEXT);
         } else {
@@ -238,34 +258,21 @@ public class JugglerScreenRenderer implements SlotMachineRenderer {
 
     private void renderBetIndicators(MapCanvas canvas, int displayBet, int maxBet) {
         // Left side of reel window, above GOGO lamp (x=2..13, y=17..43)
-        canvas.fillRect(2, 17, 12, 27, LAMP_HOUSING);
-        canvas.drawRect(2, 17, 11, 26, LAMP_BORDER);
-
-        Color[] onColors = {BET_LAMP_1_ON, BET_LAMP_2_ON, BET_LAMP_3_ON};
-        char[] labels = {'1', '2', '3'};
+        canvas.drawImage(BET_HOUSING_IMG, 2, 17);
         for (int i = 0; i < 3; i++) {
             int level = i + 1;
             int y = 19 + i * 8;
             boolean lit = displayBet >= level && level <= maxBet;
-            canvas.fillRect(4, y, 8, 7, lit ? onColors[i] : BET_LAMP_OFF);
-            drawMiniGlyph(canvas, 6, y + 1, labels[i], lit ? BET_GLYPH_ON : BET_GLYPH_OFF);
+            canvas.drawImage(lit ? BET_LAMP_ON[i] : BET_LAMP_OFF[i], 3, y);
         }
     }
 
     private void renderReplayIndicator(MapCanvas canvas, boolean replayLit, long tick) {
         // Right side of reel window, above withdraw/lend buttons (x=113..125, y=20..34)
-        canvas.fillRect(113, 20, 13, 15, LAMP_HOUSING);
-        canvas.drawRect(113, 20, 12, 14, LAMP_BORDER);
-
-        Color fill = !replayLit
-                ? REPLAY_LAMP_OFF
-                : (((tick / 4) % 2 == 0) ? REPLAY_LAMP_PULSE : REPLAY_LAMP_ON);
-        canvas.fillRect(114, 21, 11, 13, fill);
-
-        Color glyphColor = replayLit ? REPLAY_GLYPH_ON : REPLAY_GLYPH_OFF;
-        drawMiniGlyph(canvas, 114, 25, 'R', glyphColor);
-        drawMiniGlyph(canvas, 118, 25, 'E', glyphColor);
-        drawMiniGlyph(canvas, 122, 25, 'P', glyphColor);
+        BufferedImage img = !replayLit
+                ? REPLAY_OFF_IMG
+                : (((tick / 4) % 2 == 0) ? REPLAY_PULSE_IMG : REPLAY_ON_IMG);
+        canvas.drawImage(img, 113, 20);
     }
 
     private void renderBetButtons(MapCanvas canvas, JugglerEngine engine, JugglerRamData ram) {
@@ -275,26 +282,137 @@ public class JugglerScreenRenderer implements SlotMachineRenderer {
                 && ram.currentBet < engine.getMaxBet()
                 && (ram.coin + ram.tray) > 0;
 
-        drawControlButton(canvas, ButtonAction.BET_1, canBet ? BTN_1B_ACTIVE : BTN_DISABLED, canBet, '1', 'B');
-        drawControlButton(canvas, ButtonAction.MAX_BET, canBet ? BTN_MAX_ACTIVE : BTN_DISABLED, canBet, 'M', 'X');
+        canvas.drawImage(canBet ? BTN_1BET_ON_IMG : BTN_1BET_OFF_IMG, ButtonAction.BET_1.x, ButtonAction.BET_1.y);
+        canvas.drawImage(canBet ? BTN_MAXBET_ON_IMG : BTN_MAXBET_OFF_IMG, ButtonAction.MAX_BET.x, ButtonAction.MAX_BET.y);
     }
 
-    private void drawControlButton(MapCanvas canvas, ButtonAction btn, Color faceColor, boolean active, char c1, char c2) {
-        canvas.fillRect(btn.x, btn.y, btn.width, btn.height, BTN_BEZEL);
-        canvas.fillRect(btn.x + 1, btn.y + 1, btn.width - 2, btn.height - 2, faceColor);
-        if (active) {
-            canvas.fillRect(btn.x + 1, btn.y + 1, btn.width - 2, 1, BTN_HIGHLIGHT);
+    private void renderCounterBar(MapCanvas canvas, JugglerRamData ram) {
+        // Recessed 7-segment LED fascia bar at (3, 79), size 122x13
+        canvas.drawImage(COUNTER_BAR_IMG, 3, 79);
+
+        // CREDIT (2-digit red LED in window x=14..34)
+        drawSevenSegNumber(canvas, 18, 81, ram.coin, 2, true, SEG_LED_RED, SEG_LED_RED_CORE, SEG_GHOST_RED);
+
+        // BONUS COUNT (3-digit gold LED in window x=49..78; dim ghost 888 when not in bonus)
+        boolean showBonus = ram.bonusFlag != null;
+        drawSevenSegNumber(canvas, 53, 81, ram.bonusCoinCount, 3, showBonus, SEG_LED_GOLD, SEG_LED_GOLD_CORE, SEG_GHOST_GOLD);
+
+        // PAYOUT (2-digit orange-red LED in window x=93..113)
+        drawSevenSegNumber(canvas, 97, 81, ram.payOut, 2, ram.payOut > 0, SEG_LED_ORANGE, SEG_LED_ORANGE_CORE, SEG_GHOST_RED);
+    }
+
+    private static void drawSevenSegNumber(
+            MapCanvas canvas,
+            int x,
+            int y,
+            long value,
+            int digits,
+            boolean active,
+            Color onColor,
+            Color coreColor,
+            Color ghostColor
+    ) {
+        long maxVal = (long) Math.pow(10, digits) - 1L;
+        long clamped = Math.max(0L, Math.min(maxVal, value));
+        int[] vals = new int[digits];
+        long tmp = clamped;
+        for (int i = digits - 1; i >= 0; i--) {
+            vals[i] = (int) (tmp % 10L);
+            tmp /= 10L;
         }
-        Color glyphColor = active ? BTN_GLYPH_ON : BTN_GLYPH_OFF;
-        int startX = btn.x + 2;
-        int startY = btn.y + 5;
-        drawMiniGlyph(canvas, startX, startY, c1, glyphColor);
-        drawMiniGlyph(canvas, startX + 4, startY, c2, glyphColor);
+        boolean started = false;
+        for (int i = 0; i < digits; i++) {
+            int dx = x + i * 7;
+            if (!active) {
+                drawSmallSevenSegMask(canvas, dx, y, 0, onColor, coreColor, ghostColor);
+            } else {
+                if (vals[i] != 0 || i == digits - 1) {
+                    started = true;
+                }
+                int mask = started ? DIGIT_SEG_MASKS[vals[i]] : 0;
+                drawSmallSevenSegMask(canvas, dx, y, mask, onColor, coreColor, ghostColor);
+            }
+        }
     }
 
     /**
-     * Draws a crisp 3x5 pixel bitmap glyph directly onto the map canvas.
+     * Draws a crisp 5x9 pixel 7-segment LED digit with unlit ghost segments and glowing active segments.
      */
+    private static void drawSmallSevenSegMask(
+            MapCanvas canvas,
+            int x,
+            int y,
+            int mask,
+            Color onColor,
+            Color coreColor,
+            Color ghostColor
+    ) {
+        // Horizontal segments (a: y+0, g: y+4, d: y+8), cols x+1..x+3
+        drawHSeg(canvas, x + 1, y,     3, (mask & 0b0000001) != 0, onColor, coreColor, ghostColor);
+        drawHSeg(canvas, x + 1, y + 4, 3, (mask & 0b1000000) != 0, onColor, coreColor, ghostColor);
+        drawHSeg(canvas, x + 1, y + 8, 3, (mask & 0b0001000) != 0, onColor, coreColor, ghostColor);
+        // Vertical segments (f: left-top, b: right-top, e: left-bot, c: right-bot)
+        drawVSeg(canvas, x,     y + 1, 3, (mask & 0b0100000) != 0, onColor, coreColor, ghostColor);
+        drawVSeg(canvas, x + 4, y + 1, 3, (mask & 0b0000010) != 0, onColor, coreColor, ghostColor);
+        drawVSeg(canvas, x,     y + 5, 3, (mask & 0b0010000) != 0, onColor, coreColor, ghostColor);
+        drawVSeg(canvas, x + 4, y + 5, 3, (mask & 0b0000100) != 0, onColor, coreColor, ghostColor);
+    }
+
+    private static void drawHSeg(MapCanvas canvas, int x, int y, int len, boolean on, Color onColor, Color coreColor, Color ghostColor) {
+        for (int i = 0; i < len; i++) {
+            Color c = !on ? ghostColor : (i == len / 2 ? coreColor : onColor);
+            canvas.setPixel(x + i, y, c);
+        }
+    }
+
+    private static void drawVSeg(MapCanvas canvas, int x, int y, int len, boolean on, Color onColor, Color coreColor, Color ghostColor) {
+        for (int i = 0; i < len; i++) {
+            Color c = !on ? ghostColor : (i == len / 2 ? coreColor : onColor);
+            canvas.setPixel(x, y + i, c);
+        }
+    }
+
+    /**
+     * Draws a chunky 10x17 pixel beveled 7-segment LED digit for Funky Juggler 2's lower 7-seg module.
+     */
+    private static void drawLargeSevenSegMask(
+            MapCanvas canvas,
+            int x,
+            int y,
+            int mask,
+            Color onColor,
+            Color coreColor,
+            Color ghostColor
+    ) {
+        // Horizontal bars (2px thick, width 6 at x+2..x+7)
+        drawLargeHSeg(canvas, x + 2, y,      6, (mask & 0b0000001) != 0, onColor, coreColor, ghostColor);
+        drawLargeHSeg(canvas, x + 2, y + 7,  6, (mask & 0b1000000) != 0, onColor, coreColor, ghostColor);
+        drawLargeHSeg(canvas, x + 2, y + 15, 6, (mask & 0b0001000) != 0, onColor, coreColor, ghostColor);
+        // Vertical bars (2px thick, height 5)
+        drawLargeVSeg(canvas, x,     y + 2, 5, (mask & 0b0100000) != 0, onColor, coreColor, ghostColor);
+        drawLargeVSeg(canvas, x + 8, y + 2, 5, (mask & 0b0000010) != 0, onColor, coreColor, ghostColor);
+        drawLargeVSeg(canvas, x,     y + 9, 6, (mask & 0b0010000) != 0, onColor, coreColor, ghostColor);
+        drawLargeVSeg(canvas, x + 8, y + 9, 6, (mask & 0b0000100) != 0, onColor, coreColor, ghostColor);
+    }
+
+    private static void drawLargeHSeg(MapCanvas canvas, int x, int y, int len, boolean on, Color onColor, Color coreColor, Color ghostColor) {
+        for (int dy = 0; dy < 2; dy++) {
+            for (int dx = 0; dx < len; dx++) {
+                boolean isCore = on && dy == 0 && dx >= 1 && dx < len - 1;
+                canvas.setPixel(x + dx, y + dy, !on ? ghostColor : (isCore ? coreColor : onColor));
+            }
+        }
+    }
+
+    private static void drawLargeVSeg(MapCanvas canvas, int x, int y, int len, boolean on, Color onColor, Color coreColor, Color ghostColor) {
+        for (int dy = 0; dy < len; dy++) {
+            for (int dx = 0; dx < 2; dx++) {
+                boolean isCore = on && dx == 0 && dy >= 1 && dy < len - 1;
+                canvas.setPixel(x + dx, y + dy, !on ? ghostColor : (isCore ? coreColor : onColor));
+            }
+        }
+    }
+
     private void renderMyJugglerCentralLamp(
             MapCanvas canvas,
             boolean lit,
@@ -331,9 +449,8 @@ public class JugglerScreenRenderer implements SlotMachineRenderer {
             canvas.drawImage(lamp, 32, 97);
         }
         if (premium == JugglerPremiumEffect.MY_TORAPPI) {
-            // Highlight flanking Torappi paw touch pads in gold
-            canvas.drawRect(7, 99, 18, 20, new Color(0xFF, 0xD8, 0x40));
-            canvas.drawRect(102, 99, 18, 20, new Color(0xFF, 0xD8, 0x40));
+            canvas.drawImage(MY_PAW_GLOW_IMG, 7, 99);
+            canvas.drawImage(MY_PAW_GLOW_IMG, 102, 99);
         }
     }
 
@@ -355,93 +472,38 @@ public class JugglerScreenRenderer implements SlotMachineRenderer {
             }
         }
 
-        // Dynamic LED contents inside dedicated 7-segment & Marokichi housings
+        // Right lower backlit Marokichi / FUNKY emblem panel (x=67, y=96)
+        boolean flash = (tick / 2) % 2 == 0;
         if (!lit) {
-            drawMiniString(canvas, 20, 106, "8 8 8", new Color(0x3C, 0x16, 0x24));
-            drawMiniString(canvas, 76, 108, "FUNKY 2", new Color(0x90, 0x48, 0x68));
+            canvas.drawImage(FUNKY_EMBLEM_OFF_IMG, 67, 96);
+            // Left lower large 3-digit 7-seg module: dim unlit ghost "8 8 8"
+            for (int i = 0; i < 3; i++) {
+                drawLargeSevenSegMask(canvas, 15 + i * 14, 101, 0, SEG_LED_RED, SEG_LED_RED_CORE, SEG_GHOST_RED);
+            }
             return;
         }
 
-        boolean flash = (tick / 2) % 2 == 0;
+        BufferedImage emblem = (flash || !premium.isFunkyRapidFlash()) ? FUNKY_EMBLEM_ON_IMG : FUNKY_EMBLEM_OFF_IMG;
+        canvas.drawImage(emblem, 67, 96);
+
+        // Left lower large 3-digit 7-seg module when lit
+        Color segOn;
+        Color segCore;
+        int[] masks;
         if (premium == JugglerPremiumEffect.FUNKY_SEVEN_SEG) {
-            Color segColor = flash ? new Color(0xFF, 0x30, 0x30) : new Color(0xFF, 0xE8, 0x30);
-            drawMiniString(canvas, 20, 106, "7 7 7", segColor);
+            segOn = flash ? new Color(0xFF, 0x22, 0x28) : new Color(0xFF, 0xC8, 0x18);
+            segCore = flash ? new Color(0xFF, 0xB8, 0xA8) : new Color(0xFF, 0xFA, 0xA8);
+            masks = new int[]{DIGIT_SEG_MASKS[7], DIGIT_SEG_MASKS[7], DIGIT_SEG_MASKS[7]};
         } else {
-            Color segColor = flash ? new Color(0xFF, 0x40, 0xC0) : new Color(0x40, 0xF0, 0xFF);
-            drawMiniString(canvas, 22, 106, "GOGO!", segColor);
+            segOn = flash ? new Color(0xFF, 0x36, 0xB8) : new Color(0x28, 0xE8, 0xFF);
+            segCore = new Color(0xFF, 0xF4, 0xFF);
+            // "7 7 7" or "G O !" stylized 7-seg (G=0b0111101, O=0b0111111, 7=0b0000111)
+            masks = flash
+                    ? new int[]{DIGIT_SEG_MASKS[7], DIGIT_SEG_MASKS[7], DIGIT_SEG_MASKS[7]}
+                    : new int[]{0b0111101, 0b0111111, DIGIT_SEG_MASKS[7]};
         }
-
-        String badge = switch (premium) {
-            case FUNKY_GAKO_MACHINEGUN -> "GAKO!!";
-            case FUNKY_ELEKI -> "ELEKI!";
-            case FUNKY_DRIFT -> "DRIFT!";
-            case FUNKY_MAROKICHI -> "MARO!!";
-            case FUNKY_TENPAI_LETS_GO -> "LETSGO";
-            default -> "FUNKY!";
-        };
-        Color badgeColor = flash ? new Color(0xFF, 0xE8, 0x20) : new Color(0xFF, 0x50, 0xB8);
-        drawMiniString(canvas, 78, 108, badge, badgeColor);
-    }
-
-    private static void drawMiniString(MapCanvas canvas, int x, int y, String text, Color color) {
-        int cx = x;
-        for (int i = 0; i < text.length(); i++) {
-            char ch = Character.toUpperCase(text.charAt(i));
-            if (ch != ' ') {
-                drawMiniGlyph(canvas, cx, y, ch, color);
-            }
-            cx += 4;
-        }
-    }
-
-    private static void drawMiniGlyph(MapCanvas canvas, int x, int y, char ch, Color color) {
-        int[] rows = switch (ch) {
-            case '0' -> new int[]{0b111, 0b101, 0b101, 0b101, 0b111};
-            case '1' -> new int[]{0b010, 0b110, 0b010, 0b010, 0b111};
-            case '2' -> new int[]{0b110, 0b001, 0b010, 0b100, 0b111};
-            case '3' -> new int[]{0b110, 0b001, 0b010, 0b001, 0b110};
-            case '4' -> new int[]{0b101, 0b101, 0b111, 0b001, 0b001};
-            case '5' -> new int[]{0b111, 0b100, 0b110, 0b001, 0b110};
-            case '6' -> new int[]{0b011, 0b100, 0b111, 0b101, 0b111};
-            case '7' -> new int[]{0b111, 0b001, 0b010, 0b010, 0b010};
-            case '8' -> new int[]{0b111, 0b101, 0b111, 0b101, 0b111};
-            case '9' -> new int[]{0b111, 0b101, 0b111, 0b001, 0b110};
-            case 'A' -> new int[]{0b010, 0b101, 0b111, 0b101, 0b101};
-            case 'B' -> new int[]{0b110, 0b101, 0b110, 0b101, 0b110};
-            case 'C' -> new int[]{0b011, 0b100, 0b100, 0b100, 0b011};
-            case 'D' -> new int[]{0b110, 0b101, 0b101, 0b101, 0b110};
-            case 'E' -> new int[]{0b111, 0b100, 0b110, 0b100, 0b111};
-            case 'F' -> new int[]{0b111, 0b100, 0b110, 0b100, 0b100};
-            case 'G' -> new int[]{0b011, 0b100, 0b101, 0b101, 0b011};
-            case 'H' -> new int[]{0b101, 0b101, 0b111, 0b101, 0b101};
-            case 'I' -> new int[]{0b111, 0b010, 0b010, 0b010, 0b111};
-            case 'J' -> new int[]{0b001, 0b001, 0b001, 0b101, 0b010};
-            case 'K' -> new int[]{0b101, 0b101, 0b110, 0b101, 0b101};
-            case 'L' -> new int[]{0b100, 0b100, 0b100, 0b100, 0b111};
-            case 'M' -> new int[]{0b101, 0b111, 0b111, 0b101, 0b101};
-            case 'N' -> new int[]{0b101, 0b111, 0b111, 0b111, 0b101};
-            case 'O' -> new int[]{0b010, 0b101, 0b101, 0b101, 0b010};
-            case 'P' -> new int[]{0b110, 0b101, 0b110, 0b100, 0b100};
-            case 'R' -> new int[]{0b110, 0b101, 0b110, 0b101, 0b101};
-            case 'S' -> new int[]{0b011, 0b100, 0b010, 0b001, 0b110};
-            case 'T' -> new int[]{0b111, 0b010, 0b010, 0b010, 0b010};
-            case 'U' -> new int[]{0b101, 0b101, 0b101, 0b101, 0b111};
-            case 'V' -> new int[]{0b101, 0b101, 0b101, 0b101, 0b010};
-            case 'W' -> new int[]{0b101, 0b101, 0b111, 0b111, 0b101};
-            case 'X' -> new int[]{0b101, 0b101, 0b010, 0b101, 0b101};
-            case 'Y' -> new int[]{0b101, 0b101, 0b010, 0b010, 0b010};
-            case 'Z' -> new int[]{0b111, 0b001, 0b010, 0b100, 0b111};
-            case '-' -> new int[]{0b000, 0b000, 0b111, 0b000, 0b000};
-            case '!' -> new int[]{0b010, 0b010, 0b010, 0b000, 0b010};
-            default -> new int[]{0, 0, 0, 0, 0};
-        };
-        for (int r = 0; r < rows.length; r++) {
-            int bits = rows[r];
-            for (int c = 0; c < 3; c++) {
-                if ((bits & (1 << (2 - c))) != 0) {
-                    canvas.setPixel(x + c, y + r, color);
-                }
-            }
+        for (int i = 0; i < 3; i++) {
+            drawLargeSevenSegMask(canvas, 15 + i * 14, 101, masks[i], segOn, segCore, SEG_GHOST_RED);
         }
     }
 
