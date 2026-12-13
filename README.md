@@ -1,6 +1,6 @@
 # SlotMachine
 
-An interactive Japanese arcade plugin for **Paper**, **Purpur**, and **Folia** servers. Place playable **Pachislot (Juggler-style)** and **2D Physics Pachinko** cabinets anywhere in your world alongside physical **Prize Counter** and **Exchange Booth** service windows—rendered cleanly on virtual map screens with zero block clutter.
+An interactive Japanese arcade plugin for **Paper**, **Purpur**, and **Folia** servers. Place playable **Pachislot (Illusion series)** and **2D Physics Pachinko** cabinets anywhere in your world alongside physical **Prize Counter** and **Exchange Booth** service windows—rendered cleanly on virtual map screens with zero block clutter.
 
 ## Requirements & Installation
 
@@ -19,10 +19,20 @@ An interactive Japanese arcade plugin for **Paper**, **Purpur**, and **Folia** s
 
 | Machine | Type ID | Description |
 | :--- | :--- | :--- |
-| **Juggler** | `slotmachine:juggler` | 3-reel, 5-line pachislot with settings 1–6, GOGO lamp announcements, BIG/REG bonuses, 4.1s wait, note-block BGM/SE, glowing screen, and 3D medal tray display. |
+| **Illusion** | `slotmachine:illusion` | 3-reel, 5-line classic pachislot with settings 1–6, `MAGIC! CHANCE` lamp announcements, BIG/REG bonuses, 4.1s wait, note-block BGM/SE, glowing screen, and 3D medal tray display. |
+| **My Illusion V** | `slotmachine:my_illusion_v` | Balance-focused Illusion variant with centered `MAGIC! CHANCE` window, rainbow/step-up/character premium announcements, and dedicated bonus BGM & ending jingle. |
+| **Funky Illusion 2** | `slotmachine:funky_illusion_2` | BIG-heavy Illusion variant with 3D emblem lamp, machinegun/eleki/drift premium effects, and dedicated bonus BGM & ending jingle. |
 | **Pachinko** | `slotmachine:pachinko` | 2D physics pachinko with nails, start pocket, attacker, settings 1–6, 4R/10R right-shoot jackpots with 10-spin ST, glowing screen, and medal-to-ball conversion. |
 | **Prize Counter** | `slotmachine:prize_counter` | Physical parlor-style service window. Click to open the paginated prize exchange menu using saved medals. |
 | **Exchange Booth** | `slotmachine:exchange_booth` | TUC-style teller window. Click to cash out special prizes into Vault currency. |
+
+### 2-Block Tall Mode (Upper Data Counter & Slump Graph)
+
+Illusion and Pachinko cabinets can be expanded vertically to **2 blocks tall** from the Admin Wand menu (when the block above the cabinet is open):
+
+- **Main View (Page 1/2)**: Displays `BB`, `RB`, current games since last bonus (`NOW`), combined bonus probability, current net difference (`DIFF`), and a color-coded **slump graph** with a 0-line.
+- **Detail View (Page 2/2)**: Click the upper panel to switch to detailed statistics (`GAMES`, `BB`/`RB` individual rates, `IN`, `OUT`, `DIFF`, and `PAYOUT %`).
+- Slump graph history is persisted to the database and cleared when **Reset Stats & Chart** is used in the Admin Wand menu.
 
 ## How to Play
 
@@ -33,12 +43,12 @@ An interactive Japanese arcade plugin for **Paper**, **Purpur**, and **Folia** s
 
 ### Seated Controls
 
-Right-click a Juggler or Pachinko cabinet to sit down and play with your keyboard (press `Shift` to stand up):
+Right-click an Illusion or Pachinko cabinet to sit down and play with your keyboard (press `Shift` to stand up):
 
-- **Juggler**:
+- **Illusion**:
   - `W` — Pull the start lever
   - `A` / `S` / `D` — Stop the Left / Center / Right reel individually
-  - `Space` — Stop reels sequentially (Left → Center → Right)
+  - `Space` — MAX BET (when idle) or stop reels sequentially (Left → Center → Right)
 - **Pachinko**:
   - `A` / `D` — Adjust shooting strength / lane (left-shoot vs. right-shoot)
   - `Space` — Hold or press to launch balls
@@ -46,7 +56,7 @@ Right-click a Juggler or Pachinko cabinet to sit down and play with your keyboar
 ## Admin Setup
 
 1. **Place Machines**: Run `/sm give placer [type]` to get a **Machine Placer**. `Shift + Right-click` to cycle between machine types, then `Right-click` any vertical block face (N/S/E/W) to place it.
-2. **Manage Machines**: Run `/sm give admin_wand` and `Right-click` any installed machine to open the management menu (change setting, toggle debug view, reset RAM, or remove the machine).
+2. **Manage Machines**: Run `/sm give admin_wand` and `Right-click` any installed machine to open the management menu (change setting, toggle debug view, toggle **2-Block Tall Mode**, reset RAM or **Stats & Chart**, or remove the machine).
 3. **Quick Setting Change**: Run `/sm give setting_wand`, `Shift + Right-click` to select Setting `1–6` or `Random`, and `Right-click` a machine to apply it immediately.
 
 ## Commands & Permissions
