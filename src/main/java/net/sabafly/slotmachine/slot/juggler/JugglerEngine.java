@@ -22,8 +22,13 @@ import java.util.random.RandomGenerator;
 
 public class JugglerEngine implements SlotMachineEngine {
 
-    public static final int BIG_BONUS_MAX_COINS = 252;
-    public static final int REGULAR_BONUS_MAX_COINS = 96;
+    /**
+     * 6th-gen Juggler payout caps (2-bet bonus mode, 14 coins payout per game):
+     * BB = 21G x 14 = 294 payout (net +252 coins),
+     * RB = 8G x 14 = 112 payout (net +96 coins).
+     */
+    public static final int BIG_BONUS_MAX_COINS = 294;
+    public static final int REGULAR_BONUS_MAX_COINS = 112;
     public static final long MAX_CREDIT = 50L;
     public static final long WAIT_MILLIS = 4100L;
     public static final double REEL_RPM = 80.0;
@@ -40,6 +45,8 @@ public class JugglerEngine implements SlotMachineEngine {
     private SlotStatus status = SlotStatus.IDLE;
     private boolean debug = false;
     private @Nullable SpinOutcome spinOutcome = null;
+    private int activeSpinBet = 3;
+    private @Nullable ReelPosition boundTargetReel = null;
     private long lastSpinStartMs = 0L;
     private long lastReelUpdateMs = 0L;
     private StartEffect lastStartEffect = StartEffect.NORMAL;
@@ -71,6 +78,7 @@ public class JugglerEngine implements SlotMachineEngine {
         this.settingId = Math.max(1, Math.min(settingSet.size(), settingId));
         this.ram = ram;
         this.stats = stats;
+        this.activeSpinBet = (ram.lastBet >= 1 && ram.lastBet <= 3) ? ram.lastBet : 3;
         if (ram.savedReelIndices != null && ram.savedReelIndices.length == 3) {
             this.reels = new Reel[]{
                     new Reel(wheelSet.getPatterns(ReelPosition.LEFT), ReelPosition.LEFT, ram.savedReelIndices[0]),
@@ -117,7 +125,16 @@ public class JugglerEngine implements SlotMachineEngine {
 
     @Override
     public synchronized boolean needsHighFrameRate() {
-        return status.isPlaying() && !areAllReelsStopped();
+        if (status.isPlaying() && !areAllReelsStopped()) {
+            return true;
+        }
+        long nowMs = System.currentTimeMillis();
+        for (Reel reel : reels) {
+            if (reel.isBounding(nowMs)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
@@ -149,7 +166,9 @@ public class JugglerEngine implements SlotMachineEngine {
         JugglerScreenRenderer.ButtonAction action = JugglerScreenRenderer.hitTest(px, py);
         return action == JugglerScreenRenderer.ButtonAction.LEND_COINS
                 || action == JugglerScreenRenderer.ButtonAction.CASHOUT
-                || action == JugglerScreenRenderer.ButtonAction.WITHDRAW_MEDAL;
+                || action == JugglerScreenRenderer.ButtonAction.WITHDRAW_MEDAL
+                || action == JugglerScreenRenderer.ButtonAction.BET_1
+                || action == JugglerScreenRenderer.ButtonAction.MAX_BET;
     }
 
     @Override
@@ -188,7 +207,11 @@ public class JugglerEngine implements SlotMachineEngine {
             acted |= handleStop(ReelPosition.RIGHT, nowMs, context);
         }
         if (jump && !prevInputJump) {
-            acted |= handleSequentialStop(nowMs, context);
+            if (getStatus().isPlaying()) {
+                acted |= handleSequentialStop(nowMs, context);
+            } else if (getStatus() == SlotStatus.IDLE) {
+                acted |= handleBetMax(context);
+            }
         }
         if (acted) {
             context.swingHand();
@@ -206,7 +229,7 @@ public class JugglerEngine implements SlotMachineEngine {
         if (!seated) {
             return List.of(new OverlayLine("hud", 0.0, -0.45, 0.04, 0.16f, 0x00000000, false, null));
         }
-        Component hint = Component.text("W:レバー  A/S/D・Space:停止  Shift:離席", NamedTextColor.GRAY);
+        Component hint = Component.text("Space:MAX BET/停止  W:レバー  A/S/D:停止  Shift:離席", NamedTextColor.GRAY);
         return List.of(new OverlayLine("hud", 0.0, -0.45, 0.04, 0.16f, 0x880F172A, true, hint));
     }
 
@@ -222,10 +245,100 @@ public class JugglerEngine implements SlotMachineEngine {
             case STOP_CENTER -> handleStop(ReelPosition.CENTER, nowMs, context);
             case STOP_RIGHT -> handleStop(ReelPosition.RIGHT, nowMs, context);
             case START_LEVER -> handleStartLever(nowMs, context);
+            case BET_1 -> handleBetOne(context);
+            case MAX_BET -> handleBetMax(context);
             case LEND_COINS -> context.requestLend();
             case CASHOUT -> context.requestCashout();
             case WITHDRAW_MEDAL -> context.requestWithdraw();
         }
+    }
+
+    public synchronized int getMaxBet() {
+        return isBonusNow() ? 2 : 3;
+    }
+
+    public synchronized int getCurrentBet() {
+        return ram.currentBet;
+    }
+
+    public synchronized int getActiveSpinBet() {
+        return activeSpinBet;
+    }
+
+    public synchronized int getDisplayBet() {
+        return status == SlotStatus.PLAYING ? activeSpinBet : ram.currentBet;
+    }
+
+    public synchronized boolean isReplayLit() {
+        return ram.replay;
+    }
+
+    public synchronized BetResult betOne() {
+        if (status == SlotStatus.PLAYING || status == SlotStatus.WAITING || status == SlotStatus.MAINTENANCE || ram.payOut > 0 || ram.replay) {
+            return BetResult.BUSY;
+        }
+        int maxBet = getMaxBet();
+        if (ram.currentBet >= maxBet) {
+            return BetResult.ALREADY_MAX;
+        }
+        if ((ram.coin + ram.tray) < 1) {
+            return BetResult.INSUFFICIENT_COINS;
+        }
+        refillCreditIfNeeded(1);
+        ram.coin -= 1;
+        ram.currentBet += 1;
+        return BetResult.ACCEPTED;
+    }
+
+    public synchronized BetResult betMax() {
+        if (status == SlotStatus.PLAYING || status == SlotStatus.WAITING || status == SlotStatus.MAINTENANCE || ram.payOut > 0 || ram.replay) {
+            return BetResult.BUSY;
+        }
+        int maxBet = getMaxBet();
+        if (ram.currentBet >= maxBet) {
+            return BetResult.ALREADY_MAX;
+        }
+        long available = ram.coin + ram.tray;
+        if (available <= 0) {
+            return BetResult.INSUFFICIENT_COINS;
+        }
+        int toBet = (int) Math.min(maxBet - ram.currentBet, available);
+        refillCreditIfNeeded(toBet);
+        ram.coin -= toBet;
+        ram.currentBet += toBet;
+        return BetResult.ACCEPTED;
+    }
+
+    private void refillCreditIfNeeded(int needed) {
+        if (ram.coin < needed && ram.tray > 0) {
+            long transfer = Math.min(ram.tray, MAX_CREDIT - ram.coin);
+            ram.tray -= transfer;
+            ram.coin += transfer;
+        }
+    }
+
+    private boolean handleBetOne(MachineContext context) {
+        BetResult result = betOne();
+        if (result == BetResult.ACCEPTED) {
+            context.playPlayerSound(Key.key("ui.button.click"), 0.8f, 1.4f);
+            return true;
+        }
+        if (result == BetResult.INSUFFICIENT_COINS) {
+            context.playPlayerSound(Key.key("block.note_block.didgeridoo"), 1f, 1f);
+        }
+        return false;
+    }
+
+    private boolean handleBetMax(MachineContext context) {
+        BetResult result = betMax();
+        if (result == BetResult.ACCEPTED) {
+            context.playPlayerSound(Key.key("ui.button.click"), 0.8f, 1.5f);
+            return true;
+        }
+        if (result == BetResult.INSUFFICIENT_COINS) {
+            context.playPlayerSound(Key.key("block.note_block.didgeridoo"), 1f, 1f);
+        }
+        return false;
     }
 
     private boolean handleStartLever(long nowMs, MachineContext context) {
@@ -237,7 +350,7 @@ public class JugglerEngine implements SlotMachineEngine {
         if (result == StartResult.WAITING) {
             return true;
         }
-        if (result == StartResult.INSUFFICIENT_COINS) {
+        if (result == StartResult.INSUFFICIENT_COINS || result == StartResult.NO_BET) {
             context.playPlayerSound(Key.key("block.note_block.didgeridoo"), 1f, 1f);
         }
         return false;
@@ -267,7 +380,7 @@ public class JugglerEngine implements SlotMachineEngine {
         if (!getStatus().isPlaying() || !getReel(pos).isRunning()) return false;
         advanceReels(nowMs);
         context.playSound(SlotSound.CLICK_CHORD);
-        StopResult result = stopReel(pos);
+        StopResult result = stopReel(pos, nowMs);
         if (!result.allStopped()) {
             if (result.bonusTenpai()) {
                 context.playSound(SlotSound.TENPAI);
@@ -299,6 +412,7 @@ public class JugglerEngine implements SlotMachineEngine {
     }
 
     private void syncTransientStateToRam() {
+        ram.lastBet = activeSpinBet;
         ram.savedStatus = status;
         ram.savedSpinOutcome = (status == SlotStatus.PLAYING) ? spinOutcome : null;
         ram.savedReelIndices = new int[]{
@@ -389,15 +503,15 @@ public class JugglerEngine implements SlotMachineEngine {
         if (status == SlotStatus.PLAYING || status == SlotStatus.WAITING || status == SlotStatus.MAINTENANCE || ram.payOut > 0) {
             return StartResult.BUSY;
         }
-        int requiredCoin = isBonusNow() ? 1 : 3;
-        if (!ram.replay && (ram.coin + ram.tray) < requiredCoin) {
-            return StartResult.INSUFFICIENT_COINS;
+        int minRequiredBet = isBonusNow() ? 2 : 1;
+        if (!ram.replay && ram.currentBet < minRequiredBet) {
+            return StartResult.NO_BET;
         }
         if (lastSpinStartMs > 0 && (nowMs - lastSpinStartMs) < WAIT_MILLIS) {
             status = SlotStatus.WAITING;
             return StartResult.WAITING;
         }
-        return beginSpin(rng, nowMs, requiredCoin);
+        return beginSpin(rng, nowMs);
     }
 
     public synchronized StartResult processWaitTick(RandomGenerator rng, long nowMs) {
@@ -407,37 +521,52 @@ public class JugglerEngine implements SlotMachineEngine {
         if (lastSpinStartMs > 0 && (nowMs - lastSpinStartMs) < WAIT_MILLIS) {
             return StartResult.WAITING;
         }
-        int requiredCoin = isBonusNow() ? 1 : 3;
-        if (!ram.replay && (ram.coin + ram.tray) < requiredCoin) {
+        int minRequiredBet = isBonusNow() ? 2 : 1;
+        if (!ram.replay && ram.currentBet < minRequiredBet) {
             status = SlotStatus.IDLE;
-            return StartResult.INSUFFICIENT_COINS;
+            return StartResult.NO_BET;
         }
-        return beginSpin(rng, nowMs, requiredCoin);
+        return beginSpin(rng, nowMs);
     }
 
-    private StartResult beginSpin(RandomGenerator rng, long nowMs, int requiredCoin) {
-        if (!ram.replay) {
-            if (ram.coin < requiredCoin && ram.tray > 0) {
-                long transfer = Math.min(ram.tray, MAX_CREDIT - ram.coin);
-                ram.tray -= transfer;
-                ram.coin += transfer;
+    private StartResult beginSpin(RandomGenerator rng, long nowMs) {
+        int maxBet = getMaxBet();
+        int bet;
+        if (ram.replay) {
+            bet = ram.currentBet > 0 ? Math.min(ram.currentBet, maxBet) : maxBet;
+            ram.currentBet = 0;
+        } else {
+            bet = Math.min(ram.currentBet, maxBet);
+            int excess = ram.currentBet - bet;
+            if (excess > 0) {
+                ram.coin += excess;
             }
-            ram.coin -= requiredCoin;
+            ram.currentBet = 0;
         }
+        this.activeSpinBet = Math.max(1, bet);
+        ram.lastBet = this.activeSpinBet;
         this.highlightLine = null;
         this.highlightFlag = null;
+        this.boundTargetReel = null;
         ram.gameCount++;
         stats.totalGameCount++;
         ram.replay = false;
         this.lastSpinStartMs = nowMs;
 
         boolean bonusHeld = ram.estOutcome != null && ram.estOutcome.flag().isBonus();
+        boolean newlyEstablishedBonus = false;
         StartEffect effect = StartEffect.NORMAL;
         if (!bonusHeld) {
-            Setting activeSetting = isBonusNow() ? Setting.BONUS : settingSet.get(settingId);
-            ram.estOutcome = Flag.generate(rng, activeSetting);
+            if (isBonusNow()) {
+                ram.estOutcome = Flag.generate(rng, Setting.BONUS);
+            } else if (activeSpinBet >= 3 || Math.floorMod(rng.nextInt(3), 3) < activeSpinBet) {
+                ram.estOutcome = Flag.generate(rng, settingSet.get(settingId));
+            } else {
+                ram.estOutcome = null;
+            }
             if (ram.estOutcome != null && ram.estOutcome.flag().isBonus()) {
-                int effectRoll = rng.nextInt(10);
+                newlyEstablishedBonus = true;
+                int effectRoll = Math.floorMod(rng.nextInt(10), 10);
                 if (effectRoll == 0) {
                     effect = StartEffect.SILENT;
                 } else if (effectRoll <= 2) {
@@ -450,10 +579,19 @@ public class JugglerEngine implements SlotMachineEngine {
             }
             this.spinOutcome = ram.estOutcome;
         } else {
-            // A bonus flag is already held (GOGO CHANCE); still draw small roles on this spin
-            SpinOutcome drawn = Flag.generate(rng, settingSet.get(settingId));
+            // A bonus flag is already held (GOGO CHANCE); draw small roles scaled by bet count
+            // so 1-bet alignment encounters fewer small roles, matching real Juggler.
+            SpinOutcome drawn = (activeSpinBet >= 3 || Math.floorMod(rng.nextInt(3), 3) < activeSpinBet)
+                    ? Flag.generate(rng, settingSet.get(settingId))
+                    : null;
             this.spinOutcome = (drawn != null && !drawn.flag().isBonus()) ? drawn : ram.estOutcome;
         }
+
+        if (newlyEstablishedBonus && Math.floorMod(rng.nextInt(4), 4) == 0) {
+            ReelPosition[] positions = ReelPosition.values();
+            this.boundTargetReel = positions[Math.floorMod(rng.nextInt(positions.length), positions.length)];
+        }
+
         this.lastStartEffect = effect;
 
         status = SlotStatus.PLAYING;
@@ -469,6 +607,10 @@ public class JugglerEngine implements SlotMachineEngine {
     }
 
     public synchronized StopResult stopReel(@NotNull ReelPosition pos) {
+        return stopReel(pos, System.currentTimeMillis());
+    }
+
+    public synchronized StopResult stopReel(@NotNull ReelPosition pos, long nowMs) {
         Reel target = getReel(pos);
         if (!status.isPlaying() || !target.isRunning()) {
             return StopResult.IGNORED;
@@ -477,15 +619,23 @@ public class JugglerEngine implements SlotMachineEngine {
         int stepCount = calculateStepCount(activeOutcome, pos);
         target.stop(stepCount);
 
+        boolean boundStopped = false;
+        if (boundTargetReel == pos) {
+            target.triggerBound(nowMs);
+            boundTargetReel = null;
+            boundStopped = true;
+        }
+
         if (!areAllReelsStopped()) {
             boolean tenpai = stoppedReelCount() == 2 && isBonusTenpai();
-            return new StopResult(true, false, null, false, false, false, tenpai);
+            return new StopResult(true, false, null, false, false, false, tenpai, boundStopped);
         }
 
         this.highlightLine = null;
         this.highlightFlag = null;
         this.status = SlotStatus.IDLE;
         this.spinOutcome = null;
+        this.boundTargetReel = null;
 
         Flag matchedFlag = findMatchedFlag();
         SpinOutcome heldOutcome = ram.estOutcome;
@@ -498,11 +648,12 @@ public class JugglerEngine implements SlotMachineEngine {
         }
 
         if (matchedFlag == null) {
-            return new StopResult(true, true, null, bonusAnnouncedNow, false, true, false);
+            return new StopResult(true, true, null, bonusAnnouncedNow, false, true, false, boundStopped);
         }
 
         if (matchedFlag == Flag.F_REPLAY) {
             ram.replay = true;
+            ram.currentBet = activeSpinBet;
         }
         if (matchedFlag.isBonus() || ram.estOutcome == null || !ram.estOutcome.flag().isBonus()) {
             ram.estOutcome = null;
@@ -524,14 +675,18 @@ public class JugglerEngine implements SlotMachineEngine {
             stats.totalBonusPayOut += matchedFlag.getCoin();
             bonusStarted = true;
         }
-        return new StopResult(true, true, matchedFlag, bonusAnnouncedNow, bonusStarted, false, false);
+        return new StopResult(true, true, matchedFlag, bonusAnnouncedNow, bonusStarted, false, false, boundStopped);
+    }
+
+    private List<PayLine> activePayLines() {
+        return PayLine.activeLinesForBet(activeSpinBet);
     }
 
     private boolean isBonusTenpai() {
         if (!ram.bonusAnnounced && (ram.estOutcome == null || !ram.estOutcome.flag().isBonus())) {
             return false;
         }
-        for (PayLine line : PayLine.values()) {
+        for (PayLine line : activePayLines()) {
             int sevenCount = 0;
             int stoppedMatching = 0;
             for (ReelPosition p : ReelPosition.values()) {
@@ -552,6 +707,10 @@ public class JugglerEngine implements SlotMachineEngine {
 
     @Override
     public synchronized void cancelPlay() {
+        if (!ram.replay && ram.currentBet > 0) {
+            ram.coin += ram.currentBet;
+            ram.currentBet = 0;
+        }
         ram.bonusFlag = null;
         endPlay();
     }
@@ -560,6 +719,10 @@ public class JugglerEngine implements SlotMachineEngine {
     public synchronized @Nullable CashoutResult tryCashOut() {
         if ((status != SlotStatus.IDLE && status != SlotStatus.WAITING) || ram.payOut > 0) {
             return null;
+        }
+        if (!ram.replay && ram.currentBet > 0) {
+            ram.coin += ram.currentBet;
+            ram.currentBet = 0;
         }
         long games = ram.gameCount;
         long credit = ram.coin;
@@ -602,6 +765,7 @@ public class JugglerEngine implements SlotMachineEngine {
             reel.stop(0);
         }
         this.spinOutcome = null;
+        this.boundTargetReel = null;
         this.status = SlotStatus.IDLE;
     }
 
@@ -661,6 +825,9 @@ public class JugglerEngine implements SlotMachineEngine {
         ram.bonusFlag = null;
         ram.bonusAnnounced = false;
         ram.replay = false;
+        ram.currentBet = 0;
+        ram.lastBet = 3;
+        this.activeSpinBet = 3;
         this.lastSpinStartMs = 0L;
         this.highlightFlag = null;
         this.highlightLine = null;
@@ -764,21 +931,12 @@ public class JugglerEngine implements SlotMachineEngine {
         return count;
     }
 
-    private List<Reel> getStoppedReels() {
-        List<Reel> list = new ArrayList<>();
-        for (ReelPosition pos : ReelPosition.values()) {
-            Reel reel = getReel(pos);
-            if (reel.isStopped()) list.add(reel);
-        }
-        return list;
-    }
-
     public synchronized @Nullable Flag findMatchedFlag() {
         return findMatchedFlag(0, 0, 0);
     }
 
     private @Nullable Flag findMatchedFlag(int leftShift, int centerShift, int rightShift) {
-        for (PayLine line : PayLine.values()) {
+        for (PayLine line : activePayLines()) {
             Flag matched = Flag.matchLine(
                     getReel(ReelPosition.LEFT).getPattern(line.get(ReelPosition.LEFT) + leftShift),
                     getReel(ReelPosition.CENTER).getPattern(line.get(ReelPosition.CENTER) + centerShift),
@@ -799,7 +957,7 @@ public class JugglerEngine implements SlotMachineEngine {
     }
 
     private @Nullable PayLine findFlagLine(Flag flag) {
-        for (PayLine line : PayLine.values()) {
+        for (PayLine line : activePayLines()) {
             Flag matched = Flag.matchLine(
                     getReel(ReelPosition.LEFT).getPattern(line.get(ReelPosition.LEFT)),
                     getReel(ReelPosition.CENTER).getPattern(line.get(ReelPosition.CENTER)),
@@ -812,59 +970,143 @@ public class JugglerEngine implements SlotMachineEngine {
         return null;
     }
 
+    private boolean windowContains(WheelPattern[] window, int shift, WheelPattern target) {
+        return window[shift] == target || window[shift + 1] == target || window[shift + 2] == target;
+    }
+
+    private boolean activeLeftHasCherry(Reel leftReel, int shift, List<PayLine> activeLines) {
+        for (PayLine line : activeLines) {
+            if (leftReel.getPattern(line.get(ReelPosition.LEFT) + shift) == WheelPattern.CHERRY) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean canAlignFlagOnLine(PayLine line, Flag flag, ReelPosition pos, int shift) {
+        Reel wheel = getReel(pos);
+        List<WheelPattern> required = flag.getWheelPatterns();
+        if (wheel.getPattern(line.get(pos) + shift) != required.get(pos.getIndex())) {
+            return false;
+        }
+        for (ReelPosition other : ReelPosition.values()) {
+            if (other == pos) continue;
+            Reel otherReel = getReel(other);
+            if (otherReel.isStopped() && otherReel.getPattern(line.get(other)) != required.get(other.getIndex())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean isSafeForCherry(ReelPosition pos, int shift) {
+        if (stoppedReelCount() < 2) {
+            return true;
+        }
+        Flag matched = findFlagShifted(pos, shift);
+        return matched == null || matched == Flag.F_CHERRY;
+    }
+
+    private int findLeftCherryRow() {
+        Reel left = getReel(ReelPosition.LEFT);
+        if (!left.isStopped()) {
+            return -1;
+        }
+        for (int row : new int[]{0, 2, 1}) {
+            if (left.getPattern(row) == WheelPattern.CHERRY) {
+                return row;
+            }
+        }
+        return -1;
+    }
+
     private int calculateStepCount(@Nullable SpinOutcome outcome, ReelPosition pos) {
         Reel wheel = getReel(pos);
         WheelPattern[] window = wheel.getWindowPatterns();
+        int maxSlip = Math.min(4, window.length - 3);
+        List<PayLine> activeLines = activePayLines();
+        int stopped = stoppedReelCount();
 
         if (outcome != null) {
             Flag flag = outcome.flag();
-            for (int i = 0; i < window.length - 2; i++) {
-                if (outcome.isCherry() && pos == ReelPosition.LEFT) {
-                    if (Arrays.stream(window).skip(i).limit(3).anyMatch(p -> p == WheelPattern.CHERRY)) {
-                        return i;
+            if (outcome.isCherry()) {
+                if (pos == ReelPosition.LEFT) {
+                    for (int i = 0; i <= maxSlip; i++) {
+                        if (activeLeftHasCherry(wheel, i, activeLines)) {
+                            return i;
+                        }
                     }
-                } else if (flag.getWheelPatterns().size() == 3) {
-                    if (pos == ReelPosition.LEFT && Arrays.stream(window).skip(i).limit(3).anyMatch(p -> p == WheelPattern.CHERRY)) {
+                } else if (flag.isBonus()) {
+                    // Cherry + Bonus overlap: pull BAR or SEVEN to diagonal opposite of cherry on RIGHT,
+                    // or anywhere in the window as a strong bonus omen.
+                    if (pos == ReelPosition.RIGHT) {
+                        int cherryRow = findLeftCherryRow();
+                        if (cherryRow == 0 || cherryRow == 2) {
+                            int oppRow = 2 - cherryRow;
+                            for (int i = 0; i <= maxSlip; i++) {
+                                WheelPattern p = wheel.getPattern(oppRow + i);
+                                if ((p == WheelPattern.BAR || p == WheelPattern.SEVEN) && isSafeForCherry(pos, i)) {
+                                    return i;
+                                }
+                            }
+                        }
+                    }
+                    for (int i = 0; i <= maxSlip; i++) {
+                        if ((windowContains(window, i, WheelPattern.BAR) || windowContains(window, i, WheelPattern.SEVEN))
+                                && isSafeForCherry(pos, i)) {
+                            return i;
+                        }
+                    }
+                    for (int i = 0; i <= maxSlip; i++) {
+                        if (isSafeForCherry(pos, i)) {
+                            return i;
+                        }
+                    }
+                } else {
+                    // Standalone non-bonus cherry: kick BAR and SEVEN from RIGHT/CENTER to contrast with bonus overlap.
+                    for (int i = 0; i <= maxSlip; i++) {
+                        if (!windowContains(window, i, WheelPattern.BAR)
+                                && !windowContains(window, i, WheelPattern.SEVEN)
+                                && isSafeForCherry(pos, i)) {
+                            return i;
+                        }
+                    }
+                    for (int i = 0; i <= maxSlip; i++) {
+                        if (isSafeForCherry(pos, i)) {
+                            return i;
+                        }
+                    }
+                }
+            } else if (flag.getWheelPatterns().size() == 3) {
+                for (int i = 0; i <= maxSlip; i++) {
+                    if (pos == ReelPosition.LEFT && activeLeftHasCherry(wheel, i, activeLines)) {
                         continue;
                     }
-                    WheelPattern targetPattern = flag.getWheelPatterns().get(pos.getIndex());
-                    switch (stoppedReelCount()) {
-                        case 0 -> {
-                            if (Arrays.stream(window).skip(i).limit(3).anyMatch(p -> p == targetPattern)) {
+                    if (stopped == 2) {
+                        if (findFlagShifted(pos, i) == flag) {
+                            return i;
+                        }
+                    } else {
+                        for (PayLine line : activeLines) {
+                            if (canAlignFlagOnLine(line, flag, pos, i)) {
                                 return i;
                             }
                         }
-                        case 1 -> {
-                            List<Reel> stopped = getStoppedReels();
-                            WheelPattern[] stoppedPatterns = stopped.getFirst().getWindowPatterns();
-                            if (Arrays.stream(window).skip(i).limit(3).noneMatch(p -> p == targetPattern)) {
-                                continue;
-                            }
-                            if (stopped.getFirst().getPos() == ReelPosition.CENTER) {
-                                if (stoppedPatterns[1] == targetPattern && (wheel.getPattern(i) == targetPattern || wheel.getPattern(i + 2) == targetPattern))
-                                    return i;
-                                else if (stoppedPatterns[0] == targetPattern && wheel.getPattern(i) == targetPattern)
-                                    return i;
-                                else if (stoppedPatterns[2] == targetPattern && wheel.getPattern(i + 2) == targetPattern)
-                                    return i;
-                            } else if (pos == ReelPosition.CENTER) {
-                                if (stoppedPatterns[1] == targetPattern && wheel.getPattern(i + 1) == targetPattern)
-                                    return i;
-                                else if (stoppedPatterns[0] == targetPattern && (wheel.getPattern(i) == targetPattern || wheel.getPattern(i + 1) == targetPattern))
-                                    return i;
-                                else if (stoppedPatterns[2] == targetPattern && (wheel.getPattern(i + 2) == targetPattern || wheel.getPattern(i + 1) == targetPattern))
-                                    return i;
-                            } else {
-                                if (stoppedPatterns[1] == targetPattern && wheel.getPattern(i + 1) == targetPattern)
-                                    return i;
-                                else if ((stoppedPatterns[0] == targetPattern || stoppedPatterns[2] == targetPattern)
-                                        && (wheel.getPattern(i) == targetPattern || wheel.getPattern(i + 2) == targetPattern))
-                                    return i;
-                            }
+                    }
+                }
+
+                // Bonus established (non-cherry) but exact 7-7-7 / 7-7-BAR missed within 4 frames:
+                // favor BAR / SEVEN omen & reach-me patterns instead of kicking them away.
+                if (flag.isBonus()) {
+                    for (int i = 0; i <= maxSlip; i++) {
+                        if (pos == ReelPosition.LEFT && activeLeftHasCherry(wheel, i, activeLines)) {
+                            continue;
                         }
-                        case 2 -> {
-                            Flag f = findFlagShifted(pos, i);
-                            if (f == flag) return i;
+                        if (stopped == 2 && findFlagShifted(pos, i) != null) {
+                            continue;
+                        }
+                        if (windowContains(window, i, WheelPattern.BAR) || windowContains(window, i, WheelPattern.SEVEN)) {
+                            return i;
                         }
                     }
                 }
@@ -872,30 +1114,55 @@ public class JugglerEngine implements SlotMachineEngine {
         }
 
         // Miss fallback (limit to max 4-frame slip: i in 0..4)
-        int maxSlip = Math.min(4, window.length - 3);
-        if (stoppedReelCount() == 2) {
+        if (stopped == 2) {
+            for (int i = 0; i <= maxSlip; i++) {
+                if (findFlagShifted(pos, i) != null) continue;
+                if (pos == ReelPosition.LEFT) {
+                    if (!windowContains(window, i, WheelPattern.CHERRY)) return i;
+                } else if (!windowContains(window, i, WheelPattern.SEVEN) && !windowContains(window, i, WheelPattern.BAR)) {
+                    return i;
+                }
+            }
             for (int i = 0; i <= maxSlip; i++) {
                 if (findFlagShifted(pos, i) == null) return i;
             }
         } else {
-            for (int i = 0; i <= maxSlip; i++) {
-                if (pos != ReelPosition.LEFT) {
-                    if (Arrays.stream(window).skip(i).limit(3).noneMatch(p -> p == WheelPattern.SEVEN)) {
+            if (pos == ReelPosition.LEFT) {
+                for (int i = 0; i <= maxSlip; i++) {
+                    if (!windowContains(window, i, WheelPattern.CHERRY)) {
                         return i;
                     }
-                } else if (Arrays.stream(window).skip(i).limit(3).noneMatch(p -> p == WheelPattern.CHERRY)) {
-                    return i;
+                }
+            } else {
+                // Prefer avoiding both SEVEN and BAR on misses so BAR appearances act as meaningful omens
+                for (int i = 0; i <= maxSlip; i++) {
+                    if (!windowContains(window, i, WheelPattern.SEVEN) && !windowContains(window, i, WheelPattern.BAR)) {
+                        return i;
+                    }
+                }
+                for (int i = 0; i <= maxSlip; i++) {
+                    if (!windowContains(window, i, WheelPattern.SEVEN)) {
+                        return i;
+                    }
                 }
             }
         }
         return 0;
     }
 
+    public enum BetResult {
+        ACCEPTED,
+        ALREADY_MAX,
+        INSUFFICIENT_COINS,
+        BUSY
+    }
+
     public enum StartResult {
         STARTED,
         WAITING,
         BUSY,
-        INSUFFICIENT_COINS
+        INSUFFICIENT_COINS,
+        NO_BET
     }
 
     public enum StartEffect {
@@ -911,8 +1178,9 @@ public class JugglerEngine implements SlotMachineEngine {
             boolean bonusAnnouncedNow,
             boolean bonusStarted,
             boolean lost,
-            boolean bonusTenpai
+            boolean bonusTenpai,
+            boolean boundStopped
     ) {
-        public static final StopResult IGNORED = new StopResult(false, false, null, false, false, false, false);
+        public static final StopResult IGNORED = new StopResult(false, false, null, false, false, false, false, false);
     }
 }

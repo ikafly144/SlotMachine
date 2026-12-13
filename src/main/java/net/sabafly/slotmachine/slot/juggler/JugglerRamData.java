@@ -19,6 +19,8 @@ public class JugglerRamData {
     public @Nullable Flag bonusFlag;
     public boolean bonusAnnounced;
     public boolean replay;
+    public int currentBet;
+    public int lastBet = 3;
 
     // Optional mid-spin persistence fields (restored on chunk reload / server restart)
     public @Nullable SlotStatus savedStatus;
@@ -63,6 +65,8 @@ public class JugglerRamData {
                 bonusAnnounced,
                 replay
         );
+        c.currentBet = currentBet;
+        c.lastBet = lastBet;
         c.savedStatus = savedStatus;
         c.savedSpinOutcome = savedSpinOutcome;
         c.savedReelIndices = savedReelIndices != null ? Arrays.copyOf(savedReelIndices, savedReelIndices.length) : null;
@@ -79,6 +83,8 @@ public class JugglerRamData {
                 bonusFlag != null ? bonusFlag.name() : null,
                 bonusAnnounced,
                 replay,
+                currentBet,
+                lastBet,
                 savedStatus != null ? savedStatus.name() : null,
                 savedSpinOutcome != null ? savedSpinOutcome.flag().name() : null,
                 savedSpinOutcome != null && savedSpinOutcome.withCherry(),
@@ -119,6 +125,8 @@ public class JugglerRamData {
             ram.bonusFlag = parseFlag(state.bonusFlag);
             ram.bonusAnnounced = state.bonusAnnounced;
             ram.replay = state.replay;
+            ram.currentBet = Math.max(0, Math.min(3, state.currentBet));
+            ram.lastBet = (state.lastBet >= 1 && state.lastBet <= 3) ? state.lastBet : 3;
             ram.savedStatus = parseStatus(state.status);
             if (state.spinFlag != null) {
                 Flag parsedSpin = parseFlag(state.spinFlag);
@@ -168,6 +176,8 @@ public class JugglerRamData {
             @Nullable String bonusFlag,
             boolean bonusAnnounced,
             boolean replay,
+            int currentBet,
+            int lastBet,
             @Nullable String status,
             @Nullable String spinFlag,
             boolean spinCherry,

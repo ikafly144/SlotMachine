@@ -56,7 +56,7 @@ class SeatInputSwingTest {
     }
 
     @Test
-    void jugglerSwingsOnLeverAndReelStopsOnlyWhenActed() {
+    void jugglerSwingsOnBetLeverAndReelStopsOnlyWhenActed() {
         JugglerEngine engine = new JugglerEngine(WheelSet.JUGGLER, SettingSet.JUGGLER, 1);
         engine.addPayout(10);
         for (int i = 0; i < 30; i++) {
@@ -66,29 +66,37 @@ class SeatInputSwingTest {
         AtomicInteger swings = new AtomicInteger(0);
         MachineContext ctx = countingSwingContext(swings);
 
-        // Pressing stop while idle should not swing
+        // Pressing stop or lever without BET while idle should not swing
         engine.handleSeatInput(false, false, true, false, false, 1_000L, ctx);
         assertEquals(0, swings.get());
-        engine.handleSeatInput(false, false, false, false, false, 1_050L, ctx);
+        engine.handleSeatInput(true, false, false, false, false, 1_050L, ctx);
+        assertEquals(0, swings.get());
+        engine.handleSeatInput(false, false, false, false, false, 1_100L, ctx);
 
-        // Pressing W starts the spin -> 1 swing
-        engine.handleSeatInput(true, false, false, false, false, 2_000L, ctx);
+        // Pressing Space while IDLE triggers MAX BET -> 1 swing
+        engine.handleSeatInput(false, false, false, false, true, 1_500L, ctx);
         assertEquals(1, swings.get());
+        engine.handleSeatInput(false, false, false, false, false, 1_550L, ctx);
+
+        // Pressing Space again at max bet does not swing
+        engine.handleSeatInput(false, false, false, false, true, 1_600L, ctx);
+        assertEquals(1, swings.get());
+        engine.handleSeatInput(false, false, false, false, false, 1_650L, ctx);
+
+        // Pressing W starts the spin -> 2 swings
+        engine.handleSeatInput(true, false, false, false, false, 2_000L, ctx);
+        assertEquals(2, swings.get());
         // Holding W should not swing again
         engine.handleSeatInput(true, false, false, false, false, 2_050L, ctx);
-        assertEquals(1, swings.get());
-
-        // Stopping left, center, right via A / S / D -> 3 swings
-        engine.handleSeatInput(false, false, true, false, false, 2_100L, ctx);
         assertEquals(2, swings.get());
-        engine.handleSeatInput(false, true, false, false, false, 2_200L, ctx);
-        assertEquals(3, swings.get());
-        engine.handleSeatInput(false, false, false, true, false, 2_300L, ctx);
-        assertEquals(4, swings.get());
 
-        // Pressing Space after all reels stopped -> no swing
-        engine.handleSeatInput(false, false, false, false, true, 2_400L, ctx);
+        // Stopping left, center, right via A / S / D -> 3 swings (total 5)
+        engine.handleSeatInput(false, false, true, false, false, 2_100L, ctx);
+        assertEquals(3, swings.get());
+        engine.handleSeatInput(false, true, false, false, false, 2_200L, ctx);
         assertEquals(4, swings.get());
+        engine.handleSeatInput(false, false, false, true, false, 2_300L, ctx);
+        assertEquals(5, swings.get());
     }
 
     @Test

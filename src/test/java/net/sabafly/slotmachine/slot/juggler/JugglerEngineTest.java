@@ -19,29 +19,44 @@ import static org.junit.jupiter.api.Assertions.*;
 class JugglerEngineTest {
 
     @Test
-    void startRequiresThreeCoinsUnlessBonusOrReplay() {
+    void startRequiresManualBetUnlessReplay() {
         JugglerEngine engine = new JugglerEngine(WheelSet.JUGGLER, SettingSet.JUGGLER, 1);
-        assertEquals(JugglerEngine.StartResult.INSUFFICIENT_COINS, engine.start(new Random(42)));
+        assertEquals(JugglerEngine.StartResult.NO_BET, engine.start(new Random(42)));
+        assertEquals(JugglerEngine.BetResult.INSUFFICIENT_COINS, engine.betMax());
 
         engine.addPayout(3);
         for (int t = 0; t <= 6; t += 3) {
             assertTrue(engine.processPayoutTick(t));
         }
         assertEquals(3, engine.getRamSnapshot().coin);
-        assertEquals(JugglerEngine.StartResult.STARTED, engine.start(new Random(42)));
+        assertEquals(JugglerEngine.StartResult.NO_BET, engine.start(new Random(42)));
+
+        assertEquals(JugglerEngine.BetResult.ACCEPTED, engine.betMax());
         assertEquals(0, engine.getRamSnapshot().coin);
+        assertEquals(3, engine.getCurrentBet());
+        assertEquals(JugglerEngine.StartResult.STARTED, engine.start(new Random(42)));
+        assertEquals(0, engine.getCurrentBet());
+        assertEquals(3, engine.getActiveSpinBet());
         assertEquals(SlotStatus.PLAYING, engine.getStatus());
     }
 
     @Test
-    void startInBonusModeRequiresOneCoin() {
+    void startInBonusModeRequiresTwoCoins() {
         JugglerRamData ram = new JugglerRamData();
         ram.bonusFlag = Flag.F_BB;
-        ram.coin = 1;
+        ram.coin = 2;
         JugglerEngine engine = new JugglerEngine(JugglerMachineType.ID, WheelSet.JUGGLER, SettingSet.JUGGLER, 1, ram, new SlotStats());
 
+        assertEquals(JugglerEngine.BetResult.ACCEPTED, engine.betOne());
+        assertEquals(1, engine.getCurrentBet());
+        assertEquals(JugglerEngine.StartResult.NO_BET, engine.start(new Random(42)));
+
+        assertEquals(JugglerEngine.BetResult.ACCEPTED, engine.betOne());
+        assertEquals(2, engine.getCurrentBet());
+        assertEquals(JugglerEngine.BetResult.ALREADY_MAX, engine.betOne());
         assertEquals(JugglerEngine.StartResult.STARTED, engine.start(new Random(42)));
         assertEquals(0, engine.getRamSnapshot().coin);
+        assertEquals(2, engine.getActiveSpinBet());
         assertEquals(SlotStatus.PLAYING, engine.getStatus());
     }
 
@@ -49,6 +64,7 @@ class JugglerEngineTest {
     void startInReplayModeDeductsZeroCoinsAndClearsReplayFlag() {
         JugglerRamData ram = new JugglerRamData();
         ram.replay = true;
+        ram.currentBet = 3;
         ram.coin = 2;
         JugglerEngine engine = new JugglerEngine(JugglerMachineType.ID, WheelSet.JUGGLER, SettingSet.JUGGLER, 1, ram, new SlotStats());
 
@@ -64,28 +80,32 @@ class JugglerEngineTest {
         ram.coin = 10;
         JugglerEngine engine = new JugglerEngine(JugglerMachineType.ID, WheelSet.JUGGLER, SettingSet.JUGGLER, 1, ram, new SlotStats());
 
+        assertEquals(JugglerEngine.BetResult.ACCEPTED, engine.betMax());
         assertEquals(JugglerEngine.StartResult.STARTED, engine.start(new Random(1), 10_000L));
         engine.stopReel(ReelPosition.LEFT);
         engine.stopReel(ReelPosition.CENTER);
         engine.stopReel(ReelPosition.RIGHT);
 
-        // Within 4.1s -> queued in WAITING without deducting coins yet
+        // Bet for next spin, then pull lever within 4.1s -> queued in WAITING
+        assertEquals(JugglerEngine.BetResult.ACCEPTED, engine.betMax());
+        assertEquals(4, engine.getRamSnapshot().coin);
+        assertEquals(3, engine.getCurrentBet());
         assertEquals(JugglerEngine.StartResult.WAITING, engine.start(new Random(1), 12_000L));
         assertEquals(SlotStatus.WAITING, engine.getStatus());
-        assertEquals(7, engine.getRamSnapshot().coin);
 
         // Still within 4.1s
         assertEquals(JugglerEngine.StartResult.WAITING, engine.processWaitTick(new Random(1), 14_099L));
         assertEquals(SlotStatus.WAITING, engine.getStatus());
 
-        // At 4100ms elapsed -> starts spin and deducts 3 coins
+        // At 4100ms elapsed -> starts spin and consumes currentBet
         assertEquals(JugglerEngine.StartResult.STARTED, engine.processWaitTick(new Random(1), 14_100L));
         assertEquals(SlotStatus.PLAYING, engine.getStatus());
+        assertEquals(0, engine.getCurrentBet());
         assertEquals(4, engine.getRamSnapshot().coin);
     }
 
     @Test
-    void creditCapsAt50OverflowGoesToTrayAndAutoRefillsOnSpin() {
+    void creditCapsAt50OverflowGoesToTrayAndAutoRefillsOnBet() {
         JugglerRamData ram = new JugglerRamData();
         ram.coin = 49;
         ram.payOut = 5;
@@ -111,11 +131,12 @@ class JugglerEngineTest {
         assertEquals(50, engine.getRamSnapshot().coin);
         assertEquals(4, engine.getRamSnapshot().tray);
 
-        // Auto-refill from tray when credit < 3
+        // Auto-refill from tray when credit < 3 during BET
         JugglerRamData lowCreditRam = new JugglerRamData();
         lowCreditRam.coin = 1;
         lowCreditRam.tray = 10;
         JugglerEngine lowEngine = new JugglerEngine(JugglerMachineType.ID, WheelSet.JUGGLER, SettingSet.JUGGLER, 1, lowCreditRam, new SlotStats());
+        assertEquals(JugglerEngine.BetResult.ACCEPTED, lowEngine.betMax());
         assertEquals(JugglerEngine.StartResult.STARTED, lowEngine.start(new Random(42)));
         assertEquals(8, lowEngine.getRamSnapshot().coin);
         assertEquals(0, lowEngine.getRamSnapshot().tray);
@@ -139,6 +160,7 @@ class JugglerEngineTest {
         ram.bonusAnnounced = true;
         JugglerEngine engine = new JugglerEngine(JugglerMachineType.ID, WheelSet.JUGGLER, SettingSet.JUGGLER, 1, ram, new SlotStats());
 
+        assertEquals(JugglerEngine.BetResult.ACCEPTED, engine.betMax());
         assertEquals(JugglerEngine.StartResult.STARTED, engine.start(fixedGrapeRng));
         engine.stopReel(ReelPosition.LEFT);
         engine.stopReel(ReelPosition.CENTER);
@@ -154,16 +176,16 @@ class JugglerEngineTest {
     }
 
     @Test
-    void bonusPayoutEndsAt252CoinsForBigBonusAnd96ForRegular() {
+    void bonusPayoutEndsAt294CoinsForBigBonusAnd112ForRegular() {
         JugglerRamData ram = new JugglerRamData();
         ram.bonusFlag = Flag.F_BB;
-        ram.bonusCoinCount = 250;
+        ram.bonusCoinCount = 292;
         ram.payOut = 3;
         JugglerEngine engine = new JugglerEngine(JugglerMachineType.ID, WheelSet.JUGGLER, SettingSet.JUGGLER, 1, ram, new SlotStats());
 
         assertTrue(engine.processPayoutTick(0));
         assertTrue(engine.isBonusNow());
-        assertEquals(251, engine.getRamSnapshot().bonusCoinCount);
+        assertEquals(293, engine.getRamSnapshot().bonusCoinCount);
 
         assertTrue(engine.processPayoutTick(3));
         assertFalse(engine.isBonusNow());
@@ -171,10 +193,10 @@ class JugglerEngineTest {
         assertEquals(1, engine.getRamSnapshot().payOut);
         assertEquals(2, engine.getRamSnapshot().coin);
 
-        // Regular bonus ends at 96 coins
+        // Regular bonus ends at 112 payout coins (8G x 14, net +96)
         JugglerRamData regRam = new JugglerRamData();
         regRam.bonusFlag = Flag.F_RB;
-        regRam.bonusCoinCount = 95;
+        regRam.bonusCoinCount = 111;
         regRam.payOut = 1;
         JugglerEngine regEngine = new JugglerEngine(JugglerMachineType.ID, WheelSet.JUGGLER, SettingSet.JUGGLER, 1, regRam, new SlotStats());
         assertTrue(regEngine.processPayoutTick(0));
@@ -223,6 +245,7 @@ class JugglerEngineTest {
         assertEquals(10, engine.getRamSnapshot().coin);
 
         ram.payOut = 0;
+        assertEquals(JugglerEngine.BetResult.ACCEPTED, engine.betMax());
         assertEquals(JugglerEngine.StartResult.STARTED, engine.start(new Random(42)));
         assertNull(engine.tryCashOut());
         assertEquals(7, engine.getRamSnapshot().coin);
@@ -236,6 +259,8 @@ class JugglerEngineTest {
             ram.coin = 10;
             JugglerEngine engine = new JugglerEngine(JugglerMachineType.ID, WheelSet.JUGGLER, SettingSet.JUGGLER, 1, ram, new SlotStats());
 
+            assertEquals(JugglerEngine.BetResult.ACCEPTED, engine.betMax());
+            assertEquals(2, engine.getCurrentBet());
             assertEquals(JugglerEngine.StartResult.STARTED, engine.start(new Random(42)));
             for (int s = 0; s < shift; s++) {
                 engine.getReel(ReelPosition.LEFT).step();
@@ -265,6 +290,7 @@ class JugglerEngineTest {
         ram.coin = 10;
         JugglerEngine engine = new JugglerEngine(JugglerMachineType.ID, WheelSet.JUGGLER, SettingSet.JUGGLER, 1, ram, new SlotStats());
 
+        assertEquals(JugglerEngine.BetResult.ACCEPTED, engine.betMax());
         assertEquals(JugglerEngine.StartResult.STARTED, engine.start(missRng, 10_000L));
         engine.stopReel(ReelPosition.LEFT);
         engine.stopReel(ReelPosition.CENTER);
@@ -284,6 +310,7 @@ class JugglerEngineTest {
             @Override
             public int nextInt(int bound) { return grapeRoll; }
         };
+        assertEquals(JugglerEngine.BetResult.ACCEPTED, engine.betMax());
         assertEquals(JugglerEngine.StartResult.STARTED, engine.start(grapeRng, 20_000L));
         engine.stopReel(ReelPosition.LEFT);
         engine.stopReel(ReelPosition.CENTER);
@@ -328,6 +355,8 @@ class JugglerEngineTest {
         ram.bonusCoinCount = 42;
         ram.bonusAnnounced = true;
         ram.replay = true;
+        ram.currentBet = 2;
+        ram.lastBet = 2;
 
         JugglerEngine original = new JugglerEngine(
                 JugglerMachineType.ID, WheelSet.JUGGLER, SettingSet.JUGGLER, 5, ram, new SlotStats()
@@ -359,6 +388,8 @@ class JugglerEngineTest {
         assertEquals(42, restoredRam.bonusCoinCount);
         assertTrue(restoredRam.bonusAnnounced);
         assertTrue(restoredRam.replay);
+        assertEquals(2, restoredRam.currentBet);
+        assertEquals(2, restoredRam.lastBet);
     }
 
     @Test
@@ -404,10 +435,12 @@ class JugglerEngineTest {
         JugglerEngine engine = new JugglerEngine(WheelSet.JUGGLER, SettingSet.JUGGLER, 6);
         assertTrue(engine.supportsSeating());
 
-        // Utility buttons remain directly clickable while unseated
+        // Utility and BET buttons remain directly clickable while seated/unseated
         assertTrue(engine.isSeatedClickButton(115, 55));  // LEND_COINS
         assertTrue(engine.isSeatedClickButton(11, 74));   // CASHOUT
         assertTrue(engine.isSeatedClickButton(117, 47));  // WITHDRAW_MEDAL
+        assertTrue(engine.isSeatedClickButton(105, 70));  // BET_1
+        assertTrue(engine.isSeatedClickButton(118, 70));  // MAX_BET
 
         // Play buttons and screen body seat the player first
         assertFalse(engine.isSeatedClickButton(20, 70));  // START_LEVER
@@ -431,13 +464,18 @@ class JugglerEngineTest {
     }
 
     @Test
-    void seatInputWStartsAndASDStopsIndividualReels() {
+    void seatInputSpaceBetsWStartsAndASDStopsIndividualReels() {
         JugglerEngine engine = new JugglerEngine(WheelSet.JUGGLER, SettingSet.JUGGLER, 6);
         engine.addPayout(10);
         for (int t = 0; t < 30; t++) {
             engine.processPayoutTick(t);
         }
         engine.onSeatChanged(true);
+
+        // Press Space while IDLE -> MAX BET
+        engine.handleSeatInput(false, false, false, false, true, 9_900L, MachineContext.NOOP);
+        assertEquals(3, engine.getCurrentBet());
+        engine.handleSeatInput(false, false, false, false, false, 9_950L, MachineContext.NOOP);
 
         // Press W -> start spin
         engine.handleSeatInput(true, false, false, false, false, 10_000L, MachineContext.NOOP);
@@ -472,7 +510,9 @@ class JugglerEngineTest {
         }
         engine.onSeatChanged(true);
 
-        // Start with W
+        // MAX BET with Space, release, then start with W
+        engine.handleSeatInput(false, false, false, false, true, 19_900L, MachineContext.NOOP);
+        engine.handleSeatInput(false, false, false, false, false, 19_950L, MachineContext.NOOP);
         engine.handleSeatInput(true, false, false, false, false, 20_000L, MachineContext.NOOP);
         assertTrue(engine.getStatus().isPlaying());
 
@@ -506,7 +546,8 @@ class JugglerEngineTest {
         JugglerEngine engine = (JugglerEngine) type.createEngine(
                 1, 10, 0, 0, 0, null, new net.sabafly.slotmachine.slot.SlotStats()
         );
-        // Trigger spin via lever (past initial wait time)
+        // Bet and trigger spin via lever (past initial wait time)
+        assertEquals(JugglerEngine.BetResult.ACCEPTED, engine.betMax());
         engine.handleSeatInput(true, false, false, false, false, 10_000L, MachineContext.NOOP);
         assertEquals(SlotStatus.PLAYING, engine.getStatus());
 
