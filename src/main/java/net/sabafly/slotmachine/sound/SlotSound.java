@@ -416,6 +416,155 @@ public class SlotSound {
             new Note(Key.key("minecraft:entity.warden.heartbeat"), 1.15f, 6, 0.80f)
     ));
 
+
+    // === My Juggler V Dedicated SE & BGM ===
+    public static final SlotSound MY_JUGGLER_PREMIUM = new SlotSound(List.of(
+            new Note(NOTE_CHIME, 1.059463f, 0, 1.1f),
+            new Note(NOTE_CHIME, 1.334840f, 2, 1.1f),
+            new Note(NOTE_CHIME, 1.587401f, 2, 1.2f),
+            new Note(NOTE_BELL, 1.887749f, 2, 1.2f)
+    ));
+
+    public static final SlotSound MY_JUGGLER_TORAPPI = new SlotSound(List.of(
+            new Note(NOTE_BELL, 1.414214f, 0, 1.1f),
+            new Note(NOTE_PLING, 1.587401f, 2, 1.1f),
+            new Note(NOTE_CHIME, 1.781797f, 2, 1.2f),
+            new Note(NOTE_CHIME, 2.000000f, 3, 1.3f)
+    ));
+
+    public static final SlotSound MY_JUGGLER_BIG_WIN = new SlotSound(List.of(
+            new Note(NOTE_BELL, 1.059463f, 0, 1.1f),
+            new Note(NOTE_BELL, 1.189207f, 2, 1.1f),
+            new Note(NOTE_BELL, 1.334840f, 2, 1.1f),
+            new Note(NOTE_BELL, 1.587401f, 3, 1.2f),
+            new Note(NOTE_CHIME, 1.781797f, 3, 1.2f),
+            new Note(NOTE_CHIME, 2.000000f, 4, 1.2f)
+    ));
+
+    public static final SlotSound MY_JUGGLER_BIG_BGM = new SlotSound(List.of(
+            new Note(NOTE_PLING, 1.059463f, 3, 1.0f),
+            new Note(NOTE_PLING, 1.334840f, 3, 1.0f),
+            new Note(NOTE_PLING, 1.587401f, 3, 1.0f),
+            new Note(NOTE_BELL, 1.781797f, 3, 1.0f),
+            new Note(NOTE_PLING, 1.587401f, 3, 1.0f),
+            new Note(NOTE_PLING, 1.334840f, 3, 1.0f),
+            new Note(NOTE_PLING, 1.189207f, 3, 1.0f),
+            new Note(NOTE_BELL, 1.414214f, 3, 1.0f),
+            new Note(NOTE_PLING, 1.587401f, 3, 1.0f),
+            new Note(NOTE_PLING, 1.781797f, 3, 1.0f),
+            new Note(NOTE_CHIME, 2.000000f, 4, 1.1f),
+            new Note(NOTE_PLING, 1.587401f, 4, 1.0f)
+    ));
+
+    // Toy Soldiers march inspired special BGM for My Juggler V
+    public static final SlotSound MY_JUGGLER_SPECIAL_BGM = new SlotSound(List.of(
+            new Note(NOTE_CHIME, 1.189207f, 2, 1.0f),
+            new Note(NOTE_SNARE, 1.000000f, 0, 0.6f),
+            new Note(NOTE_CHIME, 1.334840f, 2, 1.0f),
+            new Note(NOTE_CHIME, 1.587401f, 2, 1.0f),
+            new Note(NOTE_SNARE, 1.000000f, 0, 0.6f),
+            new Note(NOTE_CHIME, 1.587401f, 2, 1.0f),
+            new Note(NOTE_CHIME, 1.781797f, 2, 1.1f),
+            new Note(NOTE_CHIME, 1.587401f, 2, 1.0f),
+            new Note(NOTE_CHIME, 1.334840f, 2, 1.0f),
+            new Note(NOTE_BELL, 1.189207f, 3, 1.0f),
+            new Note(NOTE_CHIME, 1.587401f, 3, 1.1f),
+            new Note(NOTE_CHIME, 1.887749f, 4, 1.1f)
+    ));
+
+    // === Funky Juggler 2 Dedicated SE & BGM ===
+    public static final SlotSound FUNKY_GAKO_MACHINEGUN = new SlotSound(List.of(
+            new Note(PISTON_CONTRACT, 1.1f, 0, 1.2f),
+            new Note(PISTON_CONTRACT, 1.15f, 2, 1.2f),
+            new Note(PISTON_CONTRACT, 1.2f, 2, 1.2f),
+            new Note(PISTON_CONTRACT, 1.25f, 2, 1.2f),
+            new Note(PISTON_CONTRACT, 1.0f, 2, 1.3f),
+            new Note(FIREWORK_BLAST, 1.2f, 1, 1.0f),
+            new Note(NOTE_BIT, 1.887749f, 1, 1.3f)
+    ));
+
+    public static final SlotSound FUNKY_ELEKI = new SlotSound(List.of(
+            new Note(NOTE_BIT, 1.189207f, 0, 1.1f),
+            new Note(NOTE_BIT, 1.587401f, 1, 1.1f),
+            new Note(NOTE_BIT, 1.887749f, 1, 1.2f),
+            new Note(NOTE_BIT, 1.414214f, 1, 1.1f),
+            new Note(NOTE_BIT, 1.781797f, 1, 1.2f),
+            new Note(NOTE_BIT, 2.000000f, 1, 1.3f)
+    ));
+
+    public static final SlotSound FUNKY_DRIFT = new SlotSound(List.of(
+            new Note(NOTE_DIDGERIDOO, 0.707107f, 0, 1.1f),
+            new Note(NOTE_BIT, 1.414214f, 1, 1.0f),
+            new Note(NOTE_BIT, 1.681793f, 1, 1.1f),
+            new Note(NOTE_BIT, 1.887749f, 1, 1.2f)
+    ));
+
+    public static final SlotSound FUNKY_TENPAI_LETS_GO = new SlotSound(List.of(
+            new Note(NOTE_BELL, 1.414214f, 0, 1.1f),
+            new Note(NOTE_BIT, 1.587401f, 1, 1.2f),
+            new Note(NOTE_BIT, 1.781797f, 1, 1.2f),
+            new Note(NOTE_BIT, 2.000000f, 2, 1.3f)
+    ));
+
+    public static final SlotSound FUNKY_SEVEN_SEG = new SlotSound(List.of(
+            new Note(NOTE_SNARE, 1.2f, 0, 0.9f),
+            new Note(NOTE_SNARE, 1.3f, 2, 0.9f),
+            new Note(NOTE_SNARE, 1.4f, 2, 1.0f),
+            new Note(NOTE_BELL, 1.781797f, 2, 1.2f),
+            new Note(NOTE_CHIME, 2.000000f, 2, 1.3f)
+    ));
+
+    public static final SlotSound FUNKY_BIG_WIN = new SlotSound(List.of(
+            new Note(NOTE_BIT, 1.059463f, 0, 1.2f),
+            new Note(NOTE_BASS, 0.707107f, 0, 1.0f),
+            new Note(NOTE_BIT, 1.334840f, 2, 1.2f),
+            new Note(NOTE_BIT, 1.587401f, 2, 1.2f),
+            new Note(NOTE_BIT, 1.781797f, 2, 1.3f),
+            new Note(NOTE_BIT, 2.000000f, 3, 1.3f)
+    ));
+
+    public static final SlotSound FUNKY_BIG_BGM = new SlotSound(List.of(
+            new Note(NOTE_BIT, 1.189207f, 2, 1.0f),
+            new Note(NOTE_BASS, 0.594604f, 0, 0.9f),
+            new Note(NOTE_BIT, 1.414214f, 2, 1.0f),
+            new Note(NOTE_HAT, 1.2f, 2, 0.6f),
+            new Note(NOTE_BIT, 1.587401f, 2, 1.1f),
+            new Note(NOTE_BASS, 0.707107f, 0, 0.9f),
+            new Note(NOTE_BIT, 1.781797f, 2, 1.1f),
+            new Note(NOTE_SNARE, 1.0f, 2, 0.7f),
+            new Note(NOTE_BIT, 1.587401f, 2, 1.0f),
+            new Note(NOTE_BIT, 1.334840f, 2, 1.0f),
+            new Note(NOTE_BIT, 1.781797f, 2, 1.1f),
+            new Note(NOTE_BIT, 2.000000f, 3, 1.2f)
+    ));
+
+    // Warship March Funky arrange inspired special BGM
+    public static final SlotSound FUNKY_GUNKAN_BGM = new SlotSound(List.of(
+            new Note(NOTE_BIT, 1.059463f, 2, 1.1f),
+            new Note(NOTE_SNARE, 1.0f, 0, 0.8f),
+            new Note(NOTE_BIT, 1.059463f, 2, 1.1f),
+            new Note(NOTE_BIT, 1.334840f, 2, 1.1f),
+            new Note(NOTE_BIT, 1.587401f, 2, 1.2f),
+            new Note(NOTE_SNARE, 1.0f, 0, 0.8f),
+            new Note(NOTE_BIT, 1.587401f, 2, 1.2f),
+            new Note(NOTE_BIT, 1.781797f, 2, 1.2f),
+            new Note(NOTE_BIT, 2.000000f, 3, 1.2f),
+            new Note(NOTE_BIT, 1.587401f, 3, 1.1f)
+    ));
+
+    // Minute Waltz Marokichi arrange inspired special BGM
+    public static final SlotSound FUNKY_WALTZ_BGM = new SlotSound(List.of(
+            new Note(NOTE_PLING, 1.587401f, 2, 1.0f),
+            new Note(NOTE_PLING, 1.498307f, 2, 1.0f),
+            new Note(NOTE_PLING, 1.587401f, 2, 1.0f),
+            new Note(NOTE_PLING, 1.781797f, 2, 1.1f),
+            new Note(NOTE_PLING, 1.587401f, 2, 1.0f),
+            new Note(NOTE_PLING, 1.498307f, 2, 1.0f),
+            new Note(NOTE_BELL, 1.334840f, 2, 1.0f),
+            new Note(NOTE_PLING, 1.587401f, 2, 1.1f),
+            new Note(NOTE_CHIME, 2.000000f, 3, 1.1f)
+    ));
+
     private final List<Note> notes;
     private final int totalDurationTicks;
 

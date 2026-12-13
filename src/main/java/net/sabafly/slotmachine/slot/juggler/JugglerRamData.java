@@ -22,6 +22,11 @@ public class JugglerRamData {
     public int currentBet;
     public int lastBet = 3;
 
+    // Variant-specific premium & chain BGM tracking
+    public JugglerPremiumEffect premiumEffect = JugglerPremiumEffect.NONE;
+    public int gamesSinceLastBonus;
+    public boolean bonusChainSpecial;
+
     // Optional mid-spin persistence fields (restored on chunk reload / server restart)
     public @Nullable SlotStatus savedStatus;
     public @Nullable SpinOutcome savedSpinOutcome;
@@ -67,6 +72,9 @@ public class JugglerRamData {
         );
         c.currentBet = currentBet;
         c.lastBet = lastBet;
+        c.premiumEffect = premiumEffect != null ? premiumEffect : JugglerPremiumEffect.NONE;
+        c.gamesSinceLastBonus = gamesSinceLastBonus;
+        c.bonusChainSpecial = bonusChainSpecial;
         c.savedStatus = savedStatus;
         c.savedSpinOutcome = savedSpinOutcome;
         c.savedReelIndices = savedReelIndices != null ? Arrays.copyOf(savedReelIndices, savedReelIndices.length) : null;
@@ -90,7 +98,10 @@ public class JugglerRamData {
                 savedSpinOutcome != null && savedSpinOutcome.withCherry(),
                 savedSpinOutcome != null && savedSpinOutcome.earlyAnnounce(),
                 savedReelIndices != null ? Arrays.copyOf(savedReelIndices, savedReelIndices.length) : null,
-                savedReelRunning != null ? Arrays.copyOf(savedReelRunning, savedReelRunning.length) : null
+                savedReelRunning != null ? Arrays.copyOf(savedReelRunning, savedReelRunning.length) : null,
+                premiumEffect != null ? premiumEffect.name() : JugglerPremiumEffect.NONE.name(),
+                gamesSinceLastBonus,
+                bonusChainSpecial
         );
         return GSON.toJson(state);
     }
@@ -140,6 +151,9 @@ public class JugglerRamData {
             if (state.reelRunning != null && state.reelRunning.length == 3) {
                 ram.savedReelRunning = Arrays.copyOf(state.reelRunning, 3);
             }
+            ram.premiumEffect = JugglerPremiumEffect.parseOrNone(state.premiumEffect);
+            ram.gamesSinceLastBonus = Math.max(0, state.gamesSinceLastBonus);
+            ram.bonusChainSpecial = state.bonusChainSpecial;
         } catch (JsonSyntaxException ignored) {
             // Fall back to clean Juggler-specific state if JSON is malformed
         }
@@ -183,7 +197,10 @@ public class JugglerRamData {
             boolean spinCherry,
             boolean spinEarly,
             @Nullable int[] reelIndices,
-            @Nullable boolean[] reelRunning
+            @Nullable boolean[] reelRunning,
+            @Nullable String premiumEffect,
+            int gamesSinceLastBonus,
+            boolean bonusChainSpecial
     ) {
     }
 }

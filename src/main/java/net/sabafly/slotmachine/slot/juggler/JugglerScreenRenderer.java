@@ -116,12 +116,22 @@ public class JugglerScreenRenderer implements SlotMachineRenderer {
 
     public byte[] renderJuggler(JugglerEngine engine, long tick, int lastClickX, int lastClickY) {
         MapCanvas canvas = new MapCanvas();
+        JugglerVariant variant = engine.getVariant();
+        JugglerRamData ram = engine.getRamSnapshot();
+        JugglerPremiumEffect premium = ram.premiumEffect != null ? ram.premiumEffect : JugglerPremiumEffect.NONE;
+
         canvas.drawImage(BASE_IMG, 0, 0);
+        if (variant != JugglerVariant.CLASSIC) {
+            renderVariantCabinetTheme(canvas, variant, ram, premium, tick);
+        }
         canvas.drawImage(renderReels(engine, tick), 16, 16);
         canvas.drawImage(LIGHTING_IMG, 0, 0);
 
-        JugglerRamData ram = engine.getRamSnapshot();
-        if (ram.bonusAnnounced) {
+        if (variant == JugglerVariant.MY_JUGGLER_V) {
+            renderMyJugglerCentralLamp(canvas, ram.bonusAnnounced, premium, tick);
+        } else if (variant == JugglerVariant.FUNKY_JUGGLER_2) {
+            renderFunkyLampsAndLowerPanel(canvas, ram.bonusAnnounced, premium, tick);
+        } else if (ram.bonusAnnounced) {
             canvas.drawImage(GOGO_IMG, 0, 47);
         }
 
@@ -134,7 +144,15 @@ public class JugglerScreenRenderer implements SlotMachineRenderer {
             canvas.drawText(55, 81, String.valueOf(ram.bonusCoinCount), GOLD_TEXT);
         }
         canvas.drawText(88, 81, String.valueOf(ram.payOut), GOLD_TEXT);
-        canvas.drawText(40, 3, engine.getWheelSet().name(), GOLD_TEXT);
+        if (variant == JugglerVariant.CLASSIC) {
+            canvas.drawText(40, 3, engine.getWheelSet().name(), GOLD_TEXT);
+        } else {
+            int titleX = variant == JugglerVariant.MY_JUGGLER_V ? 26 : 30;
+            Color titleColor = variant == JugglerVariant.MY_JUGGLER_V
+                    ? new Color(0xFF, 0xD4, 0xFF)
+                    : new Color(0xFF, 0x58, 0xD8);
+            canvas.drawText(titleX, 3, variant.headerTitle(), titleColor);
+        }
 
         if (engine.isDebug()) {
             String debugText = "t:" + tick
@@ -215,17 +233,192 @@ public class JugglerScreenRenderer implements SlotMachineRenderer {
     /**
      * Draws a crisp 3x5 pixel bitmap glyph directly onto the map canvas.
      */
+    private void renderVariantCabinetTheme(
+            MapCanvas canvas,
+            JugglerVariant variant,
+            JugglerRamData ram,
+            JugglerPremiumEffect premium,
+            long tick
+    ) {
+        if (variant == JugglerVariant.MY_JUGGLER_V) {
+            // Royal purple / deep violet header & lower panel bezel
+            canvas.fillRect(0, 0, 128, 15, new Color(0x28, 0x10, 0x3C));
+            canvas.fillRect(0, 14, 128, 2, new Color(0xB8, 0x4C, 0xD8));
+            canvas.fillRect(0, 91, 128, 37, new Color(0x1E, 0x0C, 0x2E));
+            canvas.drawRect(2, 92, 123, 34, new Color(0x88, 0x38, 0xB8));
+        } else if (variant == JugglerVariant.FUNKY_JUGGLER_2) {
+            // Jet black + neon magenta/crimson header & lower panel bezel
+            boolean blackout = ram.bonusAnnounced
+                    && premium == JugglerPremiumEffect.FUNKY_GAKO_MACHINEGUN
+                    && (tick % 4 == 0);
+            Color headerBg = blackout ? new Color(0x0A, 0x04, 0x0C) : new Color(0x1C, 0x08, 0x18);
+            Color accent = (ram.bonusAnnounced && premium.isFunkyRapidFlash() && (tick / 2) % 2 == 0)
+                    ? new Color(0xFF, 0xF0, 0x30)
+                    : new Color(0xFF, 0x24, 0x88);
+            canvas.fillRect(0, 0, 128, 15, headerBg);
+            canvas.fillRect(0, 14, 128, 2, accent);
+            canvas.fillRect(0, 91, 128, 37, new Color(0x14, 0x06, 0x12));
+            canvas.drawRect(2, 92, 123, 34, accent);
+        }
+    }
+
+    private void renderMyJugglerCentralLamp(
+            MapCanvas canvas,
+            boolean lit,
+            JugglerPremiumEffect premium,
+            long tick
+    ) {
+        // Signature My Juggler V large central GOGO! window (x=28..99, y=94..123)
+        canvas.fillRect(28, 94, 72, 30, new Color(0x12, 0x08, 0x1C));
+        canvas.drawRect(28, 94, 71, 29, new Color(0xD8, 0x88, 0xFF));
+        canvas.fillRect(30, 96, 68, 26, new Color(0x0A, 0x06, 0x12));
+
+        if (!lit) {
+            drawMiniString(canvas, 44, 106, "MY JUG V", new Color(0x3E, 0x28, 0x52));
+            return;
+        }
+
+        Color glowColor = switch (premium) {
+            case MY_RAINBOW -> {
+                Color[] rainbow = {
+                        new Color(0xFF, 0x38, 0x58),
+                        new Color(0xFF, 0xB8, 0x20),
+                        new Color(0x40, 0xF0, 0x60),
+                        new Color(0x30, 0xD8, 0xFF),
+                        new Color(0xC8, 0x50, 0xFF)
+                };
+                yield rainbow[(int) ((tick / 3) % rainbow.length)];
+            }
+            case MY_COLOR_GREEN -> new Color(0x30, 0xF0, 0x70);
+            case MY_COLOR_BLUE -> new Color(0x38, 0xB8, 0xFF);
+            case MY_COLOR_RED -> new Color(0xFF, 0x28, 0x38);
+            case MY_TORAPPI -> new Color(0xFF, 0xB8, 0x28);
+            default -> new Color(0xFF, 0x48, 0xC8);
+        };
+
+        int stepPhase = premium == JugglerPremiumEffect.MY_STEP_UP ? (int) ((tick / 6) % 3) : 2;
+        canvas.drawRect(30, 96, 67, 25, glowColor);
+        if (stepPhase >= 1) {
+            canvas.fillRect(32, 98, 64, 22, new Color(
+                    Math.min(255, glowColor.getRed() / 3),
+                    Math.min(255, glowColor.getGreen() / 3),
+                    Math.min(255, glowColor.getBlue() / 3)
+            ));
+            drawMiniString(canvas, 49, 101, "GOGO!", Color.WHITE);
+        }
+        if (stepPhase >= 2) {
+            drawMiniString(canvas, 47, 111, "CHANCE", glowColor);
+        }
+        if (premium == JugglerPremiumEffect.MY_TORAPPI) {
+            // Golden paw/hat indicators flanking the central window
+            canvas.fillRect(10, 102, 12, 12, new Color(0xFF, 0xA8, 0x18));
+            drawMiniGlyph(canvas, 14, 105, 'T', new Color(0x28, 0x10, 0x00));
+            canvas.fillRect(106, 102, 12, 12, new Color(0xFF, 0xA8, 0x18));
+            drawMiniGlyph(canvas, 110, 105, 'T', new Color(0x28, 0x10, 0x00));
+        }
+    }
+
+    private void renderFunkyLampsAndLowerPanel(
+            MapCanvas canvas,
+            boolean lit,
+            JugglerPremiumEffect premium,
+            long tick
+    ) {
+        // Left-bottom GOGO! lamp (with rapid strobe on Funky premiums)
+        if (lit) {
+            boolean showLamp = !premium.isFunkyRapidFlash() || ((tick / 2) % 2 == 0);
+            if (showLamp) {
+                canvas.drawImage(GOGO_IMG, 0, 47);
+            }
+            if (premium == JugglerPremiumEffect.FUNKY_ELEKI || premium == JugglerPremiumEffect.FUNKY_GAKO_MACHINEGUN) {
+                Color spark = ((tick / 2) % 2 == 0) ? new Color(0xFF, 0xF0, 0x20) : new Color(0x30, 0xF0, 0xFF);
+                canvas.drawRect(0, 47, 15, 15, spark);
+            }
+        }
+
+        // Funky lower panel: 7-segment display + Marokichi / Funky emblem (y=94..123)
+        canvas.fillRect(12, 95, 48, 28, new Color(0x0E, 0x06, 0x10));
+        canvas.drawRect(12, 95, 47, 27, new Color(0xFF, 0x30, 0x90));
+        canvas.fillRect(68, 95, 48, 28, new Color(0x0E, 0x06, 0x10));
+        canvas.drawRect(68, 95, 47, 27, new Color(0xFF, 0xC8, 0x20));
+
+        if (!lit) {
+            drawMiniString(canvas, 22, 106, "7-SEG", new Color(0x54, 0x24, 0x38));
+            drawMiniString(canvas, 76, 106, "FUNKY 2", new Color(0x64, 0x48, 0x20));
+            return;
+        }
+
+        boolean flash = (tick / 2) % 2 == 0;
+        if (premium == JugglerPremiumEffect.FUNKY_SEVEN_SEG) {
+            Color segColor = flash ? new Color(0xFF, 0x30, 0x30) : new Color(0xFF, 0xE8, 0x30);
+            drawMiniString(canvas, 22, 106, "7 7 7", segColor);
+        } else {
+            Color segColor = flash ? new Color(0xFF, 0x40, 0xC0) : new Color(0x40, 0xF0, 0xFF);
+            drawMiniString(canvas, 24, 106, "GOGO!", segColor);
+        }
+
+        String badge = switch (premium) {
+            case FUNKY_GAKO_MACHINEGUN -> "GAKO!!";
+            case FUNKY_ELEKI -> "ELEKI!";
+            case FUNKY_DRIFT -> "DRIFT!";
+            case FUNKY_MAROKICHI -> "MARO!!";
+            case FUNKY_TENPAI_LETS_GO -> "LETSGO";
+            default -> "FUNKY!";
+        };
+        Color badgeColor = flash ? new Color(0xFF, 0xE8, 0x20) : new Color(0xFF, 0x50, 0xB8);
+        drawMiniString(canvas, 78, 106, badge, badgeColor);
+    }
+
+    private static void drawMiniString(MapCanvas canvas, int x, int y, String text, Color color) {
+        int cx = x;
+        for (int i = 0; i < text.length(); i++) {
+            char ch = Character.toUpperCase(text.charAt(i));
+            if (ch != ' ') {
+                drawMiniGlyph(canvas, cx, y, ch, color);
+            }
+            cx += 4;
+        }
+    }
+
     private static void drawMiniGlyph(MapCanvas canvas, int x, int y, char ch, Color color) {
         int[] rows = switch (ch) {
+            case '0' -> new int[]{0b111, 0b101, 0b101, 0b101, 0b111};
             case '1' -> new int[]{0b010, 0b110, 0b010, 0b010, 0b111};
             case '2' -> new int[]{0b110, 0b001, 0b010, 0b100, 0b111};
             case '3' -> new int[]{0b110, 0b001, 0b010, 0b001, 0b110};
+            case '4' -> new int[]{0b101, 0b101, 0b111, 0b001, 0b001};
+            case '5' -> new int[]{0b111, 0b100, 0b110, 0b001, 0b110};
+            case '6' -> new int[]{0b011, 0b100, 0b111, 0b101, 0b111};
+            case '7' -> new int[]{0b111, 0b001, 0b010, 0b010, 0b010};
+            case '8' -> new int[]{0b111, 0b101, 0b111, 0b101, 0b111};
+            case '9' -> new int[]{0b111, 0b101, 0b111, 0b001, 0b110};
+            case 'A' -> new int[]{0b010, 0b101, 0b111, 0b101, 0b101};
             case 'B' -> new int[]{0b110, 0b101, 0b110, 0b101, 0b110};
+            case 'C' -> new int[]{0b011, 0b100, 0b100, 0b100, 0b011};
+            case 'D' -> new int[]{0b110, 0b101, 0b101, 0b101, 0b110};
             case 'E' -> new int[]{0b111, 0b100, 0b110, 0b100, 0b111};
+            case 'F' -> new int[]{0b111, 0b100, 0b110, 0b100, 0b100};
+            case 'G' -> new int[]{0b011, 0b100, 0b101, 0b101, 0b011};
+            case 'H' -> new int[]{0b101, 0b101, 0b111, 0b101, 0b101};
+            case 'I' -> new int[]{0b111, 0b010, 0b010, 0b010, 0b111};
+            case 'J' -> new int[]{0b001, 0b001, 0b001, 0b101, 0b010};
+            case 'K' -> new int[]{0b101, 0b101, 0b110, 0b101, 0b101};
+            case 'L' -> new int[]{0b100, 0b100, 0b100, 0b100, 0b111};
             case 'M' -> new int[]{0b101, 0b111, 0b111, 0b101, 0b101};
+            case 'N' -> new int[]{0b101, 0b111, 0b111, 0b111, 0b101};
+            case 'O' -> new int[]{0b010, 0b101, 0b101, 0b101, 0b010};
             case 'P' -> new int[]{0b110, 0b101, 0b110, 0b100, 0b100};
             case 'R' -> new int[]{0b110, 0b101, 0b110, 0b101, 0b101};
+            case 'S' -> new int[]{0b011, 0b100, 0b010, 0b001, 0b110};
+            case 'T' -> new int[]{0b111, 0b010, 0b010, 0b010, 0b010};
+            case 'U' -> new int[]{0b101, 0b101, 0b101, 0b101, 0b111};
+            case 'V' -> new int[]{0b101, 0b101, 0b101, 0b101, 0b010};
+            case 'W' -> new int[]{0b101, 0b101, 0b111, 0b111, 0b101};
             case 'X' -> new int[]{0b101, 0b101, 0b010, 0b101, 0b101};
+            case 'Y' -> new int[]{0b101, 0b101, 0b010, 0b010, 0b010};
+            case 'Z' -> new int[]{0b111, 0b001, 0b010, 0b100, 0b111};
+            case '-' -> new int[]{0b000, 0b000, 0b111, 0b000, 0b000};
+            case '!' -> new int[]{0b010, 0b010, 0b010, 0b000, 0b010};
             default -> new int[]{0, 0, 0, 0, 0};
         };
         for (int r = 0; r < rows.length; r++) {

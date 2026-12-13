@@ -35,6 +35,7 @@ public class JugglerEngine implements SlotMachineEngine {
     private static final long MAX_REEL_DELTA_MS = 200L;
 
     private final Key typeId;
+    private final JugglerVariant variant;
     private final WheelSet wheelSet;
     private final SettingSet settingSet;
     private final Reel[] reels;
@@ -50,6 +51,7 @@ public class JugglerEngine implements SlotMachineEngine {
     private long lastSpinStartMs = 0L;
     private long lastReelUpdateMs = 0L;
     private StartEffect lastStartEffect = StartEffect.NORMAL;
+    private boolean earlyAnnouncedThisSpin = false;
     private @Nullable PayLine highlightLine = null;
     private @Nullable Flag highlightFlag = null;
 
@@ -64,6 +66,14 @@ public class JugglerEngine implements SlotMachineEngine {
         this(JugglerMachineType.ID, wheelSet, settingSet, settingId, new JugglerRamData(), new SlotStats());
     }
 
+    public JugglerEngine(JugglerVariant variant, int settingId) {
+        this(variant, settingId, new JugglerRamData(), new SlotStats());
+    }
+
+    public JugglerEngine(JugglerVariant variant, int settingId, JugglerRamData ram, SlotStats stats) {
+        this(variant.typeId(), variant, variant.wheelSet(), variant.settingSet(), settingId, ram, stats);
+    }
+
     public JugglerEngine(
             Key typeId,
             WheelSet wheelSet,
@@ -72,7 +82,20 @@ public class JugglerEngine implements SlotMachineEngine {
             JugglerRamData ram,
             SlotStats stats
     ) {
+        this(typeId, JugglerVariant.fromTypeId(typeId), wheelSet, settingSet, settingId, ram, stats);
+    }
+
+    private JugglerEngine(
+            Key typeId,
+            JugglerVariant variant,
+            WheelSet wheelSet,
+            SettingSet settingSet,
+            int settingId,
+            JugglerRamData ram,
+            SlotStats stats
+    ) {
         this.typeId = typeId;
+        this.variant = variant;
         this.wheelSet = wheelSet;
         this.settingSet = settingSet;
         this.settingId = Math.max(1, Math.min(settingSet.size(), settingId));
@@ -116,10 +139,19 @@ public class JugglerEngine implements SlotMachineEngine {
         return typeId;
     }
 
+    public JugglerVariant getVariant() {
+        return variant;
+    }
+
+    public synchronized JugglerPremiumEffect getActivePremiumEffect() {
+        return ram.premiumEffect != null ? ram.premiumEffect : JugglerPremiumEffect.NONE;
+    }
+
     @Override
     public void onLoad(MachineContext context) {
         if (isBonusNow()) {
-            context.startBgmLoop(SlotSound.BIG_BGM, 6, this::isBonusNow, SlotSound.BIG_END);
+            SlotSound bgm = variant.bonusBgmSound(ram.bonusFlag, getActivePremiumEffect(), ram.bonusChainSpecial);
+            context.startBgmLoop(bgm, 6, this::isBonusNow, variant.bonusEndSound());
         }
     }
 
@@ -378,6 +410,20 @@ public class JugglerEngine implements SlotMachineEngine {
         return false;
     }
 
+    private static @Nullable SlotSound soundForPremium(JugglerPremiumEffect premium) {
+        return switch (premium) {
+            case MY_TORAPPI -> SlotSound.MY_JUGGLER_TORAPPI;
+            case MY_RAINBOW, MY_COLOR_GREEN, MY_COLOR_BLUE, MY_COLOR_RED, MY_STEP_UP -> SlotSound.MY_JUGGLER_PREMIUM;
+            case FUNKY_GAKO_MACHINEGUN -> SlotSound.FUNKY_GAKO_MACHINEGUN;
+            case FUNKY_ELEKI -> SlotSound.FUNKY_ELEKI;
+            case FUNKY_DRIFT -> SlotSound.FUNKY_DRIFT;
+            case FUNKY_SEVEN_SEG -> SlotSound.FUNKY_SEVEN_SEG;
+            case FUNKY_TENPAI_LETS_GO -> SlotSound.FUNKY_TENPAI_LETS_GO;
+            case FUNKY_MAROKICHI -> SlotSound.FUNKY_GAKO_MACHINEGUN;
+            case NONE -> null;
+        };
+    }
+
     private void playStartSound(MachineContext context) {
         switch (getLastStartEffect()) {
             case SILENT -> {
@@ -386,22 +432,46 @@ public class JugglerEngine implements SlotMachineEngine {
             case DELAYED -> context.playSound(SlotSound.START, 4, null);
             case NORMAL -> context.playSound(SlotSound.START);
         }
+        if (earlyAnnouncedThisSpin) {
+            JugglerPremiumEffect premium = getActivePremiumEffect();
+            SlotSound premiumSound = soundForPremium(premium);
+            if (premiumSound != null) {
+                context.playSound(premiumSound);
+            } else if (variant == JugglerVariant.FUNKY_JUGGLER_2) {
+                context.playSound(SlotSound.BONUS_ANNOUNCE);
+            }
+        }
     }
 
     private boolean handleStop(ReelPosition pos, long nowMs, MachineContext context) {
         if (!getStatus().isPlaying() || !getReel(pos).isRunning()) return false;
         advanceReels(nowMs);
-        context.playSound(SlotSound.CLICK_CHORD);
+        JugglerPremiumEffect activePremium = getActivePremiumEffect();
+        boolean driftStop = variant == JugglerVariant.FUNKY_JUGGLER_2
+                && activePremium == JugglerPremiumEffect.FUNKY_DRIFT
+                && (ram.bonusAnnounced || (spinOutcome != null && spinOutcome.flag().isBonus()));
+        context.playSound(driftStop ? SlotSound.FUNKY_DRIFT : SlotSound.CLICK_CHORD);
         StopResult result = stopReel(pos, nowMs);
         if (!result.allStopped()) {
             if (result.bonusTenpai()) {
-                context.playSound(SlotSound.TENPAI);
+                if (variant == JugglerVariant.FUNKY_JUGGLER_2
+                        && getActivePremiumEffect() == JugglerPremiumEffect.FUNKY_TENPAI_LETS_GO) {
+                    context.playSound(SlotSound.FUNKY_TENPAI_LETS_GO);
+                } else {
+                    context.playSound(SlotSound.TENPAI);
+                }
             }
             return true;
         }
 
         if (result.bonusAnnouncedNow()) {
-            context.playSound(SlotSound.BONUS_ANNOUNCE);
+            SlotSound premiumSound = soundForPremium(getActivePremiumEffect());
+            if (premiumSound != null) {
+                context.playSound(premiumSound);
+            } else if (variant.lateAnnounceSoundPercent() >= 100
+                    || ThreadLocalRandom.current().nextInt(100) < variant.lateAnnounceSoundPercent()) {
+                context.playSound(SlotSound.BONUS_ANNOUNCE);
+            }
         }
         if (result.lost()) {
             context.playSound(SlotSound.LOSE);
@@ -413,11 +483,12 @@ public class JugglerEngine implements SlotMachineEngine {
             context.playSound(SlotSound.GRAPE);
         }
         if (result.bonusStarted()) {
+            SlotSound bgm = variant.bonusBgmSound(result.matchedFlag(), getActivePremiumEffect(), ram.bonusChainSpecial);
             if (result.matchedFlag() == Flag.F_BB) {
-                context.playSound(SlotSound.BIG_WIN, 0, () ->
-                        context.startBgmLoop(SlotSound.BIG_BGM, 6, this::isBonusNow, SlotSound.BIG_END));
+                context.playSound(variant.bigWinSound(), 0, () ->
+                        context.startBgmLoop(bgm, 6, this::isBonusNow, variant.bonusEndSound()));
             } else {
-                context.startBgmLoop(SlotSound.BIG_BGM, 6, this::isBonusNow, SlotSound.BIG_END);
+                context.startBgmLoop(bgm, 6, this::isBonusNow, variant.bonusEndSound());
             }
         }
         return true;
@@ -497,11 +568,13 @@ public class JugglerEngine implements SlotMachineEngine {
         }
         if (isBonusNow()) {
             ram.bonusCoinCount++;
-            int limit = ram.bonusFlag.isBigBonus() ? BIG_BONUS_MAX_COINS : REGULAR_BONUS_MAX_COINS;
+            int limit = ram.bonusFlag.isBigBonus() ? variant.bigBonusMaxCoins() : variant.regularBonusMaxCoins();
             if (ram.bonusCoinCount >= limit) {
                 ram.bonusFlag = null;
                 ram.bonusCoinCount = 0;
                 ram.bonusAnnounced = false;
+                ram.premiumEffect = JugglerPremiumEffect.NONE;
+                ram.bonusChainSpecial = false;
             }
         }
         return true;
@@ -562,8 +635,12 @@ public class JugglerEngine implements SlotMachineEngine {
         this.boundTargetReel = null;
         ram.gameCount++;
         stats.totalGameCount++;
+        if (!isBonusNow()) {
+            ram.gamesSinceLastBonus++;
+        }
         ram.replay = false;
         this.lastSpinStartMs = nowMs;
+        this.earlyAnnouncedThisSpin = false;
 
         boolean bonusHeld = ram.estOutcome != null && ram.estOutcome.flag().isBonus();
         boolean newlyEstablishedBonus = false;
@@ -578,6 +655,9 @@ public class JugglerEngine implements SlotMachineEngine {
             }
             if (ram.estOutcome != null && ram.estOutcome.flag().isBonus()) {
                 newlyEstablishedBonus = true;
+                ram.premiumEffect = ram.estOutcome.flag().isBigBonus()
+                        ? variant.rollPremiumForBig(rng)
+                        : JugglerPremiumEffect.NONE;
                 int effectRoll = Math.floorMod(rng.nextInt(10), 10);
                 if (effectRoll == 0) {
                     effect = StartEffect.SILENT;
@@ -586,6 +666,7 @@ public class JugglerEngine implements SlotMachineEngine {
                 }
                 if (!ram.bonusAnnounced && ram.estOutcome.earlyAnnounce()) {
                     ram.bonusAnnounced = true;
+                    this.earlyAnnouncedThisSpin = true;
                     ram.estOutcome = ram.estOutcome.withoutCherry();
                 }
             }
@@ -684,6 +765,8 @@ public class JugglerEngine implements SlotMachineEngine {
             ram.bonusAnnounced = false;
             ram.bonusFlag = matchedFlag;
             ram.bonusCoinCount = 0;
+            ram.bonusChainSpecial = ram.gamesSinceLastBonus > 0 && ram.gamesSinceLastBonus <= 100;
+            ram.gamesSinceLastBonus = 0;
             stats.totalBonusPayOut += matchedFlag.getCoin();
             bonusStarted = true;
         }
