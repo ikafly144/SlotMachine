@@ -516,4 +516,226 @@ class GodEngineTest {
         assertTrue(red7s >= 8 && red7s <= 60, "RED7 hits expected ~25, got " + red7s);
         assertTrue(gaiaBells >= 3500 && gaiaBells <= 5200, "GAIA_BELL hits expected ~4357, got " + gaiaBells);
     }
+
+    @Test
+    void ceilingLoopRateIsNotRerolledOnStopAndSurvivesReload() {
+        GodMachineType type = new GodMachineType();
+        GodState state = new GodState();
+        state.coin = 20;
+        state.gamesSinceLastGg = GodSpec.CEILING_GAMES - 1;
+        GodEngine engine = new GodEngine(GodMachineType.ID, 1, state, new SlotStats());
+
+        engine.setDebugForcedFlag(GodFlag.MISS);
+        // rng=400 -> drawCeilingReward returns 80% loop
+        assertEquals(GodEngine.StartResult.STARTED, engine.start(constantRng(400), 10_000L));
+        int[] plannedDigits = engine.getStateSnapshot().lcdDigits;
+        assertEquals(plannedDigits[0], plannedDigits[1]);
+        assertEquals(plannedDigits[1], plannedDigits[2]);
+
+        // Reload mid-spin and stop with rng=0 (which would return -1 / Z-ZONE if re-rolled!)
+        MachineSnapshot snap = engine.snapshot();
+        GodEngine restored = (GodEngine) type.createEngine(
+                snap.settingId(), snap.coin(), snap.tray(), snap.payOut(), snap.gameCount(), snap.stateJson(), snap.stats());
+        restored.stopReel(0, constantRng(0));
+        restored.stopReel(1, constantRng(0));
+        GodEngine.StopResult r3 = restored.stopReel(2, constantRng(0));
+        assertTrue(r3.ggTriggered());
+        assertEquals(80, restored.getStateSnapshot().ggLoopRate);
+    }
+
+    @Test
+    void ceilingTakesPrecedenceOverPrequelForBothLcdAndSettlement() {
+        GodState state = new GodState();
+        state.coin = 20;
+        state.gamesSinceLastGg = GodSpec.CEILING_GAMES - 1;
+        state.prequelRemainingGames = 2; // prequel would not trigger yet, but ceiling is reached now
+        GodEngine engine = new GodEngine(GodMachineType.ID, 1, state, new SlotStats());
+
+        engine.setDebugForcedFlag(GodFlag.MISS);
+        assertEquals(GodEngine.StartResult.STARTED, engine.start(constantRng(400), 10_000L));
+        int[] digits = engine.getStateSnapshot().lcdDigits;
+        assertTrue(digits[0] == digits[1] && digits[1] == digits[2], "LCD must pre-align on ceiling even during prequel");
+
+        engine.stopReel(0, constantRng(0));
+        engine.stopReel(1, constantRng(0));
+        GodEngine.StopResult r3 = engine.stopReel(2, constantRng(0));
+        assertTrue(r3.ggTriggered());
+        assertEquals(80, engine.getStateSnapshot().ggLoopRate);
+    }
+
+    @Test
+    void gZoneZeusFreeContinueDisplays7For4StocksWithoutConsuming() {
+        GodState state = new GodState();
+        state.coin = 20;
+        state.phase = GodState.Phase.G_ZONE;
+        state.gZoneRemaining = 1;
+        state.ggStockCount = 4;
+        state.zeusMode = true;
+        state.ggStockAddedThisSet = true; // free continuation without consuming stock
+        GodEngine engine = new GodEngine(GodMachineType.ID, 1, state, new SlotStats());
+
+        engine.setDebugForcedFlag(GodFlag.MISS);
+        assertEquals(GodEngine.StartResult.STARTED, engine.start(constantRng(0), 10_000L));
+        assertArrayEquals(new int[]{7, 7, 7}, engine.getStateSnapshot().lcdDigits);
+
+        engine.stopReel(0, constantRng(1));
+        engine.stopReel(1, constantRng(1));
+        GodEngine.StopResult r3 = engine.stopReel(2, constantRng(1));
+        assertTrue(r3.ggTriggered());
+        assertEquals(4, engine.getStateSnapshot().ggStockCount);
+    }
+
+    @Test
+    void gaiaHistoryWinRequiresMatchingGaiaNaviAndPreservesStoppedDigitsOnMiss() {
+        GodState state = new GodState();
+        state.coin = 20;
+        state.phase = GodState.Phase.GAIA;
+        state.stage = GodStage.GAIA_STAGE;
+        state.gaiaRemainingGames = 5;
+        state.history = "BBBB"; // + 'W' (Gaia Bell) => 5-streak => 100% history win if navi matched
+        GodEngine engine = new GodEngine(GodMachineType.ID, 1, state, new SlotStats());
+
+        engine.setDebugForcedFlag(GodFlag.GAIA_BELL);
+        // rng=9999 avoids direct win (directProb=500), hits histProb=10000
+        assertEquals(GodEngine.StartResult.STARTED, engine.start(constantRng(9999), 10_000L));
+        int[] navi = engine.getVisibleNaviOrder();
+        assertNotNull(navi);
+        assertEquals(2, navi[0]); // Right 1st
+
+        // Player intentionally stops left reel (0) first -> misses Gaia navi!
+        engine.stopReel(0, constantRng(9999));
+        int lockedFirst = engine.getStateSnapshot().lcdDigits[0];
+        engine.stopReel(1, constantRng(9999));
+        GodEngine.StopResult r3 = engine.stopReel(2, constantRng(9999));
+
+        assertFalse(r3.naviMatched());
+        assertFalse(r3.ggTriggered());
+        assertFalse(r3.zZoneTriggered());
+        assertEquals(GodState.Phase.GAIA, engine.getStateSnapshot().phase);
+        int[] fin = engine.getStateSnapshot().lcdDigits;
+        assertEquals(lockedFirst, fin[0]);
+        assertFalse(fin[0] == fin[1] && fin[1] == fin[2]);
+    }
+
+    @Test
+    void waitingDeadlinePersistsAcrossReload() {
+        GodMachineType type = new GodMachineType();
+        GodState state = new GodState();
+        state.coin = 20;
+        GodEngine engine = new GodEngine(GodMachineType.ID, 1, state, new SlotStats());
+
+        engine.setDebugForcedFlag(GodFlag.MISS);
+        assertEquals(GodEngine.StartResult.STARTED, engine.start(constantRng(1), 10_000L));
+        engine.stopReel(0, constantRng(1));
+        engine.stopReel(1, constantRng(1));
+        engine.stopReel(2, constantRng(1));
+
+        // Request next spin 1s later -> enters WAITING until 14_100ms
+        assertEquals(GodEngine.StartResult.WAITING, engine.start(constantRng(1), 11_000L));
+        MachineSnapshot snap = engine.snapshot();
+        GodEngine restored = (GodEngine) type.createEngine(
+                snap.settingId(), snap.coin(), snap.tray(), snap.payOut(), snap.gameCount(), snap.stateJson(), snap.stats());
+
+        assertEquals(SlotStatus.WAITING, restored.getStatus());
+        // Still before deadline -> must keep waiting
+        assertEquals(GodEngine.StartResult.WAITING, restored.processWaitTick(constantRng(1), 12_000L, MachineContext.NOOP));
+        // Past deadline -> starts queued spin
+        assertEquals(GodEngine.StartResult.STARTED, restored.processWaitTick(constantRng(1), 14_500L, MachineContext.NOOP));
+    }
+
+    @Test
+    void legacyGStopRemainingMigratesOnlyForGStopPhase() {
+        String legacyGStop = "{\"phase\":\"G_STOP\",\"gStopRemaining\":3}";
+        GodState migrated = GodState.fromState(20, 0, 0, 10, legacyGStop);
+        assertEquals(GodState.Phase.Z_ZONE, migrated.phase);
+        assertEquals(3, migrated.zZoneRemaining);
+
+        String currentZZoneZero = "{\"phase\":\"Z_ZONE\",\"zZoneRemaining\":0,\"gStopRemaining\":3}";
+        GodState current = GodState.fromState(20, 0, 0, 10, currentZZoneZero);
+        assertEquals(GodState.Phase.Z_ZONE, current.phase);
+        assertEquals(0, current.zZoneRemaining);
+    }
+
+    @Test
+    void reelStopOffsetsMatchLowerUpperAndRisingDiagonal() {
+        GodState state = new GodState();
+        state.coin = 30;
+        GodEngine engine = new GodEngine(GodMachineType.ID, 1, state, new SlotStats());
+
+        // YELLOW7_LOWER -> bottom row (offset 0)
+        engine.setDebugForcedFlag(GodFlag.YELLOW7_LOWER);
+        assertEquals(GodEngine.StartResult.STARTED, engine.start(constantRng(1), 10_000L));
+        engine.stopReel(0, constantRng(1));
+        engine.stopReel(1, constantRng(1));
+        engine.stopReel(2, constantRng(1));
+        for (int i = 0; i < 3; i++) {
+            assertEquals(GodSymbol.YELLOW7, engine.getReel(i).getPattern(0));
+        }
+
+        for (int t = 0; t < 40; t += 2) engine.processPayoutTick(t);
+        // BLUE7_UPPER -> top row (offset 2)
+        engine.setDebugForcedFlag(GodFlag.BLUE7_UPPER);
+        assertEquals(GodEngine.StartResult.STARTED, engine.start(constantRng(1), 20_000L));
+        engine.stopReel(0, constantRng(1));
+        engine.stopReel(1, constantRng(1));
+        engine.stopReel(2, constantRng(1));
+        for (int i = 0; i < 3; i++) {
+            assertEquals(GodSymbol.BLUE7, engine.getReel(i).getPattern(2));
+        }
+
+        for (int t = 0; t < 40; t += 2) engine.processPayoutTick(t);
+        // YELLOW7_DIAG -> rising diagonal (left=0 bottom, center=1 mid, right=2 top)
+        engine.setDebugForcedFlag(GodFlag.YELLOW7_DIAG);
+        assertEquals(GodEngine.StartResult.STARTED, engine.start(constantRng(1), 30_000L));
+        engine.stopReel(0, constantRng(1));
+        engine.stopReel(1, constantRng(1));
+        engine.stopReel(2, constantRng(1));
+        assertEquals(GodSymbol.YELLOW7, engine.getReel(0).getPattern(0));
+        assertEquals(GodSymbol.YELLOW7, engine.getReel(1).getPattern(1));
+        assertEquals(GodSymbol.YELLOW7, engine.getReel(2).getPattern(2));
+    }
+
+    @Test
+    void sggGodShowsStockBannerInsteadOfGodStage() {
+        GodState state = new GodState();
+        state.coin = 20;
+        state.phase = GodState.Phase.SGG;
+        state.stage = GodStage.SGG_MOON;
+        state.sggRemaining = 10;
+        state.ggStockCount = 1;
+        GodEngine engine = new GodEngine(GodMachineType.ID, 1, state, new SlotStats());
+
+        engine.setDebugForcedFlag(GodFlag.GOD);
+        assertEquals(GodEngine.StartResult.STARTED, engine.start(constantRng(1), 10_000L));
+        engine.stopReel(0, constantRng(1));
+        engine.stopReel(1, constantRng(1));
+        GodEngine.StopResult r3 = engine.stopReel(2, constantRng(1));
+
+        assertTrue(r3.godAligned());
+        assertEquals(GodState.Phase.SGG, engine.getStateSnapshot().phase);
+        assertEquals(5, engine.getStateSnapshot().ggStockCount);
+        assertTrue(engine.getBannerText().contains("+4 STOCK"));
+        assertFalse(engine.getBannerText().contains("GOD STAGE"));
+    }
+
+    @Test
+    void rendererDrawsJupiterJGlyphWithoutBlanking() {
+        GodState st = new GodState();
+        st.phase = GodState.Phase.SGG;
+        st.stage = GodStage.SGG_JUPITER;
+        st.sggRemaining = 100;
+        GodEngine jupiter = new GodEngine(GodMachineType.ID, 6, st, new SlotStats());
+
+        GodState st2 = new GodState();
+        st2.phase = GodState.Phase.SGG;
+        st2.stage = GodStage.SGG_MOON;
+        st2.sggRemaining = 100;
+        GodEngine moon = new GodEngine(GodMachineType.ID, 6, st2, new SlotStats());
+
+        GodScreenRenderer renderer = new GodScreenRenderer();
+        byte[] jupBytes = renderer.render(jupiter, 1L, -1, -1);
+        byte[] moonBytes = renderer.render(moon, 1L, -1, -1);
+        assertEquals(128 * 128, jupBytes.length);
+        assertFalse(java.util.Arrays.equals(jupBytes, moonBytes));
+    }
 }

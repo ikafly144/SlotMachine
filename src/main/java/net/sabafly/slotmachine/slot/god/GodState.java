@@ -106,6 +106,10 @@ public class GodState {
     public boolean savedDoorOpen;
     public GodEngine.PlannedOutcome savedPlannedOutcome = GodEngine.PlannedOutcome.NONE;
     public int savedPlannedWinDigit;
+    public int savedPlannedCeilingLoopRate;
+    public boolean savedPlannedConsumeStock = true;
+    public boolean savedPlannedGaiaWinNeedsNavi;
+    public long savedWaitUntilMs;
 
     public GodState() {
     }
@@ -205,6 +209,10 @@ public class GodState {
         c.savedDoorOpen = savedDoorOpen;
         c.savedPlannedOutcome = savedPlannedOutcome;
         c.savedPlannedWinDigit = savedPlannedWinDigit;
+        c.savedPlannedCeilingLoopRate = savedPlannedCeilingLoopRate;
+        c.savedPlannedConsumeStock = savedPlannedConsumeStock;
+        c.savedPlannedGaiaWinNeedsNavi = savedPlannedGaiaWinNeedsNavi;
+        c.savedWaitUntilMs = savedWaitUntilMs;
         return c;
     }
 
@@ -258,7 +266,12 @@ public class GodState {
                 savedActiveEffect.name(),
                 savedDoorOpen,
                 savedPlannedOutcome.name(),
-                savedPlannedWinDigit
+                savedPlannedWinDigit,
+                savedPlannedCeilingLoopRate,
+                savedPlannedConsumeStock,
+                savedPlannedGaiaWinNeedsNavi,
+                savedWaitUntilMs,
+                0
         );
         return GSON.toJson(s);
     }
@@ -297,7 +310,11 @@ public class GodState {
             st.zeusMode = s.zeusMode;
             st.ggStockAddedThisSet = s.ggStockAddedThisSet;
             st.gZoneRemaining = Math.max(0, s.gZoneRemaining);
-            st.zZoneRemaining = Math.max(0, s.zZoneRemaining);
+            if ("G_STOP".equals(s.phase)) {
+                st.zZoneRemaining = Math.max(0, s.gStopRemaining > 0 ? s.gStopRemaining : s.zZoneRemaining);
+            } else {
+                st.zZoneRemaining = Math.max(0, s.zZoneRemaining);
+            }
             st.zZoneYellowStreak = Math.max(0, s.zZoneYellowStreak);
             st.zZoneAnyYellow = s.zZoneAnyYellow;
             st.zGameStockEarned = Math.max(0, s.zGameStockEarned);
@@ -334,6 +351,10 @@ public class GodState {
             st.savedDoorOpen = s.doorOpen;
             st.savedPlannedOutcome = parseEnum(GodEngine.PlannedOutcome.class, s.plannedOutcome, GodEngine.PlannedOutcome.NONE);
             st.savedPlannedWinDigit = Math.max(0, Math.min(9, s.plannedWinDigit));
+            st.savedPlannedCeilingLoopRate = Math.max(0, Math.min(100, s.plannedCeilingLoopRate));
+            st.savedPlannedConsumeStock = s.plannedConsumeStock == null || s.plannedConsumeStock;
+            st.savedPlannedGaiaWinNeedsNavi = s.plannedGaiaWinNeedsNavi;
+            st.savedWaitUntilMs = Math.max(0L, s.waitUntilMs);
         } catch (JsonSyntaxException ignored) {
             // Fall back to clean GOD state if malformed
         }
@@ -398,7 +419,12 @@ public class GodState {
             @Nullable String activeEffect,
             boolean doorOpen,
             @Nullable String plannedOutcome,
-            int plannedWinDigit
+            int plannedWinDigit,
+            int plannedCeilingLoopRate,
+            @Nullable Boolean plannedConsumeStock,
+            boolean plannedGaiaWinNeedsNavi,
+            long waitUntilMs,
+            int gStopRemaining
     ) {
     }
 }

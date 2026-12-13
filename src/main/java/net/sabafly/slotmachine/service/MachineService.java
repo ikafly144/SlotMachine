@@ -526,7 +526,7 @@ public class MachineService {
                         continue;
                     }
                     removed.unloaded = true;
-                    removed.bgmActive = false;
+                    clearBgmState(removed);
                     removed.engine().onSeatChanged(false);
                     snapshot = removed.destroyed ? null : removed.toRecord();
                 }
@@ -643,7 +643,7 @@ public class MachineService {
                     return false;
                 }
                 removed.destroyed = true;
-                removed.bgmActive = false;
+                clearBgmState(removed);
                 removed.engine().onSeatChanged(false);
             }
             failedUnloadSaves.remove(id);
@@ -707,7 +707,7 @@ public class MachineService {
                             synchronized (live.dbLock) {
                                 if (machines.remove(id) != null) {
                                     live.destroyed = true;
-                                    live.bgmActive = false;
+                                    clearBgmState(live);
                                     live.engine().onSeatChanged(false);
                                     removedLive = true;
                                 }
@@ -1113,6 +1113,18 @@ public class MachineService {
     ) {
     }
 
+    private void clearBgmState(ManagedMachine machine) {
+        synchronized (machine.bgmLock) {
+            machine.bgmActive = false;
+            machine.activeBgmSound = null;
+            machine.pendingBgm = null;
+        }
+    }
+
+    private boolean isLiveMachine(ManagedMachine machine) {
+        return !machine.destroyed && !machine.unloaded && machines.get(machine.id()) == machine;
+    }
+
     private void startBgmLoop(
             ManagedMachine machine,
             SlotSound loopSound,
@@ -1121,6 +1133,9 @@ public class MachineService {
             @Nullable SlotSound endSound
     ) {
         synchronized (machine.bgmLock) {
+            if (!isLiveMachine(machine)) {
+                return;
+            }
             if (machine.bgmActive) {
                 if (machine.activeBgmSound == loopSound) {
                     machine.pendingBgm = null;
@@ -1144,37 +1159,46 @@ public class MachineService {
             @Nullable SlotSound endSound
     ) {
         Location loc = machine.screen().getBukkitLocation();
-        if (loc == null || machine.destroyed || !machines.containsKey(machine.id())) {
-            synchronized (machine.bgmLock) {
-                machine.bgmActive = false;
-                machine.activeBgmSound = null;
-                machine.pendingBgm = null;
-            }
+        if (loc == null || !isLiveMachine(machine)) {
+            clearBgmState(machine);
             return;
         }
-        if (shouldContinue.getAsBoolean()) {
-            BooleanSupplier activeGuard = () -> !machine.destroyed && machines.containsKey(machine.id()) && shouldContinue.getAsBoolean();
-            loopSound.playAt(plugin, loc, barDelayTicks, activeGuard, () ->
-                    scheduleNextBgmBar(machine, loopSound, barDelayTicks, shouldContinue, endSound));
-        } else {
-            PendingBgm next;
+        boolean continueCurrent = shouldContinue.getAsBoolean();
+        if (!continueCurrent) {
+            PendingBgm next = null;
             synchronized (machine.bgmLock) {
-                next = machine.pendingBgm;
-                machine.pendingBgm = null;
-                if (next != null && next.shouldContinue().getAsBoolean()) {
-                    machine.activeBgmSound = next.loopSound();
-                } else {
-                    next = null;
+                if (!isLiveMachine(machine)) {
                     machine.bgmActive = false;
                     machine.activeBgmSound = null;
+                    machine.pendingBgm = null;
+                    return;
+                }
+                if (shouldContinue.getAsBoolean()) {
+                    continueCurrent = true;
+                } else {
+                    next = machine.pendingBgm;
+                    machine.pendingBgm = null;
+                    if (next != null && next.shouldContinue().getAsBoolean()) {
+                        machine.activeBgmSound = next.loopSound();
+                    } else {
+                        next = null;
+                        machine.bgmActive = false;
+                        machine.activeBgmSound = null;
+                    }
                 }
             }
-            if (next != null) {
-                scheduleNextBgmBar(machine, next.loopSound(), next.barDelayTicks(), next.shouldContinue(), next.endSound());
-            } else if (endSound != null) {
-                endSound.playAt(plugin, loc, barDelayTicks, null);
+            if (!continueCurrent) {
+                if (next != null) {
+                    scheduleNextBgmBar(machine, next.loopSound(), next.barDelayTicks(), next.shouldContinue(), next.endSound());
+                } else if (endSound != null) {
+                    endSound.playAt(plugin, loc, barDelayTicks, null);
+                }
+                return;
             }
         }
+        BooleanSupplier activeGuard = () -> isLiveMachine(machine) && shouldContinue.getAsBoolean();
+        loopSound.playAt(plugin, loc, barDelayTicks, activeGuard, () ->
+                scheduleNextBgmBar(machine, loopSound, barDelayTicks, shouldContinue, endSound));
     }
 
     private void handleLend(Player player, SlotMachineEngine engine) {

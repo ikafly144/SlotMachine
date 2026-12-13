@@ -94,6 +94,9 @@ public class GodEngine implements SlotMachineEngine {
     private boolean doorOpen = false;
     private PlannedOutcome plannedOutcome = PlannedOutcome.NONE;
     private int plannedWinDigit = 0;
+    private int plannedCeilingLoopRate = 0;
+    private boolean plannedConsumeStock = true;
+    private boolean plannedGaiaWinNeedsNavi = false;
     private int freezeTicks = 0;
     private int bannerTicks = 0;
     private String bannerText = "";
@@ -101,6 +104,7 @@ public class GodEngine implements SlotMachineEngine {
     private int thunderFlashTicks = 0;
 
     private long lastSpinStartMs = 0L;
+    private long waitUntilMs = 0L;
     private long lastReelUpdateMs = 0L;
 
     private boolean seated = false;
@@ -147,6 +151,10 @@ public class GodEngine implements SlotMachineEngine {
         this.doorOpen = state.savedDoorOpen;
         this.plannedOutcome = state.savedPlannedOutcome != null ? state.savedPlannedOutcome : PlannedOutcome.NONE;
         this.plannedWinDigit = state.savedPlannedWinDigit;
+        this.plannedCeilingLoopRate = state.savedPlannedCeilingLoopRate;
+        this.plannedConsumeStock = state.savedPlannedConsumeStock;
+        this.plannedGaiaWinNeedsNavi = state.savedPlannedGaiaWinNeedsNavi;
+        this.waitUntilMs = Math.max(0L, state.savedWaitUntilMs);
         if (this.status == SlotStatus.PLAYING && this.freezeTicks == 0) {
             boolean anyRunning = false;
             if (state.savedReelRunning != null && state.savedReelRunning.length == 3) {
@@ -427,6 +435,7 @@ public class GodEngine implements SlotMachineEngine {
             return StartResult.INSUFFICIENT_COINS;
         }
         if (lastSpinStartMs > 0 && (nowMs - lastSpinStartMs) < GodSpec.WAIT_MILLIS) {
+            this.waitUntilMs = lastSpinStartMs + GodSpec.WAIT_MILLIS;
             status = SlotStatus.WAITING;
             return StartResult.WAITING;
         }
@@ -440,10 +449,12 @@ public class GodEngine implements SlotMachineEngine {
         if (state.payOut > 0) {
             return StartResult.WAITING;
         }
-        if (lastSpinStartMs > 0 && (nowMs - lastSpinStartMs) < GodSpec.WAIT_MILLIS) {
+        if ((waitUntilMs > 0 && nowMs < waitUntilMs)
+                || (lastSpinStartMs > 0 && (nowMs - lastSpinStartMs) < GodSpec.WAIT_MILLIS)) {
             return StartResult.WAITING;
         }
         if (!state.replay && (state.coin + state.tray) < GodSpec.BET_COINS) {
+            this.waitUntilMs = 0L;
             status = SlotStatus.IDLE;
             return StartResult.INSUFFICIENT_COINS;
         }
@@ -463,6 +474,7 @@ public class GodEngine implements SlotMachineEngine {
         state.gameCount++;
         stats.totalGameCount++;
         this.lastSpinStartMs = nowMs;
+        this.waitUntilMs = 0L;
 
         this.stopCount = 0;
         this.spinTriggeredPenalty = false;
@@ -633,12 +645,38 @@ public class GodEngine implements SlotMachineEngine {
         stopSequence[stopCount++] = reelIdx;
         alignReelForCurrentFlag(reelIdx);
 
+        // If a planned Gaia history win depended on matching push-order navi and the player missed,
+        // cancel the win immediately and adjust a still-spinning LCD digit so stopped digits never change.
+        if (plannedGaiaWinNeedsNavi
+                && (naviOrder == null || stopSequence[stopCount - 1] != naviOrder[stopCount - 1])) {
+            plannedOutcome = PlannedOutcome.NONE;
+            plannedWinDigit = 0;
+            plannedGaiaWinNeedsNavi = false;
+            breakUnstoppedLcdTrio();
+        }
+
         if (!areAllReelsStopped()) {
             return new StopResult(true, false, penaltyTriggered, false, 0, false, false, false, false);
         }
 
         this.status = SlotStatus.IDLE;
         return resolveCompletedSpin(rng, penaltyTriggered, context);
+    }
+
+    private void breakUnstoppedLcdTrio() {
+        if (state.lcdDigits == null || state.lcdDigits.length != 3) {
+            return;
+        }
+        if (state.lcdDigits[0] != state.lcdDigits[1] || state.lcdDigits[1] != state.lcdDigits[2]) {
+            return;
+        }
+        for (int i = 2; i >= 0; i--) {
+            if (!reels[i].isStopped()) {
+                int cur = state.lcdDigits[i];
+                state.lcdDigits[i] = (cur <= 0) ? 1 : (cur % 7) + 1;
+                return;
+            }
+        }
     }
 
     private void alignReelForCurrentFlag(int reelIdx) {
@@ -652,8 +690,8 @@ public class GodEngine implements SlotMachineEngine {
                 else reel.stopAtTargetRow(GodSymbol.BLANK, 1);
             }
             case YELLOW7_MID, YELLOW7_COMMON -> reel.stopAtTargetRow(GodSymbol.YELLOW7, 1);
-            case YELLOW7_DIAG -> reel.stopAtTargetRow(GodSymbol.YELLOW7, 2 - reelIdx); // diagonal rising
-            case YELLOW7_LOWER -> reel.stopAtTargetRow(GodSymbol.YELLOW7, 2);
+            case YELLOW7_DIAG -> reel.stopAtTargetRow(GodSymbol.YELLOW7, reelIdx); // offset 0=bottom, 1=mid, 2=top (rising)
+            case YELLOW7_LOWER -> reel.stopAtTargetRow(GodSymbol.YELLOW7, 0); // offset 0=bottom row
             case YELLOW7_NAVI -> {
                 boolean onTrack = naviOrder != null && stopSequence[stopCount - 1] == naviOrder[stopCount - 1];
                 if (onTrack) reel.stopAtTargetRow(GodSymbol.YELLOW7, 1);
@@ -665,7 +703,7 @@ public class GodEngine implements SlotMachineEngine {
                 else reel.stopAtTargetRow(GodSymbol.BLANK, 1);
             }
             case BLUE7_MID -> reel.stopAtTargetRow(GodSymbol.BLUE7, 1);
-            case BLUE7_UPPER -> reel.stopAtTargetRow(GodSymbol.BLUE7, 0);
+            case BLUE7_UPPER -> reel.stopAtTargetRow(GodSymbol.BLUE7, 2); // offset 2=top row
             case SP_ROLE -> reel.stopAtTargetRow(GodSymbol.FEATHER, 1);
             case MISS -> reel.stopAtTargetRow(GodSymbol.BLANK, 1);
         }
@@ -714,8 +752,14 @@ public class GodEngine implements SlotMachineEngine {
         boolean godAligned = (currentFlag == GodFlag.GOD);
 
         PlannedOutcome outcome = this.plannedOutcome;
+        int ceilingLoopRate = this.plannedCeilingLoopRate;
+        boolean consumeStock = this.plannedConsumeStock;
+        boolean gaiaWinNeedsNavi = this.plannedGaiaWinNeedsNavi;
         this.plannedOutcome = PlannedOutcome.NONE;
         this.plannedWinDigit = 0;
+        this.plannedCeilingLoopRate = 0;
+        this.plannedConsumeStock = true;
+        this.plannedGaiaWinNeedsNavi = false;
 
         // 1. GOD alignment -> GOD Stage 50G + 3 GG sets (total 4 sets) + strong loop stock
         if (godAligned) {
@@ -724,11 +768,12 @@ public class GodEngine implements SlotMachineEngine {
             state.ggLoopRate = Math.max(state.ggLoopRate, GodSpec.drawLoopRateForGod(rng));
             if (state.phase == GodState.Phase.SGG || state.phase == GodState.Phase.SGG_RETRY) {
                 state.ggStockCount += 4;
+                setBanner("GOD!! +4 STOCK", 0xFFD840, 80);
             } else {
                 enterGodStagePgg(rng, context);
+                setBanner("GOD揃い!! GOD STAGE", 0xFFD840, 80);
             }
             ggTriggered = true;
-            setBanner("GOD揃い!! GOD STAGE", 0xFFD840, 80);
             context.playSound(SlotSound.GOD_FANFARE);
             context.spawnParticle("electric_spark", 0.0, 0.2, 0.14, 16, 0.22, 0.06);
             context.spawnParticle("totem_of_undying", 0.0, 0.15, 0.14, 12, 0.2, 0.06);
@@ -755,14 +800,13 @@ public class GodEngine implements SlotMachineEngine {
                     state.gamesSinceLastGg++;
                     if (outcome == PlannedOutcome.NORMAL_CEILING_ZZONE) {
                         state.prequelRemainingGames = 0;
-                        state.ggLoopRate = Math.max(state.ggLoopRate, 1);
+                        state.ggLoopRate = Math.max(state.ggLoopRate, Math.max(1, ceilingLoopRate));
                         enterZZone(context);
                         zZoneTriggered = true;
                         setBanner("天井到達!! Z-ZONE", 0x48E8FF, 70);
-                    } else if (outcome == PlannedOutcome.NORMAL_CEILING_GG || state.gamesSinceLastGg >= state.ceilingTargetGames) {
+                    } else if (outcome == PlannedOutcome.NORMAL_CEILING_GG) {
                         state.prequelRemainingGames = 0;
-                        int reward = GodSpec.drawCeilingReward(rng);
-                        int loopRate = (reward < 0) ? 1 : reward;
+                        int loopRate = ceilingLoopRate > 0 ? ceilingLoopRate : 1;
                         enterGg(rng, 1, loopRate, context);
                         ggTriggered = true;
                         setBanner("天井到達!! GOD GAME", 0xFFD840, 70);
@@ -826,11 +870,12 @@ public class GodEngine implements SlotMachineEngine {
                 }
             }
             case GAIA -> {
-                if (outcome == PlannedOutcome.GAIA_ZZONE) {
+                boolean gaiaWinValid = !(gaiaWinNeedsNavi && !naviMatched);
+                if (gaiaWinValid && outcome == PlannedOutcome.GAIA_ZZONE) {
                     state.gaiaRemainingGames = 0;
                     enterZZone(context);
                     zZoneTriggered = true;
-                } else if (outcome == PlannedOutcome.GAIA_GG) {
+                } else if (gaiaWinValid && outcome == PlannedOutcome.GAIA_GG) {
                     state.gaiaRemainingGames = 0;
                     doorOpen = true;
                     enterGg(rng, 1, GodSpec.drawLoopRateForNormalGg(rng, state.mode, currentFlag), context);
@@ -933,9 +978,7 @@ public class GodEngine implements SlotMachineEngine {
             case G_ZONE -> {
                 state.gZoneRemaining = Math.max(0, state.gZoneRemaining - 1);
                 if (outcome == PlannedOutcome.G_ZONE_CONTINUE) {
-                    if (state.zeusMode && (state.ggStockAddedThisSet || Math.floorMod(rng.nextInt(2), 2) == 0)) {
-                        // Zeus mode independent loop does not consume a stock
-                    } else if (state.ggStockCount > 0) {
+                    if (consumeStock && state.ggStockCount > 0) {
                         state.ggStockCount--;
                     }
                     startNextGgSet(rng, context);
@@ -1151,6 +1194,9 @@ public class GodEngine implements SlotMachineEngine {
     private void planSpinOutcomeAndLcd(RandomGenerator rng) {
         this.plannedOutcome = PlannedOutcome.NONE;
         this.plannedWinDigit = 0;
+        this.plannedCeilingLoopRate = 0;
+        this.plannedConsumeStock = true;
+        this.plannedGaiaWinNeedsNavi = false;
 
         if (currentFlag == GodFlag.GOD) {
             state.lcdDigits = new int[]{7, 7, 7};
@@ -1168,6 +1214,22 @@ public class GodEngine implements SlotMachineEngine {
                     rollNormalLcdDigits(rng, false);
                     return;
                 }
+                // Ceiling takes precedence over prequel so LCD and settlement always agree
+                if (state.gamesSinceLastGg + 1 >= state.ceilingTargetGames) {
+                    int reward = GodSpec.drawCeilingReward(rng);
+                    if (reward < 0) {
+                        this.plannedOutcome = PlannedOutcome.NORMAL_CEILING_ZZONE;
+                        this.plannedCeilingLoopRate = 1;
+                        this.plannedWinDigit = 0;
+                        state.lcdDigits = new int[]{0, 0, 0};
+                    } else {
+                        this.plannedOutcome = PlannedOutcome.NORMAL_CEILING_GG;
+                        this.plannedCeilingLoopRate = reward;
+                        this.plannedWinDigit = pickGgWinDigit(rng, state.ggStockCount);
+                        state.lcdDigits = new int[]{plannedWinDigit, plannedWinDigit, plannedWinDigit};
+                    }
+                    return;
+                }
                 if (state.prequelRemainingGames == 1) {
                     if (state.prequelToZZone) {
                         this.plannedOutcome = PlannedOutcome.PREQUEL_ZZONE;
@@ -1180,19 +1242,6 @@ public class GodEngine implements SlotMachineEngine {
                     }
                     return;
                 }
-                if (state.prequelRemainingGames == 0 && state.gamesSinceLastGg + 1 >= state.ceilingTargetGames) {
-                    int reward = GodSpec.drawCeilingReward(rng);
-                    if (reward < 0) {
-                        this.plannedOutcome = PlannedOutcome.NORMAL_CEILING_ZZONE;
-                        this.plannedWinDigit = 0;
-                        state.lcdDigits = new int[]{0, 0, 0};
-                    } else {
-                        this.plannedOutcome = PlannedOutcome.NORMAL_CEILING_GG;
-                        this.plannedWinDigit = pickGgWinDigit(rng, state.ggStockCount);
-                        state.lcdDigits = new int[]{plannedWinDigit, plannedWinDigit, plannedWinDigit};
-                    }
-                    return;
-                }
                 rollNormalLcdDigits(rng, false);
             }
             case GAIA -> {
@@ -1201,9 +1250,10 @@ public class GodEngine implements SlotMachineEngine {
                 int bStreak = previewTrailingHistory('B', previewCode);
                 int histProb = GodSpec.gaiaHistoryGgPer10000(yStreak, bStreak);
                 int directProb = GodSpec.gaiaDirectGgPer10000(currentFlag);
-                boolean won = (directProb > 0 && Math.floorMod(rng.nextInt(10000), 10000) < directProb)
-                        || (histProb > 0 && Math.floorMod(rng.nextInt(10000), 10000) < histProb);
-                if (won) {
+                boolean directWon = directProb > 0 && Math.floorMod(rng.nextInt(10000), 10000) < directProb;
+                boolean histWon = !directWon && histProb > 0 && Math.floorMod(rng.nextInt(10000), 10000) < histProb;
+                if (directWon || histWon) {
+                    this.plannedGaiaWinNeedsNavi = histWon && currentFlag == GodFlag.GAIA_BELL;
                     boolean toZZone = Math.floorMod(rng.nextInt(1000), 1000) < GodSpec.zZoneUpgradePermille(settingId, true);
                     if (toZZone) {
                         this.plannedOutcome = PlannedOutcome.GAIA_ZZONE;
@@ -1221,12 +1271,16 @@ public class GodEngine implements SlotMachineEngine {
             case Z_ZONE, Z_GAME, GG, SGG -> rollNormalLcdDigits(rng, false);
             case G_ZONE -> {
                 int nextRemaining = Math.max(0, state.gZoneRemaining - 1);
-                boolean hasContinuation = state.ggStockCount > 0 || (state.zeusMode && state.ggStockAddedThisSet);
+                boolean zeusFreeContinue = state.zeusMode && state.ggStockAddedThisSet;
+                boolean hasContinuation = zeusFreeContinue || state.ggStockCount > 0;
+                boolean consumeStock = !zeusFreeContinue && state.ggStockCount > 0;
                 if (!hasContinuation && nextRemaining == 0) {
                     if (state.zeusMode && Math.floorMod(rng.nextInt(2), 2) == 0) {
                         hasContinuation = true;
+                        consumeStock = false;
                     } else if (state.ggLoopRate > 0 && Math.floorMod(rng.nextInt(100), 100) < state.ggLoopRate) {
                         hasContinuation = true;
+                        consumeStock = false;
                     }
                 }
                 boolean revealNow;
@@ -1240,8 +1294,12 @@ public class GodEngine implements SlotMachineEngine {
                     revealNow = Math.floorMod(rng.nextInt(3), 3) == 0;
                 }
                 if (revealNow) {
+                    if (consumeStock && state.zeusMode && Math.floorMod(rng.nextInt(2), 2) == 0) {
+                        consumeStock = false;
+                    }
                     this.plannedOutcome = PlannedOutcome.G_ZONE_CONTINUE;
-                    int stockAfter = Math.max(0, state.ggStockCount - 1);
+                    this.plannedConsumeStock = consumeStock;
+                    int stockAfter = consumeStock ? Math.max(0, state.ggStockCount - 1) : state.ggStockCount;
                     this.plannedWinDigit = pickGgWinDigit(rng, stockAfter);
                     state.lcdDigits = new int[]{plannedWinDigit, plannedWinDigit, plannedWinDigit};
                 } else {
@@ -1373,6 +1431,10 @@ public class GodEngine implements SlotMachineEngine {
         state.savedDoorOpen = doorOpen;
         state.savedPlannedOutcome = plannedOutcome;
         state.savedPlannedWinDigit = plannedWinDigit;
+        state.savedPlannedCeilingLoopRate = plannedCeilingLoopRate;
+        state.savedPlannedConsumeStock = plannedConsumeStock;
+        state.savedPlannedGaiaWinNeedsNavi = plannedGaiaWinNeedsNavi;
+        state.savedWaitUntilMs = waitUntilMs;
     }
 
     @Override
@@ -1403,6 +1465,10 @@ public class GodEngine implements SlotMachineEngine {
         freezeTicks = 0;
         plannedOutcome = PlannedOutcome.NONE;
         plannedWinDigit = 0;
+        plannedCeilingLoopRate = 0;
+        plannedConsumeStock = true;
+        plannedGaiaWinNeedsNavi = false;
+        waitUntilMs = 0L;
         status = SlotStatus.IDLE;
     }
 
