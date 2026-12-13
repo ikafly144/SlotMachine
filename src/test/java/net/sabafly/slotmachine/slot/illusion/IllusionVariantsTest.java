@@ -126,6 +126,16 @@ class IllusionVariantsTest {
 
     @Test
     void premiumEffectsSelectDedicatedSoundsAndSpecialBgms() {
+        // Classic normal BIG -> Can-Can; 100G chain BIG -> Turkish March
+        assertEquals(
+                SlotSound.BIG_BGM,
+                IllusionVariant.CLASSIC.bonusBgmSound(Flag.F_BB, IllusionPremiumEffect.NONE, false)
+        );
+        assertEquals(
+                SlotSound.CLASSIC_SPECIAL_BGM,
+                IllusionVariant.CLASSIC.bonusBgmSound(Flag.F_BB, IllusionPremiumEffect.NONE, true)
+        );
+
         // My Illusion V Torappi -> Toy Soldiers special BGM
         assertEquals(
                 SlotSound.MY_ILLUSION_SPECIAL_BGM,
@@ -328,12 +338,12 @@ class IllusionVariantsTest {
         assertFalse(afterFirst.bonusChainSpecial, "First bonus must not trigger chain BGM");
         assertEquals(List.of(0), ctx.bgmBarDelays);
 
-        // 2. Classic variant BIG start must still pass barDelayTicks = 6
+        // 2. Classic variant BIG start now uses seamless exact-loop classical arrangement (barDelayTicks = 0)
         IllusionRamData classicRam = new IllusionRamData(50, 0, 0, new SpinOutcome(Flag.F_BB, false, true), 10, 0, null, true, false);
         IllusionEngine classicEngine = new IllusionEngine(IllusionVariant.CLASSIC, 2, classicRam, new SlotStats());
         RecordingContext classicCtx = new RecordingContext();
         assertEquals(IllusionEngine.BetResult.ACCEPTED, classicEngine.betMax());
         spinUntilBigStartsViaClick(classicEngine, classicCtx);
-        assertEquals(List.of(6), classicCtx.bgmBarDelays);
+        assertEquals(List.of(0), classicCtx.bgmBarDelays);
     }
 }

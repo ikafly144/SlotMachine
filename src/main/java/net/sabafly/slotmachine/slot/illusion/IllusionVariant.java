@@ -26,7 +26,7 @@ public enum IllusionVariant {
             List.of(),
             SlotSound.BIG_WIN,
             SlotSound.BIG_BGM,
-            SlotSound.BIG_BGM,
+            SlotSound.CLASSIC_SPECIAL_BGM,
             SlotSound.BIG_END
     ),
     MY_ILLUSION_V(
@@ -202,6 +202,9 @@ public enum IllusionVariant {
             return specialBigBgmSound;
         }
         if (this == FUNKY_ILLUSION_2 && (isChainWithin100G || premium == IllusionPremiumEffect.FUNKY_GAKO_MACHINEGUN)) {
+            return specialBigBgmSound;
+        }
+        if (this == CLASSIC && isChainWithin100G) {
             return specialBigBgmSound;
         }
         return bigBgmSound;

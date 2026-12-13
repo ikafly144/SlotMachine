@@ -144,7 +144,7 @@ public class IllusionEngine implements SlotMachineEngine {
     }
 
     private int bgmBarDelayTicks() {
-        return variant == IllusionVariant.CLASSIC ? 6 : 0;
+        return 0;
     }
 
     public synchronized IllusionPremiumEffect getActivePremiumEffect() {

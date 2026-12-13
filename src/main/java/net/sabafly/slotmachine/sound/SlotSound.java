@@ -97,104 +97,11 @@ public class SlotSound {
             new Note(NOTE_BIT, 1.059463f, 2, 1f)
     ));
 
-    public static final SlotSound BIG_WIN = new SlotSound(List.of(
-            new Note(NOTE_PLING, 0.793701f, 2, 1f),
-            new Note(NOTE_PLING, 0.793701f, 4, 1f),
-            new Note(NOTE_PLING, 1.059463f, 2, 1f),
-            new Note(NOTE_PLING, 1.189207f, 2, 1f),
-            new Note(NOTE_PLING, 1.334840f, 2, 1f),
-            new Note(NOTE_PLING, 0.890899f, 2, 1f),
-            new Note(NOTE_PLING, 0.890899f, 4, 1f),
-            new Note(NOTE_PLING, 1.189207f, 2, 1f),
-            new Note(NOTE_PLING, 1.334840f, 2, 1f),
-            new Note(NOTE_PLING, 0.890899f, 2, 1f),
-            new Note(NOTE_PLING, 0.943874f, 2, 1f),
-            new Note(NOTE_PLING, 0.943874f, 4, 1f),
-            new Note(NOTE_PLING, 1.334840f, 2, 1f),
-            new Note(NOTE_PLING, 1.587401f, 2, 1f),
-            new Note(NOTE_PLING, 1.887749f, 2, 1f),
-            new Note(NOTE_PLING, 1.059463f, 2, 1f),
-            new Note(NOTE_PLING, 1.059463f, 4, 1f),
-            new Note(NOTE_PLING, 1.414214f, 2, 1f),
-            new Note(NOTE_PLING, 1.781797f, 2, 1f),
-            new Note(NOTE_PLING, 1.059463f, 2, 1f),
-            new Note(NOTE_PLING, 1.414214f, 2, 1f),
-            new Note(NOTE_PLING, 1.414214f, 4, 1f),
-            new Note(NOTE_PLING, 1.334840f, 2, 1f),
-            new Note(NOTE_PLING, 1.189207f, 2, 1f),
-            new Note(NOTE_PLING, 1.334840f, 2, 1f),
-            new Note(NOTE_PLING, 1.059463f, 2, 1f),
-            new Note(NOTE_PLING, 1.059463f, 4, 1f),
-            new Note(NOTE_PLING, 0.943874f, 2, 1f),
-            new Note(NOTE_PLING, 0.890899f, 2, 1f),
-            new Note(NOTE_PLING, 1.059463f, 2, 1f),
-            new Note(NOTE_PLING, 0.793701f, 2, 1f),
-            new Note(NOTE_PLING, 0.793701f, 4, 1f),
-            new Note(NOTE_PLING, 1.059463f, 2, 1f),
-            new Note(NOTE_PLING, 1.189207f, 2, 1f),
-            new Note(NOTE_PLING, 1.334840f, 2, 1f),
-            new Note(NOTE_PLING, 1.414214f, 2, 1f),
-            new Note(NOTE_PLING, 1.414214f, 2, 1f),
-            new Note(NOTE_PLING, 1.414214f, 2, 1f),
-            new Note(NOTE_PLING, 1.414214f, 2, 1f),
-            new Note(NOTE_PLING, 1.414214f, 2, 1f),
-            new Note(NOTE_PLING, 1.414214f, 2, 1f)
-    ));
-
-    public static final SlotSound BIG_BGM = new SlotSound(List.of(
-            new Note(NOTE_PLING, 0.666649f, 1, 1f),
-            new Note(NOTE_PLING, 0.666649f, 3, 1f),
-            new Note(NOTE_PLING, 0.706290f, 1, 1f),
-            new Note(NOTE_PLING, 0.792784f, 1, 1f),
-            new Note(NOTE_PLING, 1.058240f, 3, 1f),
-            new Note(NOTE_PLING, 0.998845f, 3, 1f),
-            new Note(NOTE_PLING, 0.889870f, 3, 1f),
-            new Note(NOTE_PLING, 0.998845f, 3, 1f),
-            new Note(NOTE_PLING, 0.792784f, 3, 1f),
-            new Note(NOTE_PLING, 1.058240f, 3, 1f),
-            new Note(NOTE_PLING, 0.998845f, 3, 1f),
-            new Note(NOTE_PLING, 0.889870f, 1, 1f),
-            new Note(NOTE_PLING, 0.792784f, 1, 1f),
-            new Note(NOTE_PLING, 0.706290f, 3, 1f),
-            new Note(NOTE_PLING, 0.666649f, 3, 1f),
-            new Note(NOTE_PLING, 0.706290f, 3, 1f),
-            new Note(NOTE_PLING, 0.792784f, 3, 1f),
-            new Note(NOTE_PLING, 0.666649f, 6, 1f),
-            new Note(NOTE_PLING, 0.666649f, 3, 1f),
-            new Note(NOTE_PLING, 0.706290f, 1, 1f),
-            new Note(NOTE_PLING, 0.792784f, 1, 1f),
-            new Note(NOTE_PLING, 1.058240f, 3, 1f),
-            new Note(NOTE_PLING, 0.998845f, 3, 1f),
-            new Note(NOTE_PLING, 0.889870f, 3, 1f),
-            new Note(NOTE_PLING, 0.998845f, 3, 1f),
-            new Note(NOTE_PLING, 0.792784f, 3, 1f),
-            new Note(NOTE_PLING, 1.058240f, 3, 1f),
-            new Note(NOTE_PLING, 0.998845f, 3, 1f),
-            new Note(NOTE_PLING, 0.889870f, 1, 1f),
-            new Note(NOTE_PLING, 0.792784f, 1, 1f),
-            new Note(NOTE_PLING, 0.706290f, 3, 1f),
-            new Note(NOTE_PLING, 0.666649f, 3, 1f),
-            new Note(NOTE_PLING, 0.593917f, 3, 1f),
-            new Note(NOTE_PLING, 0.529120f, 3, 1f)
-    ));
-
-    public static final SlotSound BIG_END = new SlotSound(List.of(
-            new Note(NOTE_PLING, 0.594604f, 2, 1f),
-            new Note(NOTE_PLING, 0.667420f, 4, 1f),
-            new Note(NOTE_PLING, 0.707107f, 4, 1f),
-            new Note(NOTE_PLING, 0.594604f, 4, 1f),
-            new Note(NOTE_PLING, 0.667420f, 4, 1f),
-            new Note(NOTE_PLING, 0.707107f, 4, 1f),
-            new Note(NOTE_PLING, 0.529732f, 4, 1f),
-            new Note(NOTE_PLING, 0.529732f, 4, 1f),
-            new Note(NOTE_PLING, 0.529732f, 2, 1f),
-            new Note(NOTE_PLING, 0.707107f, 2, 1f),
-            new Note(NOTE_PLING, 0.890899f, 4, 1f),
-            new Note(NOTE_PLING, 0.793701f, 4, 1f),
-            new Note(NOTE_PLING, 0.667420f, 4, 1f),
-            new Note(NOTE_PLING, 0.707107f, 4, 1f),
-            new Note(NOTE_PLING, 0.707107f, 4, 1f)
-    ));
+    // === Classic Illusion Bonus Fanfare, BGM & Ending (Public-Domain Classical Arrangements) ===
+    public static final SlotSound BIG_WIN = buildClassicWilliamTellFanfare();
+    public static final SlotSound BIG_BGM = buildClassicCanCanBgm();
+    public static final SlotSound CLASSIC_SPECIAL_BGM = buildClassicTurkishMarchBgm();
+    public static final SlotSound BIG_END = buildClassicOdeToJoyEnd();
 
     public static final SlotSound LOSE = new SlotSound(List.of(
             new Note(NOTE_BASS, 0.707107f, 2, 1f),
@@ -497,6 +404,244 @@ public class SlotSound {
     // =========================================================================
     // Score Builders (Exact Sheet-Music Multi-Track Arrangements)
     // =========================================================================
+
+    /**
+     * Rossini: William Tell Overture (Finale / March of the Swiss Soldiers) - Fanfare arrangement.
+     * Key: C major (G3..E5 + G5 bell), 56 ticks (2.8s).
+     */
+    private static SlotSound buildClassicWilliamTellFanfare() {
+        ScoreBuilder s = ScoreBuilder.create();
+        // Iconic galloping brass motif into bright C-major cadence
+        String[] mel = {
+                "G3", "G3", "G3", "G3", "G3", "G3", "G3", "C4", "D4", "E4",
+                "G4", "G4", "G4", "G4", "C5", "D5", "E5", "C5", "D5", "E5"
+        };
+        int[] t = {
+                0, 2, 4, 6, 8, 10, 12, 16, 20, 24,
+                28, 30, 32, 34, 36, 38, 40, 44, 46, 48
+        };
+        for (int i = 0; i < mel.length; i++) {
+            float vol = i >= 10 ? 1.15f : 1.0f;
+            s.note(t[i], NOTE_PLING, mel[i], vol);
+            if (i >= 7) {
+                s.note(t[i], NOTE_HARP, mel[i], 0.55f);
+            }
+        }
+        // Gallop snare & timpani drive
+        for (int tick = 0; tick < 48; tick += 4) {
+            s.perc(tick, NOTE_BASEDRUM, 0.9f, 0.85f);
+            s.perc(tick + 2, NOTE_SNARE, 1.05f, 0.65f);
+        }
+        s.note(0, NOTE_BASS, "G1", 0.9f);
+        s.note(16, NOTE_BASS, "C2", 0.95f);
+        s.note(28, NOTE_BASS, "G2", 1.0f);
+        s.note(36, NOTE_BASS, "C2", 1.05f);
+        s.note(44, NOTE_BASS, "G2", 1.0f);
+        // Triumphant C-major final chord at tick 48
+        s.note(48, NOTE_BASS, "C2", 1.1f)
+         .note(48, NOTE_HARP, "C4", 0.8f)
+         .note(48, NOTE_HARP, "G4", 0.85f)
+         .note(48, NOTE_BELL, "G5", 1.1f)
+         .perc(48, NOTE_BASEDRUM, 0.95f, 1.0f)
+         .perc(48, NOTE_SNARE, 1.15f, 0.85f);
+        return s.build(56);
+    }
+
+    /**
+     * Offenbach: Orpheus in the Underworld - Infernal Galop (Can-Can).
+     * Key: D major (A3..F#5), 16 bars x 16 ticks = 256 ticks (12.8s seamless loop).
+     */
+    private static SlotSound buildClassicCanCanBgm() {
+        ScoreBuilder s = ScoreBuilder.create();
+
+        // 8-bar Can-Can melody (each entry = 2 ticks = eighth note; null = sustain/rest)
+        String[] phraseA = {
+                // Bar 0: D4 - - - D4 - - - (lead-in)
+                "D4", null, null, null, "D4", null, "E4", null,
+                // Bar 1: G4 F#4 E4 - A4 - A4 -
+                "G4", null, "F#4", null, "E4", null, "A4", null,
+                // Bar 2: A4 - B4 - F#4 - G4 -
+                "A4", null, "B4", null, "F#4", null, "G4", null,
+                // Bar 3: E4 - - - E4 - E4 -
+                "E4", null, null, null, "E4", null, "E4", null,
+                // Bar 4: E4 - G4 - F#4 - E4 -
+                "E4", null, "G4", null, "F#4", null, "E4", null,
+                // Bar 5: D4 - D5 - C#5 - B4 -
+                "D4", null, "D5", null, "C#5", null, "B4", null,
+                // Bar 6: A4 - G4 - F#4 - E4 -
+                "A4", null, "G4", null, "F#4", null, "E4", null,
+                // Bar 7: D4 - A4 - D4 - - -
+                "D4", null, "A4", null, "D4", null, "A3", null
+        };
+
+        String[] phraseB = {
+                // Bar 8: High energetic Can-Can answer
+                "D5", null, "D5", null, "D5", null, "E5", null,
+                // Bar 9: F#5 E5 D5 C#5 B4 A4 G4 F#4
+                "F#5", null, "E5", null, "D5", null, "C#5", null,
+                // Bar 10: B4 - G4 - B4 - D5 -
+                "B4", null, "G4", null, "B4", null, "D5", null,
+                // Bar 11: A4 - F#4 - A4 - D5 -
+                "A4", null, "F#4", null, "A4", null, "D5", null,
+                // Bar 12: E4 - G4 - F#4 - E4 -
+                "E4", null, "G4", null, "F#4", null, "E4", null,
+                // Bar 13: A4 - B4 - C#5 - D5 -
+                "A4", null, "B4", null, "C#5", null, "D5", null,
+                // Bar 14: E5 - D5 - C#5 - E5 -
+                "E5", null, "D5", null, "C#5", null, "E5", null,
+                // Bar 15: D5 - A4 - D5 - - -
+                "D5", null, "A4", null, "D5", null, "A4", null
+        };
+
+        String[] bassRoots = {
+                "D2", "A2", "D2", "A2", "A2", "D2", "A2", "D2",
+                "D2", "D2", "G2", "D2", "A2", "A2", "A2", "D2"
+        };
+        String[] chordFifths = {
+                "A4", "E4", "F#4", "E4", "G4", "F#4", "E4", "F#4",
+                "F#4", "A4", "B4", "A4", "G4", "E4", "G4", "F#4"
+        };
+
+        for (int i = 0; i < phraseA.length; i++) {
+            int tick = i * 2;
+            if (phraseA[i] != null) {
+                s.note(tick, NOTE_PLING, phraseA[i], 1.1f);
+            }
+        }
+        for (int i = 0; i < phraseB.length; i++) {
+            int tick = 128 + i * 2;
+            if (phraseB[i] != null) {
+                s.note(tick, NOTE_PLING, phraseB[i], 1.15f);
+                if (i % 4 == 0) {
+                    s.note(tick, NOTE_HARP, phraseB[i], 0.55f);
+                }
+            }
+        }
+
+        // Driving Can-Can oom-pah bass & percussion across all 16 bars
+        for (int bar = 0; bar < 16; bar++) {
+            int b = bar * 16;
+            String root = bassRoots[bar];
+            String fifth = chordFifths[bar];
+            s.note(b,      NOTE_BASS, root, 0.9f).perc(b,      NOTE_BASEDRUM, 0.9f, 0.85f);
+            s.note(b + 4,  NOTE_HARP, fifth, 0.6f).perc(b + 4,  NOTE_SNARE, 1.1f, 0.7f);
+            s.note(b + 8,  NOTE_BASS, root, 0.85f).perc(b + 8,  NOTE_BASEDRUM, 0.9f, 0.85f);
+            s.note(b + 12, NOTE_HARP, fifth, 0.65f).perc(b + 12, NOTE_SNARE, 1.1f, 0.75f);
+            s.perc(b + 2,  NOTE_HAT, 1.4f, 0.35f);
+            s.perc(b + 6,  NOTE_HAT, 1.4f, 0.35f);
+            s.perc(b + 10, NOTE_HAT, 1.4f, 0.35f);
+            s.perc(b + 14, NOTE_HAT, 1.4f, 0.35f);
+        }
+        return s.build(256);
+    }
+
+    /**
+     * Mozart: Piano Sonata No. 11 - Rondo Alla Turca (Turkish March).
+     * Classic 100G chain special BGM. 16 bars x 16 ticks = 256 ticks (12.8s seamless loop).
+     */
+    private static SlotSound buildClassicTurkishMarchBgm() {
+        ScoreBuilder s = ScoreBuilder.create();
+
+        // Part A (Bars 0-7, A minor -> C major -> Am), 8th-note steps (2 ticks each)
+        String[] partA = {
+                // Bar 0: B4 A4 G#4 A4 C5 - - -
+                "B4", "A4", "G#4", "A4", "C5", null, null, null,
+                // Bar 1: D5 C5 B4 C5 E5 - - -
+                "D5", "C5", "B4", "C5", "E5", null, null, null,
+                // Bar 2: F5 E5 D#5 E5 B4 A4 G#4 A4
+                "F5", "E5", "D#5", "E5", "B4", "A4", "G#4", "A4",
+                // Bar 3: C5 - A4 C5 B4 A4 G#4 A4
+                "C5", null, "A4", "C5", "B4", "A4", "G#4", "A4",
+                // Bar 4: C5 - B4 C5 D5 C5 B4 A4
+                "C5", null, "B4", "C5", "D5", "C5", "B4", "A4",
+                // Bar 5: G4 A4 B4 C5 D5 - B4 -
+                "G4", "A4", "B4", "C5", "D5", null, "B4", null,
+                // Bar 6: C5 B4 A4 G4 F4 E4 D#4 E4
+                "C5", "B4", "A4", "G4", "F4", "E4", "D#4", "E4",
+                // Bar 7: A4 - E4 - A4 - - -
+                "A4", null, "E4", null, "A4", null, null, null
+        };
+
+        // Part B (Bars 8-15, triumphant A major Janissary march), 8th-note steps
+        String[] partB = {
+                // Bar 8: A4 B4 C#5 - C#5 - C#5 -
+                "A4", "B4", "C#5", null, "C#5", null, "C#5", null,
+                // Bar 9: C#5 D5 E5 D5 C#5 B4 A4 G#4
+                "C#5", "D5", "E5", "D5", "C#5", "B4", "A4", "G#4",
+                // Bar 10: A4 B4 C#5 - C#5 - C#5 -
+                "A4", "B4", "C#5", null, "C#5", null, "C#5", null,
+                // Bar 11: D5 C#5 B4 A4 G#4 - E4 -
+                "D5", "C#5", "B4", "A4", "G#4", null, "E4", null,
+                // Bar 12: A4 B4 C#5 - E5 - D5 C#5
+                "A4", "B4", "C#5", null, "E5", null, "D5", "C#5",
+                // Bar 13: B4 C#5 D5 - C#5 - B4 A4
+                "B4", "C#5", "D5", null, "C#5", null, "B4", "A4",
+                // Bar 14: G#4 A4 B4 C#5 B4 A4 G#4 B4
+                "G#4", "A4", "B4", "C#5", "B4", "A4", "G#4", "B4",
+                // Bar 15: A4 - C#5 - A4 - - -
+                "A4", null, "C#5", null, "A4", null, null, null
+        };
+
+        for (int i = 0; i < partA.length; i++) {
+            if (partA[i] != null) {
+                s.note(i * 2, NOTE_PLING, partA[i], 1.08f);
+            }
+        }
+        for (int i = 0; i < partB.length; i++) {
+            int tick = 128 + i * 2;
+            if (partB[i] != null) {
+                s.note(tick, NOTE_PLING, partB[i], 1.15f);
+                if (i % 4 == 0) {
+                    s.note(tick, NOTE_HARP, partB[i], 0.6f);
+                }
+            }
+        }
+
+        String[] bassProg = {
+                "A2", "A2", "E2", "A2", "C2", "G2", "E2", "A2",
+                "A2", "E2", "A2", "E2", "A2", "D2", "E2", "A2"
+        };
+        for (int bar = 0; bar < 16; bar++) {
+            int b = bar * 16;
+            String root = bassProg[bar];
+            s.note(b,     NOTE_BASS, root, 0.9f).perc(b,     NOTE_BASEDRUM, 0.85f, 0.85f);
+            s.perc(b + 4, NOTE_SNARE, 1.05f, 0.65f);
+            s.note(b + 8, NOTE_BASS, root, 0.85f).perc(b + 8, NOTE_BASEDRUM, 0.85f, 0.8f);
+            s.perc(b + 12, NOTE_SNARE, 1.1f, 0.7f);
+            if (bar >= 8) {
+                s.perc(b + 2,  NOTE_HAT, 1.3f, 0.4f);
+                s.perc(b + 6,  NOTE_HAT, 1.3f, 0.4f);
+                s.perc(b + 10, NOTE_HAT, 1.3f, 0.4f);
+                s.perc(b + 14, NOTE_HAT, 1.3f, 0.4f);
+            }
+        }
+        return s.build(256);
+    }
+
+    /**
+     * Beethoven: Symphony No. 9 - Ode to Joy finale cadence (Bonus Ending Jingle).
+     * Key: D major, 48 ticks (2.4s).
+     */
+    private static SlotSound buildClassicOdeToJoyEnd() {
+        ScoreBuilder s = ScoreBuilder.create();
+        String[] mel = {"F#4", "F#4", "G4", "A4", "A4", "G4", "F#4", "E4", "D4", "E4", "F#4", "D4"};
+        int[] t =      {0,     3,     6,    9,    12,   15,   18,    21,   24,   28,   32,    36};
+        for (int i = 0; i < mel.length; i++) {
+            s.note(t[i], NOTE_PLING, mel[i], 1.1f);
+            s.note(t[i], NOTE_HARP, mel[i], 0.55f);
+        }
+        s.note(0,  NOTE_BASS, "D2", 0.95f).perc(0, NOTE_BASEDRUM, 0.9f, 0.85f);
+        s.note(12, NOTE_BASS, "A2", 0.9f);
+        s.note(24, NOTE_BASS, "G2", 0.95f).perc(24, NOTE_SNARE, 1.0f, 0.65f);
+        s.note(32, NOTE_BASS, "A2", 0.95f);
+        // Warm D-major final resolution
+        s.note(36, NOTE_BASS, "D2", 1.1f)
+         .note(36, NOTE_HARP, "F#4", 0.8f)
+         .note(36, NOTE_HARP, "A4", 0.8f)
+         .note(36, NOTE_BELL, "F#5", 1.05f)
+         .perc(36, NOTE_BASEDRUM, 0.9f, 0.95f);
+        return s.build(48);
+    }
 
     private static SlotSound buildMyIllusionBigWin() {
         // Celebratory G-major classical fanfare (56 ticks = 2.8s)
