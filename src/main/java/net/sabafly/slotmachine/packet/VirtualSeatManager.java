@@ -33,6 +33,7 @@ public class VirtualSeatManager {
     // Minecraft 1.20.5+ / 1.21+ / 26.x: Player eye height (1.62) minus Player VEHICLE attachment (0.60) on 0-height TextDisplay = +1.02
     public static final double PLAYER_RIDING_EYE_HEIGHT = 1.02;
     public static final double SEAT_SPAWN_Y_OFFSET = -PLAYER_RIDING_EYE_HEIGHT;
+    private static final long LATE_VIEWER_MOUNT_RESEND_TICKS = 10L;
 
     private static final Set<Material> HAZARDOUS_MATERIALS = EnumSet.of(
             Material.LAVA,
@@ -79,9 +80,23 @@ public class VirtualSeatManager {
     public record SeatResult(boolean seated, @Nullable SeatSession replacedSession) {
     }
 
+    private record SeatVisual(
+            SeatSession session,
+            UUID seatUuid,
+            int occupantEntityId,
+            Vector3d position,
+            float yaw,
+            Set<UUID> viewers
+    ) {
+        SeatVisual(SeatSession session, UUID seatUuid, int occupantEntityId, Vector3d position, float yaw) {
+            this(session, seatUuid, occupantEntityId, position, yaw, ConcurrentHashMap.newKeySet());
+        }
+    }
+
     private final Plugin plugin;
     private final Map<UUID, SeatSession> byPlayer = new ConcurrentHashMap<>();
     private final Map<UUID, SeatSession> byMachine = new ConcurrentHashMap<>();
+    private final Map<UUID, SeatVisual> visualsByMachine = new ConcurrentHashMap<>();
 
     public VirtualSeatManager(Plugin plugin) {
         this.plugin = plugin;
@@ -114,26 +129,6 @@ public class VirtualSeatManager {
         Vector3d pos = computeSeatPosition(screen);
         float yawToScreen = toFacingScreenYaw(screen.getFacing());
 
-        WrapperPlayServerSpawnEntity spawn = new WrapperPlayServerSpawnEntity(
-                seatEntityId,
-                Optional.of(seatUuid),
-                EntityTypes.TEXT_DISPLAY,
-                pos,
-                0f,
-                yawToScreen,
-                yawToScreen,
-                0,
-                Optional.empty()
-        );
-        WrapperPlayServerSetPassengers mount = new WrapperPlayServerSetPassengers(
-                seatEntityId,
-                new int[]{player.getEntityId()}
-        );
-
-        var pm = PacketEvents.getAPI().getPlayerManager();
-        pm.sendPacket(player, spawn);
-        pm.sendPacket(player, mount);
-
         Location playerLoc = player.getLocation();
         SeatSession session = new SeatSession(
                 playerId,
@@ -148,9 +143,76 @@ public class VirtualSeatManager {
                 playerLoc.getY(),
                 playerLoc.getZ()
         );
+        SeatVisual visual = new SeatVisual(session, seatUuid, player.getEntityId(), pos, yawToScreen);
+
         byPlayer.put(playerId, session);
         byMachine.put(machineId, session);
+        visualsByMachine.put(machineId, visual);
+
+        sendSpawnAndMount(player, visual);
+
+        for (UUID viewerId : screen.getViewers()) {
+            if (viewerId.equals(playerId)) {
+                continue;
+            }
+            Player viewer = Bukkit.getPlayer(viewerId);
+            if (viewer != null
+                    && viewer.isOnline()
+                    && viewer.getWorld().getName().equals(screen.getWorldName())
+                    && viewer.canSee(player)
+                    && visual.viewers().add(viewerId)) {
+                sendSpawnAndMount(viewer, visual);
+            }
+        }
         return new SeatResult(true, existingPlayerSeat);
+    }
+
+    /**
+     * Synchronizes a machine's active virtual seat entity for another player entering or leaving view range.
+     */
+    public void syncSeatForViewer(UUID machineId, Player viewer, boolean inRange) {
+        SeatVisual visual = visualsByMachine.get(machineId);
+        if (visual == null) {
+            return;
+        }
+        UUID viewerId = viewer.getUniqueId();
+        if (viewerId.equals(visual.session().playerId())) {
+            return;
+        }
+        if (inRange) {
+            Player occupant = Bukkit.getPlayer(visual.session().playerId());
+            if (occupant == null || !occupant.isOnline() || !viewer.canSee(occupant)) {
+                return;
+            }
+            if (visual.viewers().add(viewerId)) {
+                sendSpawnAndMount(viewer, visual);
+                if (plugin.isEnabled()) {
+                    // Resend SetPassengers briefly after spawn in case the occupant entity packet arrived after screen spawn.
+                    viewer.getScheduler().runDelayed(plugin, task -> {
+                        if (!viewer.isOnline()
+                                || visualsByMachine.get(machineId) != visual
+                                || !visual.viewers().contains(viewerId)) {
+                            return;
+                        }
+                        PacketEvents.getAPI().getPlayerManager().sendPacket(
+                                viewer,
+                                new WrapperPlayServerSetPassengers(
+                                        visual.session().seatEntityId(),
+                                        new int[]{visual.occupantEntityId()}
+                                )
+                        );
+                    }, null, LATE_VIEWER_MOUNT_RESEND_TICKS);
+                }
+            }
+        } else if (visual.viewers().remove(viewerId) && viewer.isOnline()) {
+            sendDismountAndDestroy(viewer, visual.session().seatEntityId());
+        }
+    }
+
+    public void removeViewerSilently(UUID viewerId) {
+        for (SeatVisual visual : visualsByMachine.values()) {
+            visual.viewers().remove(viewerId);
+        }
     }
 
     public synchronized @Nullable SeatSession unseatPlayer(UUID playerId, boolean sendPackets) {
@@ -199,6 +261,7 @@ public class VirtualSeatManager {
         }
         byPlayer.clear();
         byMachine.clear();
+        visualsByMachine.clear();
     }
 
     public @Nullable SeatSession getSessionForPlayer(UUID playerId) {
@@ -243,18 +306,56 @@ public class VirtualSeatManager {
     private void removeSeatInternal(SeatSession session, boolean sendPackets, boolean repositionPlayer) {
         byPlayer.remove(session.playerId(), session);
         byMachine.remove(session.machineId(), session);
+        SeatVisual visual = visualsByMachine.remove(session.machineId());
+
+        if (visual != null) {
+            for (UUID viewerId : visual.viewers()) {
+                Player viewer = Bukkit.getPlayer(viewerId);
+                if (viewer != null && viewer.isOnline()) {
+                    sendDismountAndDestroy(viewer, session.seatEntityId());
+                }
+            }
+            visual.viewers().clear();
+        }
+
         if (!sendPackets) {
             return;
         }
         Player player = Bukkit.getPlayer(session.playerId());
         if (player != null && player.isOnline()) {
-            var pm = PacketEvents.getAPI().getPlayerManager();
-            pm.sendPacket(player, new WrapperPlayServerSetPassengers(session.seatEntityId(), new int[0]));
-            pm.sendPacket(player, new WrapperPlayServerDestroyEntities(session.seatEntityId()));
+            sendDismountAndDestroy(player, session.seatEntityId());
             if (repositionPlayer && plugin.isEnabled()) {
                 scheduleReposition(session);
             }
         }
+    }
+
+    private static void sendSpawnAndMount(Player recipient, SeatVisual visual) {
+        int seatEntityId = visual.session().seatEntityId();
+        WrapperPlayServerSpawnEntity spawn = new WrapperPlayServerSpawnEntity(
+                seatEntityId,
+                Optional.of(visual.seatUuid()),
+                EntityTypes.TEXT_DISPLAY,
+                visual.position(),
+                0f,
+                visual.yaw(),
+                visual.yaw(),
+                0,
+                Optional.empty()
+        );
+        WrapperPlayServerSetPassengers mount = new WrapperPlayServerSetPassengers(
+                seatEntityId,
+                new int[]{visual.occupantEntityId()}
+        );
+        var pm = PacketEvents.getAPI().getPlayerManager();
+        pm.sendPacket(recipient, spawn);
+        pm.sendPacket(recipient, mount);
+    }
+
+    private static void sendDismountAndDestroy(Player recipient, int seatEntityId) {
+        var pm = PacketEvents.getAPI().getPlayerManager();
+        pm.sendPacket(recipient, new WrapperPlayServerSetPassengers(seatEntityId, new int[0]));
+        pm.sendPacket(recipient, new WrapperPlayServerDestroyEntities(seatEntityId));
     }
 
     private void scheduleReposition(SeatSession session) {

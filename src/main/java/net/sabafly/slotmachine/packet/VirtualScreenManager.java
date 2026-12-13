@@ -124,6 +124,7 @@ public class VirtualScreenManager extends PacketListenerAbstract {
         playerPoses.remove(playerUuid);
         lastClickTimeMs.remove(new ClickKey(playerUuid, true));
         lastClickTimeMs.remove(new ClickKey(playerUuid, false));
+        seatManager.removeViewerSilently(playerUuid);
         VirtualSeatManager.SeatSession removedSeat = seatManager.unseatPlayer(playerUuid, false);
         if (removedSeat != null && seatInputHandler != null) {
             Player p = Bukkit.getPlayer(playerUuid);
@@ -215,19 +216,22 @@ public class VirtualScreenManager extends PacketListenerAbstract {
 
             boolean isViewer = screen.hasViewer(playerId);
             if (inRange) {
-                if (!isViewer) {
-                    Player player = Bukkit.getPlayer(playerId);
-                    if (player != null && player.isOnline()) {
+                Player player = Bukkit.getPlayer(playerId);
+                if (player != null && player.isOnline()) {
+                    if (!isViewer) {
                         screen.spawnFor(player);
                     }
+                    seatManager.syncSeatForViewer(screen.getMachineId(), player, true);
                 }
             } else if (isViewer || !sameWorld) {
                 if (isViewer) {
                     Player player = Bukkit.getPlayer(playerId);
                     if (player != null && player.isOnline()) {
                         screen.destroyFor(player);
+                        seatManager.syncSeatForViewer(screen.getMachineId(), player, false);
                     } else {
                         screen.removeViewerSilently(playerId);
+                        seatManager.removeViewerSilently(playerId);
                     }
                 }
                 if (!sameWorld) {
@@ -254,6 +258,7 @@ public class VirtualScreenManager extends PacketListenerAbstract {
                 Player p = Bukkit.getPlayer(viewerId);
                 if (p == null || !p.isOnline()) {
                     screen.removeViewerSilently(viewerId);
+                    seatManager.removeViewerSilently(viewerId);
                 }
             }
         }
