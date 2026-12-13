@@ -462,4 +462,88 @@ class GodEngineTest {
         // Expected RED7 = 30 (1/5461), allow generous margin [15..50]
         assertTrue(red7s >= 15 && red7s <= 50, "Unexpected RED7 count: " + red7s);
     }
+
+    @Test
+    void lcdDigitsLockPerStopAndNeverChangeOnThirdStop() {
+        // 1. Normal miss: digits decided at start stay identical across stops 1 -> 2 -> 3
+        GodState state = new GodState();
+        state.coin = 30;
+        GodEngine engine = new GodEngine(GodMachineType.ID, 1, state, new SlotStats());
+
+        engine.setDebugForcedFlag(GodFlag.MISS);
+        assertEquals(GodEngine.StartResult.STARTED, engine.start(new Random(42L), 10_000L));
+        engine.stopReel(0, new Random(1L));
+        int d0AfterStop1 = engine.getStateSnapshot().lcdDigits[0];
+
+        engine.stopReel(1, new Random(2L));
+        int d0AfterStop2 = engine.getStateSnapshot().lcdDigits[0];
+        int d1AfterStop2 = engine.getStateSnapshot().lcdDigits[1];
+        assertEquals(d0AfterStop1, d0AfterStop2, "1st LCD digit must not change on 2nd stop");
+
+        engine.stopReel(2, new Random(3L));
+        int[] finalNormal = engine.getStateSnapshot().lcdDigits;
+        assertEquals(d0AfterStop1, finalNormal[0], "1st LCD digit must not change on 3rd stop");
+        assertEquals(d1AfterStop2, finalNormal[1], "2nd LCD digit must not change on 3rd stop");
+        assertFalse(finalNormal[0] == finalNormal[1] && finalNormal[1] == finalNormal[2], "Miss spin must not form a trio");
+
+        // 2. G-ZONE continuation with 3 stock -> pre-locks V-V-V (8-8-8) reach from 1st & 2nd stop
+        GodState gzState = new GodState();
+        gzState.coin = 20;
+        gzState.phase = GodState.Phase.G_ZONE;
+        gzState.gZoneRemaining = 1;
+        gzState.ggStockCount = 3; // after consuming 1 -> 2 remaining -> V-V-V
+        GodEngine gzEngine = new GodEngine(GodMachineType.ID, 1, gzState, new SlotStats());
+
+        gzEngine.setDebugForcedFlag(GodFlag.MISS);
+        assertEquals(GodEngine.StartResult.STARTED, gzEngine.start(constantRng(0), 10_000L));
+        gzEngine.stopReel(0, constantRng(1));
+        assertEquals(8, gzEngine.getStateSnapshot().lcdDigits[0]);
+        gzEngine.stopReel(1, constantRng(1));
+        assertEquals(8, gzEngine.getStateSnapshot().lcdDigits[0]);
+        assertEquals(8, gzEngine.getStateSnapshot().lcdDigits[1]);
+        GodEngine.StopResult gzRes = gzEngine.stopReel(2, constantRng(1));
+        assertTrue(gzRes.ggTriggered());
+        assertArrayEquals(new int[]{8, 8, 8}, gzEngine.getStateSnapshot().lcdDigits);
+
+        // 3. G-STOP win -> S-S-S (9-9-9) reach from 1st & 2nd stop without changing on 3rd stop
+        GodState gsState = new GodState();
+        gsState.coin = 20;
+        gsState.phase = GodState.Phase.G_STOP;
+        gsState.gStopRemaining = 5;
+        GodEngine gsEngine = new GodEngine(GodMachineType.ID, 1, gsState, new SlotStats());
+
+        gsEngine.setDebugForcedFlag(GodFlag.MISS);
+        assertEquals(GodEngine.StartResult.STARTED, gsEngine.start(constantRng(0), 10_000L));
+        gsEngine.stopReel(0, constantRng(1));
+        assertEquals(9, gsEngine.getStateSnapshot().gStopDigits[0]);
+        gsEngine.stopReel(1, constantRng(1));
+        assertEquals(9, gsEngine.getStateSnapshot().gStopDigits[1]);
+        GodEngine.StopResult gsRes = gsEngine.stopReel(2, constantRng(1));
+        assertTrue(gsRes.sggTriggered());
+        assertArrayEquals(new int[]{9, 9, 9}, gsEngine.getStateSnapshot().gStopDigits);
+    }
+
+    @Test
+    void penaltyOnPlannedWinCancelsWinWithoutChangingFirstStoppedDigit() {
+        GodState state = new GodState();
+        state.coin = 20;
+        state.gamesSinceLastGg = GodSpec.CEILING_GAMES - 1; // planned ceiling GG win
+        GodEngine engine = new GodEngine(GodMachineType.ID, 1, state, new SlotStats());
+
+        engine.setDebugForcedFlag(GodFlag.MISS);
+        assertEquals(GodEngine.StartResult.STARTED, engine.start(constantRng(0), 10_000L));
+        int plannedDigit = engine.getStateSnapshot().lcdDigits[2];
+
+        // Irregular 1st stop on RIGHT reel triggers penalty and cancels planned GG
+        GodEngine.StopResult r1 = engine.stopReel(2, constantRng(1));
+        assertTrue(r1.penaltyTriggered());
+        assertEquals(plannedDigit, engine.getStateSnapshot().lcdDigits[2], "Stopped 1st digit must remain unchanged");
+
+        engine.stopReel(1, constantRng(1));
+        GodEngine.StopResult r3 = engine.stopReel(0, constantRng(1));
+        assertFalse(r3.ggTriggered());
+        int[] digits = engine.getStateSnapshot().lcdDigits;
+        assertEquals(plannedDigit, digits[2], "Stopped 1st digit must still remain unchanged after 3rd stop");
+        assertFalse(digits[0] == digits[1] && digits[1] == digits[2], "Penalty spin must not land as a matching trio");
+    }
 }

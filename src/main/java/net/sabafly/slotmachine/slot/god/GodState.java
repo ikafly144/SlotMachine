@@ -61,6 +61,8 @@ public class GodState {
     public int savedFreezeTicks;
     public GodEngine.EffectType savedActiveEffect = GodEngine.EffectType.NONE;
     public boolean savedDoorOpen;
+    public GodEngine.PlannedOutcome savedPlannedOutcome = GodEngine.PlannedOutcome.NONE;
+    public int savedPlannedWinDigit;
 
     public GodState() {
     }
@@ -122,6 +124,8 @@ public class GodState {
         c.savedFreezeTicks = savedFreezeTicks;
         c.savedActiveEffect = savedActiveEffect;
         c.savedDoorOpen = savedDoorOpen;
+        c.savedPlannedOutcome = savedPlannedOutcome;
+        c.savedPlannedWinDigit = savedPlannedWinDigit;
         return c;
     }
 
@@ -157,7 +161,9 @@ public class GodState {
                 Arrays.copyOf(savedReelRunning, savedReelRunning.length),
                 savedFreezeTicks,
                 savedActiveEffect.name(),
-                savedDoorOpen
+                savedDoorOpen,
+                savedPlannedOutcome.name(),
+                savedPlannedWinDigit
         );
         return GSON.toJson(s);
     }
@@ -217,6 +223,8 @@ public class GodState {
             st.savedFreezeTicks = Math.max(0, s.freezeTicks);
             st.savedActiveEffect = parseEnum(GodEngine.EffectType.class, s.activeEffect, GodEngine.EffectType.NONE);
             st.savedDoorOpen = s.doorOpen;
+            st.savedPlannedOutcome = parseEnum(GodEngine.PlannedOutcome.class, s.plannedOutcome, GodEngine.PlannedOutcome.NONE);
+            st.savedPlannedWinDigit = Math.max(0, Math.min(9, s.plannedWinDigit));
         } catch (JsonSyntaxException ignored) {
             // Fall back to clean GOD state if malformed
         }
@@ -263,7 +271,9 @@ public class GodState {
             @Nullable boolean[] reelRunning,
             int freezeTicks,
             @Nullable String activeEffect,
-            boolean doorOpen
+            boolean doorOpen,
+            @Nullable String plannedOutcome,
+            int plannedWinDigit
     ) {
     }
 }

@@ -32,6 +32,18 @@ public class GodEngine implements SlotMachineEngine {
         DOOR_GOLD
     }
 
+    public enum PlannedOutcome {
+        NONE,
+        NORMAL_CEILING_GG,
+        NORMAL_GG,
+        NORMAL_G_STOP,
+        G_ZONE_CONTINUE,
+        G_STOP_SGG,
+        G_STOP_GOD_5SET,
+        G_STOP_V_3SET,
+        G_STOP_ODD_1SET
+    }
+
     public enum StartResult {
         STARTED,
         FREEZING,
@@ -73,6 +85,8 @@ public class GodEngine implements SlotMachineEngine {
 
     private EffectType activeEffect = EffectType.NONE;
     private boolean doorOpen = false;
+    private PlannedOutcome plannedOutcome = PlannedOutcome.NONE;
+    private int plannedWinDigit = 0;
     private int freezeTicks = 0;
     private int bannerTicks = 0;
     private String bannerText = "";
@@ -124,6 +138,8 @@ public class GodEngine implements SlotMachineEngine {
         this.freezeTicks = Math.max(0, state.savedFreezeTicks);
         this.activeEffect = state.savedActiveEffect != null ? state.savedActiveEffect : EffectType.NONE;
         this.doorOpen = state.savedDoorOpen;
+        this.plannedOutcome = state.savedPlannedOutcome != null ? state.savedPlannedOutcome : PlannedOutcome.NONE;
+        this.plannedWinDigit = state.savedPlannedWinDigit;
         if (this.status == SlotStatus.PLAYING && this.freezeTicks == 0) {
             boolean anyRunning = false;
             if (state.savedReelRunning != null && state.savedReelRunning.length == 3) {
@@ -443,6 +459,8 @@ public class GodEngine implements SlotMachineEngine {
             this.showNavi = false;
         }
 
+        planSpinOutcomeAndLcd(rng);
+
         // GOD blackout freeze (1/3 chance on GOD flag)
         if (currentFlag == GodFlag.GOD && Math.floorMod(rng.nextInt(3), 3) == 0) {
             this.activeEffect = EffectType.GOD_THUNDER;
@@ -521,6 +539,12 @@ public class GodEngine implements SlotMachineEngine {
             spinTriggeredPenalty = true;
             setBanner("左から押して下さい!", 0xFF4040, 45);
             context.playSound(SlotSound.GOD_PENALTY);
+            this.plannedOutcome = PlannedOutcome.NONE;
+            this.plannedWinDigit = 0;
+            if (state.lcdDigits[0] == state.lcdDigits[1] && state.lcdDigits[1] == state.lcdDigits[2]) {
+                int breakIdx = (reelIdx == 0) ? 2 : 0;
+                state.lcdDigits[breakIdx] = (state.lcdDigits[breakIdx] % 7) + 1;
+            }
         }
 
         stopSequence[stopCount++] = reelIdx;
@@ -593,10 +617,13 @@ public class GodEngine implements SlotMachineEngine {
         boolean gStopTriggered = false;
         boolean godAligned = (currentFlag == GodFlag.GOD);
 
+        PlannedOutcome outcome = this.plannedOutcome;
+        this.plannedOutcome = PlannedOutcome.NONE;
+        this.plannedWinDigit = 0;
+
         // 1. GOD alignment (highest priority in any phase)
         if (godAligned) {
             doorOpen = true;
-            state.lcdDigits = new int[]{7, 7, 7};
             state.ggLoopRate = Math.max(state.ggLoopRate, GodSpec.drawLoopRateForGod(rng));
             if (state.phase == GodState.Phase.GG) {
                 state.ggStockCount += 5;
@@ -620,43 +647,33 @@ public class GodEngine implements SlotMachineEngine {
         // 2. RED7 alignment -> SGG (or reset SGG +1 stock)
         if (currentFlag == GodFlag.RED7) {
             doorOpen = true;
-            state.lcdDigits = new int[]{7, 7, 7};
             enterOrExtendSgg(context);
             sggTriggered = true;
             return new StopResult(true, true, penaltyTriggered, naviMatched, payout, false, true, false, false);
         }
 
-        // 3. Phase-specific resolution
+        // 3. Phase-specific resolution (LCD digits are already pre-determined at beginSpin)
         switch (state.phase) {
             case NORMAL -> {
                 if (state.penaltyRemaining > 0) {
                     if (!spinTriggeredPenalty) {
                         state.penaltyRemaining--;
                     }
-                    rollNormalLcdDigits(rng, false);
                 } else {
                     state.gamesSinceLastGg++;
-                    // Ceiling check (1480G)
-                    if (state.gamesSinceLastGg >= GodSpec.CEILING_GAMES) {
+                    if (outcome == PlannedOutcome.NORMAL_CEILING_GG || state.gamesSinceLastGg >= GodSpec.CEILING_GAMES) {
                         int loopRate = GodSpec.drawLoopRateForCeiling(rng);
                         enterGg(rng, 1, loopRate, context);
                         ggTriggered = true;
                         setBanner("天井到達!! GOD GAME", 0xFFD840, 70);
                     } else {
-                        int yStreak = state.countTrailingHistory('Y');
-                        int bStreak = state.countTrailingHistory('B');
-                        boolean wonGg = false;
-                        boolean wonGStop = false;
+                        boolean wonGg = (outcome == PlannedOutcome.NORMAL_GG);
+                        boolean wonGStop = (outcome == PlannedOutcome.NORMAL_G_STOP);
 
-                        if (yStreak >= 4 || (yStreak == 3 && Math.floorMod(rng.nextInt(4), 4) == 0)) {
-                            wonGg = true;
-                        } else if (bStreak >= 5) {
-                            wonGg = true;
-                        } else if (bStreak >= 4 || (bStreak == 3 && Math.floorMod(rng.nextInt(4), 4) == 0)) {
-                            wonGStop = true;
-                        } else {
-                            int permille = GodSpec.directGgPermille(settingId, state.mode, currentFlag);
-                            if (permille > 0 && Math.floorMod(rng.nextInt(1000), 1000) < permille) {
+                        // Handle rare lucky YELLOW7_NAVI match in NORMAL completing a Y streak
+                        if (!wonGg && !wonGStop && currentFlag == GodFlag.YELLOW7_NAVI && naviMatched) {
+                            int yStreak = state.countTrailingHistory('Y');
+                            if (yStreak >= 4 || (yStreak == 3 && Math.floorMod(rng.nextInt(4), 4) == 0)) {
                                 wonGg = true;
                             }
                         }
@@ -674,7 +691,6 @@ public class GodEngine implements SlotMachineEngine {
                             if (state.gameCount % 12 == 0 || currentFlag == GodFlag.YELLOW7_MID) {
                                 state.stage = GodSpec.stageForNormalMode(rng, state.mode);
                             }
-                            rollNormalLcdDigits(rng, false);
                         }
                     }
                 }
@@ -698,7 +714,6 @@ public class GodEngine implements SlotMachineEngine {
                     context.playSound(SlotSound.GOD_STOCK_UP);
                     context.spawnParticle("end_rod", 0.0, 0.15, 0.14, 10, 0.2, 0.04);
                 }
-                rollNormalLcdDigits(rng, false);
                 if (state.ggRemainingGames <= 0) {
                     state.phase = GodState.Phase.G_ZONE;
                     state.gZoneRemaining = GodSpec.G_ZONE_GAMES;
@@ -708,14 +723,7 @@ public class GodEngine implements SlotMachineEngine {
             }
             case G_ZONE -> {
                 state.gZoneRemaining = Math.max(0, state.gZoneRemaining - 1);
-                boolean hasContinuation = state.ggStockCount > 0;
-                if (!hasContinuation && state.gZoneRemaining == 0 && state.ggLoopRate > 0
-                        && Math.floorMod(rng.nextInt(100), 100) < state.ggLoopRate) {
-                    hasContinuation = true;
-                    state.ggStockCount = 1;
-                }
-                boolean revealNow = hasContinuation && (state.gZoneRemaining == 0 || Math.floorMod(rng.nextInt(3), 3) == 0);
-                if (revealNow) {
+                if (outcome == PlannedOutcome.G_ZONE_CONTINUE) {
                     state.ggStockCount = Math.max(0, state.ggStockCount - 1);
                     startNextGgSet(rng, context);
                     ggTriggered = true;
@@ -728,9 +736,6 @@ public class GodEngine implements SlotMachineEngine {
                     state.ggLoopRate = 0;
                     state.ggSetCount = 0;
                     state.ggTotalCoins = 0;
-                    rollNormalLcdDigits(rng, false);
-                } else {
-                    rollNormalLcdDigits(rng, false);
                 }
             }
             case SGG -> {
@@ -747,7 +752,6 @@ public class GodEngine implements SlotMachineEngine {
                 if (!state.sggMedusa) {
                     state.sggRemaining = Math.max(0, state.sggRemaining - 1);
                 }
-                rollNormalLcdDigits(rng, false);
                 if (state.sggRemaining <= 0) {
                     state.sggMedusa = false;
                     if (state.ggRemainingGames > 0) {
@@ -765,46 +769,28 @@ public class GodEngine implements SlotMachineEngine {
                 if (currentFlag == GodFlag.BLUE7_COMMON || currentFlag == GodFlag.BLUE7_MID || currentFlag == GodFlag.ICE) {
                     state.gStopMirrors = Math.min(3, state.gStopMirrors + 1);
                 }
-                // Win probability per game increases with mirrors (~50% overall across 5G)
-                int winChancePercent = 10 + state.gStopMirrors * 12;
-                if (Math.floorMod(rng.nextInt(100), 100) < winChancePercent) {
-                    int prizeRoll = Math.floorMod(rng.nextInt(100), 100);
-                    if (prizeRoll < 8) {
-                        state.gStopDigits = new int[]{9, 9, 9}; // S-S-S -> SGG
-                        state.lcdDigits = new int[]{9, 9, 9};
+                switch (outcome) {
+                    case G_STOP_SGG -> {
                         enterOrExtendSgg(context);
                         sggTriggered = true;
-                    } else if (prizeRoll < 16) {
-                        state.gStopDigits = new int[]{7, 7, 7}; // 7-7-7 -> 5 sets
-                        state.lcdDigits = new int[]{7, 7, 7};
+                    }
+                    case G_STOP_GOD_5SET -> {
                         enterGg(rng, 5, GodSpec.drawLoopRateForNormalGg(rng), context);
                         ggTriggered = true;
-                    } else if (prizeRoll < 32) {
-                        state.gStopDigits = new int[]{8, 8, 8}; // V-V-V -> 3 sets
-                        state.lcdDigits = new int[]{8, 8, 8};
+                    }
+                    case G_STOP_V_3SET -> {
                         enterGg(rng, 3, GodSpec.drawLoopRateForNormalGg(rng), context);
                         ggTriggered = true;
-                    } else {
-                        int[] odds = {1, 3, 5};
-                        int d = odds[Math.floorMod(rng.nextInt(odds.length), odds.length)];
-                        state.gStopDigits = new int[]{d, d, d};
-                        state.lcdDigits = new int[]{d, d, d};
+                    }
+                    case G_STOP_ODD_1SET -> {
                         enterGg(rng, 1, GodSpec.drawLoopRateForNormalGg(rng), context);
                         ggTriggered = true;
                     }
-                } else {
-                    int[] pool = {1, 3, 5, 7, 8, 9};
-                    int d0 = pool[Math.floorMod(rng.nextInt(pool.length), pool.length)];
-                    int d1 = pool[Math.floorMod(rng.nextInt(pool.length), pool.length)];
-                    int d2 = pool[Math.floorMod(rng.nextInt(pool.length), pool.length)];
-                    if (d0 == d1 && d1 == d2) {
-                        d2 = (d2 == 1) ? 3 : 1;
-                    }
-                    state.gStopDigits = new int[]{d0, d1, d2};
-                    state.lcdDigits = new int[]{d0, d1, d2};
-                    if (state.gStopRemaining <= 0) {
-                        state.phase = GodState.Phase.NORMAL;
-                        state.stage = GodSpec.stageForNormalMode(rng, state.mode);
+                    default -> {
+                        if (state.gStopRemaining <= 0) {
+                            state.phase = GodState.Phase.NORMAL;
+                            state.stage = GodSpec.stageForNormalMode(rng, state.mode);
+                        }
                     }
                 }
             }
@@ -829,18 +815,140 @@ public class GodEngine implements SlotMachineEngine {
         state.ggRemainingGames = GodSpec.GG_GAMES;
         state.ggSetCount++;
         state.stage = pickGgStage(rng);
-        if (state.ggStockCount >= 4) {
-            state.lcdDigits = new int[]{7, 7, 7};
-        } else if (state.ggStockCount >= 2) {
-            state.lcdDigits = new int[]{8, 8, 8}; // V-V-V
-        } else {
-            int[] odds = {1, 3, 5};
-            int d = odds[Math.floorMod(rng.nextInt(odds.length), odds.length)];
-            state.lcdDigits = new int[]{d, d, d};
-        }
         setBanner("GOD GAME SET " + state.ggSetCount, 0xFFD840, 55);
         context.playSound(SlotSound.GOD_GG_START);
         startAppropriateBgm(context);
+    }
+
+    private void planSpinOutcomeAndLcd(RandomGenerator rng) {
+        this.plannedOutcome = PlannedOutcome.NONE;
+        this.plannedWinDigit = 0;
+
+        if (currentFlag == GodFlag.GOD || currentFlag == GodFlag.RED7) {
+            state.lcdDigits = new int[]{7, 7, 7};
+            if (state.phase == GodState.Phase.G_STOP) {
+                state.gStopDigits = new int[]{7, 7, 7};
+            }
+            return;
+        }
+
+        switch (state.phase) {
+            case NORMAL -> {
+                if (state.penaltyRemaining > 0) {
+                    rollNormalLcdDigits(rng, false);
+                    return;
+                }
+                if (state.gamesSinceLastGg + 1 >= GodSpec.CEILING_GAMES) {
+                    this.plannedOutcome = PlannedOutcome.NORMAL_CEILING_GG;
+                    this.plannedWinDigit = pickGgWinDigit(rng, state.ggStockCount);
+                    state.lcdDigits = new int[]{plannedWinDigit, plannedWinDigit, plannedWinDigit};
+                    return;
+                }
+                char previewCode = previewHistoryCode(currentFlag);
+                int yStreak = previewTrailingHistory('Y', previewCode);
+                int bStreak = previewTrailingHistory('B', previewCode);
+                if (yStreak >= 4 || (yStreak == 3 && Math.floorMod(rng.nextInt(4), 4) == 0)) {
+                    this.plannedOutcome = PlannedOutcome.NORMAL_GG;
+                } else if (bStreak >= 5) {
+                    this.plannedOutcome = PlannedOutcome.NORMAL_GG;
+                } else if (bStreak >= 4 || (bStreak == 3 && Math.floorMod(rng.nextInt(4), 4) == 0)) {
+                    this.plannedOutcome = PlannedOutcome.NORMAL_G_STOP;
+                } else {
+                    int permille = GodSpec.directGgPermille(settingId, state.mode, currentFlag);
+                    if (permille > 0 && Math.floorMod(rng.nextInt(1000), 1000) < permille) {
+                        this.plannedOutcome = PlannedOutcome.NORMAL_GG;
+                    }
+                }
+                if (this.plannedOutcome == PlannedOutcome.NORMAL_GG) {
+                    this.plannedWinDigit = pickGgWinDigit(rng, state.ggStockCount);
+                    state.lcdDigits = new int[]{plannedWinDigit, plannedWinDigit, plannedWinDigit};
+                } else {
+                    rollNormalLcdDigits(rng, false);
+                }
+            }
+            case GG, SGG -> rollNormalLcdDigits(rng, false);
+            case G_ZONE -> {
+                int nextRemaining = Math.max(0, state.gZoneRemaining - 1);
+                boolean hasContinuation = state.ggStockCount > 0;
+                if (!hasContinuation && nextRemaining == 0 && state.ggLoopRate > 0
+                        && Math.floorMod(rng.nextInt(100), 100) < state.ggLoopRate) {
+                    hasContinuation = true;
+                }
+                boolean revealNow = hasContinuation && (nextRemaining == 0 || Math.floorMod(rng.nextInt(3), 3) == 0);
+                if (revealNow) {
+                    this.plannedOutcome = PlannedOutcome.G_ZONE_CONTINUE;
+                    int stockAfterConsume = Math.max(0, state.ggStockCount - 1);
+                    this.plannedWinDigit = pickGgWinDigit(rng, stockAfterConsume);
+                    state.lcdDigits = new int[]{plannedWinDigit, plannedWinDigit, plannedWinDigit};
+                } else {
+                    rollNormalLcdDigits(rng, false);
+                }
+            }
+            case G_STOP -> {
+                int nextMirrors = state.gStopMirrors;
+                if (currentFlag == GodFlag.BLUE7_COMMON || currentFlag == GodFlag.BLUE7_MID || currentFlag == GodFlag.ICE) {
+                    nextMirrors = Math.min(3, nextMirrors + 1);
+                }
+                int winChancePercent = 10 + nextMirrors * 12;
+                if (Math.floorMod(rng.nextInt(100), 100) < winChancePercent) {
+                    int prizeRoll = Math.floorMod(rng.nextInt(100), 100);
+                    if (prizeRoll < 8) {
+                        this.plannedOutcome = PlannedOutcome.G_STOP_SGG;
+                        this.plannedWinDigit = 9; // S-S-S
+                    } else if (prizeRoll < 16) {
+                        this.plannedOutcome = PlannedOutcome.G_STOP_GOD_5SET;
+                        this.plannedWinDigit = 7; // 7-7-7
+                    } else if (prizeRoll < 32) {
+                        this.plannedOutcome = PlannedOutcome.G_STOP_V_3SET;
+                        this.plannedWinDigit = 8; // V-V-V
+                    } else {
+                        int[] odds = {1, 3, 5};
+                        this.plannedOutcome = PlannedOutcome.G_STOP_ODD_1SET;
+                        this.plannedWinDigit = odds[Math.floorMod(rng.nextInt(odds.length), odds.length)];
+                    }
+                    state.gStopDigits = new int[]{plannedWinDigit, plannedWinDigit, plannedWinDigit};
+                    state.lcdDigits = new int[]{plannedWinDigit, plannedWinDigit, plannedWinDigit};
+                } else {
+                    int[] pool = {1, 3, 5, 7, 8, 9};
+                    int d0 = pool[Math.floorMod(rng.nextInt(pool.length), pool.length)];
+                    int d1 = pool[Math.floorMod(rng.nextInt(pool.length), pool.length)];
+                    int d2 = pool[Math.floorMod(rng.nextInt(pool.length), pool.length)];
+                    if (d0 == d1 && d1 == d2) {
+                        d2 = (d2 == 1) ? 3 : 1;
+                    }
+                    state.gStopDigits = new int[]{d0, d1, d2};
+                    state.lcdDigits = new int[]{d0, d1, d2};
+                }
+            }
+        }
+    }
+
+    private int pickGgWinDigit(RandomGenerator rng, int remainingStock) {
+        if (remainingStock >= 4) {
+            return 7;
+        }
+        if (remainingStock >= 2) {
+            return 8; // V-V-V
+        }
+        int[] odds = {1, 3, 5};
+        return odds[Math.floorMod(rng.nextInt(odds.length), odds.length)];
+    }
+
+    private static char previewHistoryCode(GodFlag flag) {
+        return switch (flag) {
+            case YELLOW7_MID, YELLOW7_DIAG -> 'Y';
+            case BLUE7_MID, BLUE7_COMMON -> 'B';
+            case GOD -> 'G';
+            case RED7 -> 'R';
+            default -> 'N';
+        };
+    }
+
+    private int previewTrailingHistory(char target, char nextCode) {
+        if (nextCode != target) {
+            return 0;
+        }
+        return Math.min(GodSpec.HISTORY_SIZE, state.countTrailingHistory(target) + 1);
     }
 
     private GodStage pickGgStage(RandomGenerator rng) {
@@ -959,6 +1067,8 @@ public class GodEngine implements SlotMachineEngine {
         state.savedFreezeTicks = freezeTicks;
         state.savedActiveEffect = activeEffect;
         state.savedDoorOpen = doorOpen;
+        state.savedPlannedOutcome = plannedOutcome;
+        state.savedPlannedWinDigit = plannedWinDigit;
     }
 
     @Override
@@ -987,6 +1097,8 @@ public class GodEngine implements SlotMachineEngine {
             reel.stop(0);
         }
         freezeTicks = 0;
+        plannedOutcome = PlannedOutcome.NONE;
+        plannedWinDigit = 0;
         status = SlotStatus.IDLE;
     }
 
