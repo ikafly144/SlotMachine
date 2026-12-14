@@ -4,6 +4,10 @@ import net.kyori.adventure.key.Key;
 import net.sabafly.slotmachine.slot.MachineContext;
 import net.sabafly.slotmachine.slot.OverlayItem;
 import net.sabafly.slotmachine.slot.SlotStats;
+import net.sabafly.slotmachine.slot.pachinko.PachinkoBoardArt;
+import net.sabafly.slotmachine.slot.pachinko.PachinkoEngine;
+import net.sabafly.slotmachine.slot.pachinko.PachinkoScreenRenderer;
+import net.sabafly.slotmachine.slot.pachinko.PachinkoState;
 import net.sabafly.slotmachine.sound.SlotSound;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -505,5 +509,64 @@ class MiningPachinkoTest {
         assertTrue(sawNormalJackpot, "Normal mode draws should still hit jackpots when RESULT_TNT_REVIVAL is armed");
         assertEquals("RESULT_TNT_REVIVAL", engine.getDebugFlagName(),
                 "RESULT_TNT_REVIVAL flag should remain armed until RUSH result consumes it");
+    }
+
+    @Test
+    void spritesLoadAndVisualOverhaulOverlaysAndRenderersWorkCleanly() {
+        // 1. All common pachinko board sprites and mining sprites must load from classpath
+        assertTrue(PachinkoBoardArt.allSpritesLoaded(), "All common pachinko board sprites should load");
+        assertTrue(MiningPachinkoRenderer.allSpritesLoaded(), "All mining block/ore/crack/biome/structure sprites should load");
+
+        // 2. Idle pickaxe_mech rests enlarged near top-left; hand_pickaxe is present at bottom-right
+        MiningPachinkoEngine engine = newEngine();
+        List<OverlayItem> idleItems = engine.getOverlayItems(10L);
+        OverlayItem idleMech = idleItems.stream().filter(i -> i.id().equals("pickaxe_mech")).findFirst().orElseThrow();
+        OverlayItem idleHand = idleItems.stream().filter(i -> i.id().equals("hand_pickaxe")).findFirst().orElseThrow();
+
+        assertTrue(idleMech.rightOffset() < -0.15, "Idle pickaxe_mech should rest on the left side: " + idleMech.rightOffset());
+        assertTrue(idleMech.upOffset() > 0.25, "Idle pickaxe_mech should rest near the top: " + idleMech.upOffset());
+        assertTrue(idleMech.scale() >= 0.45f, "pickaxe_mech should be enlarged: " + idleMech.scale());
+        assertTrue(idleHand.rightOffset() > 0.15 && idleHand.upOffset() < -0.15,
+                "3D hand_pickaxe should be positioned at bottom-right");
+
+        // 3. During STRUCTURE_SP swing-down, pickaxe_mech swings down toward center with larger scale & steeper roll
+        MiningPachinkoState spState = new MiningPachinkoState();
+        spState.phase = MiningPachinkoState.Phase.STRUCTURE_SP;
+        spState.phaseTicks = 12;
+        spState.currentStructure = MiningPachinkoSpec.StructureReach.ANCIENT_CITY;
+        spState.currentPickaxe = MiningPachinkoSpec.PickaxeTier.DIAMOND;
+        spState.activeBiome = MiningPachinkoSpec.CaveBiome.AMETHYST_GEODE;
+        spState.reelStopped = new boolean[]{true, false, true};
+        spState.reelOffset = new double[]{2.0, 4.35, 2.0};
+        MiningPachinkoEngine spEngine = new MiningPachinkoEngine(
+                MiningPachinkoMachineType.ID, 3, spState, new SlotStats(), () -> 5
+        );
+        List<OverlayItem> spItems = spEngine.getOverlayItems(15L);
+        OverlayItem spMech = spItems.stream().filter(i -> i.id().equals("pickaxe_mech")).findFirst().orElseThrow();
+        OverlayItem spHandA = spEngine.getOverlayItems(1L).stream().filter(i -> i.id().equals("hand_pickaxe")).findFirst().orElseThrow();
+        OverlayItem spHandB = spEngine.getOverlayItems(3L).stream().filter(i -> i.id().equals("hand_pickaxe")).findFirst().orElseThrow();
+
+        assertTrue(spMech.upOffset() < idleMech.upOffset() - 0.15,
+                "Swinging pickaxe_mech should drop downward from top-left pivot");
+        assertTrue(spMech.rightOffset() > idleMech.rightOffset() + 0.10,
+                "Swinging pickaxe_mech should arc rightward toward center");
+        assertTrue(spMech.scale() > idleMech.scale(), "Swinging pickaxe_mech should enlarge further");
+        assertTrue(Math.abs(spMech.rollRadians()) > Math.abs(idleMech.rollRadians()) + 0.5f,
+                "Swinging pickaxe_mech should rotate substantially around Z-axis");
+        assertNotEquals(spHandA.rollRadians(), spHandB.rollRadians(), 1e-4f,
+                "3D hand_pickaxe should animate digging roll while mining");
+
+        // 4. Both MiningPachinkoRenderer and PachinkoScreenRenderer render 128x128 frames cleanly
+        MiningPachinkoRenderer miningRenderer = new MiningPachinkoRenderer();
+        byte[] miningFrame = miningRenderer.render(spEngine, 15L, -1, -1);
+        assertEquals(128 * 128, miningFrame.length);
+
+        PachinkoEngine classicEngine = new PachinkoEngine(
+                net.sabafly.slotmachine.slot.pachinko.PachinkoMachineType.ID,
+                3, new PachinkoState(), new SlotStats(), () -> 5
+        );
+        PachinkoScreenRenderer classicRenderer = new PachinkoScreenRenderer();
+        byte[] classicFrame = classicRenderer.render(classicEngine, 15L, -1, -1);
+        assertEquals(128 * 128, classicFrame.length);
     }
 }

@@ -492,8 +492,14 @@ public class VirtualOverlayDisplay {
         }
         ItemStack stack = builder.build();
 
-        float half = item.yawSpinRadians() * 0.5f;
-        Quaternion4f rot = new Quaternion4f(0f, (float) Math.sin(half), 0f, (float) Math.cos(half));
+        float halfY = item.yawSpinRadians() * 0.5f;
+        float halfZ = item.rollRadians() * 0.5f;
+        float sy = (float) Math.sin(halfY);
+        float cy = (float) Math.cos(halfY);
+        float sz = (float) Math.sin(halfZ);
+        float cz = (float) Math.cos(halfZ);
+        // Compose qY * qZ so rollRadians swings cleanly in the machine screen plane
+        Quaternion4f rot = new Quaternion4f(sy * sz, sy * cz, cy * sz, cy * cz);
 
         List<EntityData<?>> metadata = List.of(
                 new EntityData<>(8, EntityDataTypes.INT, 0),  // interpolation delay

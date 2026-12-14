@@ -391,48 +391,68 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
         List<OverlayItem> items = new ArrayList<>();
         float spinYaw = (float) ((tick % 40) * (Math.PI * 2.0 / 40.0));
 
-        // 1. Always-present 3D Pickaxe Display Mechanism (ツルハシディスプレイ役物)
-        boolean dropping = state.pickaxeDropTicks > 0
+        // 1. Enlarged top-left-pivoted 3D Pickaxe Mechanism (左上軸・大型ツルハシ役物)
+        boolean swingingDown = state.pickaxeDropTicks > 0
                 || state.phase == MiningPachinkoState.Phase.STRUCTURE_SP
                 || state.phase == MiningPachinkoState.Phase.BONUS_JUDGE
                 || state.phase == MiningPachinkoState.Phase.LT_PROMOTE
                 || state.phase == MiningPachinkoState.Phase.JACKPOT_INTRO
                 || (state.phase == MiningPachinkoState.Phase.TNT_REVIVAL && state.phaseTicks >= TNT_EXPLODE_TICK);
+        boolean pseudoSwing = state.phase == MiningPachinkoState.Phase.PSEUDO_CONTINUE;
 
         MiningPachinkoSpec.PickaxeTier tier = state.currentPickaxe;
         if (state.mode == MiningPachinkoSpec.Mode.NETHER_LT) {
             tier = MiningPachinkoSpec.PickaxeTier.NETHERITE;
         }
-        boolean glint = tier.glint() || state.sakibareFlashTicks > 0 || dropping;
+        boolean glint = tier.glint() || state.sakibareFlashTicks > 0 || swingingDown || pseudoSwing;
 
-        double px = -0.05;
-        double py;
+        double pivotX = -0.40;
+        double pivotY = 0.38;
+        double swing;
         double pz;
         float scale;
-        float yaw;
-        if (dropping) {
-            // Dramatic drop into center screen with fast spin/swing
-            py = 0.04 + Math.sin(tick * 0.45) * 0.03;
+        if (swingingDown) {
+            // Dramatic full swing-down from top-left pivot into screen center
+            swing = 0.94 + Math.sin(tick * 0.8) * 0.06;
+            pz = 0.16;
+            scale = 0.62f;
+        } else if (pseudoSwing) {
+            // Mid-high pseudo-continue strike swing
+            swing = 0.72 + Math.sin(tick * 1.1) * 0.12;
             pz = 0.14;
-            scale = 0.42f;
-            yaw = spinYaw * 2.0f;
+            scale = 0.56f;
         } else if (state.sakibareFlashTicks > 0) {
-            // Sakibare top shake & flash
-            px = -0.05 + Math.sin(tick * 1.4) * 0.05;
-            py = 0.30;
-            pz = 0.12;
-            scale = 0.32f;
-            yaw = (float) (Math.sin(tick * 0.9) * 0.5);
+            // Sakibare anticipatory tremble & cocked swing
+            swing = 0.36 + Math.sin(tick * 1.6) * 0.12;
+            pz = 0.13;
+            scale = 0.54f;
         } else {
-            // Resting at top-center of cabinet, swinging subtly while digging
-            py = 0.31;
-            pz = 0.07;
-            scale = 0.22f;
-            yaw = state.phase == MiningPachinkoState.Phase.MINING_SPIN
-                    ? (float) (Math.sin(tick * 0.6) * 0.45)
-                    : 0f;
+            // Resting tucked near top-left cabinet pivot
+            swing = 0.06 + (state.phase == MiningPachinkoState.Phase.MINING_SPIN
+                    ? Math.sin(tick * 0.5) * 0.05
+                    : 0.0);
+            pz = 0.09;
+            scale = 0.48f;
         }
-        items.add(new OverlayItem("pickaxe_mech", px, py, pz, scale, yaw, tier.itemKey(), glint));
+        double radius = 0.18 + 0.30 * swing;
+        double arcAngle = -0.24 - 0.54 * swing;
+        double px = pivotX + radius * Math.cos(arcAngle);
+        double py = pivotY + radius * Math.sin(arcAngle);
+        float rollRadians = (float) (-0.25 - 1.15 * swing);
+        float yaw = (float) (Math.sin(tick * 0.35) * 0.12);
+        items.add(new OverlayItem("pickaxe_mech", px, py, pz, scale, yaw, rollRadians, tier.itemKey(), glint));
+
+        // 1b. 3D First-person Hand Pickaxe at bottom-right (replaces 2D map-drawn pickaxe)
+        boolean digging = state.phase == MiningPachinkoState.Phase.MINING_SPIN
+                || state.phase == MiningPachinkoState.Phase.STRUCTURE_SP
+                || state.phase == MiningPachinkoState.Phase.PSEUDO_CONTINUE;
+        double digWave = digging ? Math.sin(tick * 0.95) : 0.0;
+        double hx = 0.24 - (digging ? Math.max(0.0, digWave) * 0.04 : 0.0);
+        double hy = -0.22 + (digging ? digWave * 0.05 : Math.sin(tick * 0.15) * 0.01);
+        double hz = 0.10 + (digging ? Math.max(0.0, digWave) * 0.03 : 0.0);
+        float handRoll = (float) (0.35 + (digging ? digWave * 0.55 : 0.0));
+        items.add(new OverlayItem("hand_pickaxe", hx, hy, hz, 0.28f, -0.35f, handRoll,
+                state.currentPickaxe.itemKey(), state.currentPickaxe.glint()));
 
         // 2. TNT 3D display during TNT_REVIVAL fuse phase
         if (state.phase == MiningPachinkoState.Phase.TNT_REVIVAL && state.phaseTicks < TNT_EXPLODE_TICK) {

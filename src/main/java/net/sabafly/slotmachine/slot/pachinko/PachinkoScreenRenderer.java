@@ -32,21 +32,7 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
     private static final Color BG_FRAME = new Color(0x0B, 0x09, 0x12);
     private static final Color FRAME_BEVEL = new Color(0x2E, 0x1A, 0x47);
     private static final Color FRAME_EDGE = new Color(0xA8, 0x55, 0xF7);
-    private static final Color WALL_COLOR = new Color(0x94, 0xA3, 0xB8, 150);
-    private static final Color NAIL_OUTER = new Color(0xC8, 0x9F, 0x30, 200);
-    private static final Color NAIL_INNER = new Color(0xFF, 0xFA, 0xD0, 235);
-    private static final Color INOCHI_OUTER = new Color(0xF5, 0x9E, 0x0B, 240);
-    private static final Color INOCHI_INNER = new Color(0xFF, 0xFF, 0xE0, 255);
 
-    private static final Color HESO_FILL = new Color(0xE1, 0x1D, 0x48, 185);
-    private static final Color DENCHU_CLOSED = new Color(0x33, 0x41, 0x55, 150);
-    private static final Color DENCHU_OPEN = new Color(0xA8, 0x55, 0xF7, 230);
-    private static final Color ATTACKER_CLOSED = new Color(0x3F, 0x3F, 0x46, 150);
-    private static final Color ATTACKER_OPEN = new Color(0xF5, 0x9E, 0x0B, 240);
-
-    private static final Color BALL_SHADOW = new Color(0x1E, 0x29, 0x3B);
-    private static final Color BALL_BODY = new Color(0xE2, 0xE8, 0xF0);
-    private static final Color BALL_SHINE = Color.WHITE;
     private static final Color GOLD_COLOR = new Color(0xFF, 0xE0, 0x42);
     private static final Color DEBUG_TEXT = new Color(0xFF, 0x00, 0xFF);
 
@@ -131,12 +117,6 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
         g.fillRect(54, 3, 4, 2);
         g.fillRect(64, 3, 3, 2);
 
-        // Shooter rail inner guide
-        g.setColor(WALL_COLOR);
-        g.setStroke(new BasicStroke(1f));
-        g.drawLine((int) PachinkoBallAnimator.SHOOTER_WALL_X, (int) PachinkoBallAnimator.SHOOTER_WALL_TOP_Y,
-                (int) PachinkoBallAnimator.SHOOTER_WALL_X, PachinkoBallAnimator.FIELD_BOTTOM - 4);
-
         // Out-hole drain strip at bottom
         g.setColor(new Color(0x09, 0x09, 0x0E));
         g.fillRect(12, PachinkoBallAnimator.FIELD_BOTTOM - 3, 88, 3);
@@ -190,19 +170,15 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
         // 4. Shoot lane indicator LEDs on lower-right side strip (2 lanes: LEFT / RIGHT)
         drawLaneIndicatorLed(g, st, tick);
 
-        // 5 & 6. Setting-adjusted nails, pockets, and front-glass balls (hidden during silent blackout!)
+        // 5 & 6. Translucent rails/stage/windmill, sprite pockets, 1x1 nails, and 2x2 balls (hidden during silent blackout!)
         if (st.phase != PachinkoState.Phase.BLACKOUT || st.phaseTicks >= 38) {
-            drawNailsAndPockets(g, snap);
-            for (PachinkoBall ball : snap.balls()) {
-                int bx = (int) Math.round(ball.x);
-                int by = (int) Math.round(ball.y);
-                g.setColor(BALL_SHADOW);
-                g.fillRect(bx - 1, by - 1, 3, 3);
-                g.setColor(BALL_BODY);
-                g.fillOval(bx - 1, by - 1, 3, 3);
-                g.setColor(BALL_SHINE);
-                g.fillRect(bx - 1, by - 1, 1, 1);
-            }
+            Shape prevBoardClip = g.getClip();
+            g.setClip(PLAYFIELD_CLIP);
+            PachinkoBoardArt.drawTranslucentRailsAndStage(g, REEL_VIEW_X, REEL_VIEW_Y, REEL_VIEW_W, REEL_VIEW_H, tick);
+            PachinkoBoardArt.drawPockets(g, snap.denchuOpen(), snap.attackerOpen(), tick);
+            PachinkoBoardArt.drawNails(g, snap.settingId());
+            PachinkoBoardArt.drawBalls(g, snap.balls());
+            g.setClip(prevBoardClip);
         }
 
         g.dispose();
@@ -1234,34 +1210,4 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
         g.fillOval(x + 3, y + 17, 6, 6);
     }
 
-    private void drawNailsAndPockets(Graphics2D g, PachinkoEngine.RenderSnapshot snap) {
-        for (PachinkoBallAnimator.Nail nail : PachinkoBallAnimator.nailsForSetting(snap.settingId())) {
-            int nx = (int) Math.round(nail.x());
-            int ny = (int) Math.round(nail.y());
-            if (nail.isInochi()) {
-                g.setColor(INOCHI_OUTER);
-                g.fillOval(nx - 1, ny - 1, 3, 3);
-                g.setColor(INOCHI_INNER);
-                g.fillRect(nx, ny, 1, 1);
-            } else {
-                g.setColor(NAIL_OUTER);
-                g.fillRect(nx - 1, ny - 1, 2, 2);
-                g.setColor(NAIL_INNER);
-                g.fillRect(nx - 1, ny - 1, 1, 1);
-            }
-        }
-
-        drawPocket(g, PachinkoBallAnimator.HESO_POCKET, HESO_FILL, true);
-        drawPocket(g, PachinkoBallAnimator.DENCHU_POCKET,
-                snap.denchuOpen() ? DENCHU_OPEN : DENCHU_CLOSED, snap.denchuOpen());
-        drawPocket(g, PachinkoBallAnimator.ATTACKER_POCKET,
-                snap.attackerOpen() ? ATTACKER_OPEN : ATTACKER_CLOSED, snap.attackerOpen());
-    }
-
-    private void drawPocket(Graphics2D g, PachinkoBallAnimator.PocketRect rect, Color fill, boolean highlight) {
-        g.setColor(fill);
-        g.fillRect((int) rect.x(), (int) rect.y(), (int) rect.width(), (int) rect.height());
-        g.setColor(highlight ? Color.WHITE : WALL_COLOR);
-        g.drawRect((int) rect.x(), (int) rect.y(), (int) rect.width(), (int) rect.height());
-    }
 }

@@ -7,7 +7,8 @@ import java.util.List;
 import java.util.random.RandomGenerator;
 
 /**
- * Scripted pachinko ball trajectory animator sized for a 128x128 (~55cm) board.
+ * Natural multi-bounce pachinko ball animator and realistic nail layout sized for a 128x128 board
+ * using a 2x2px ball scale (~11mm real pachinko ball).
  * Settings 1..6 visibly adjust Heso/Hakama/Yori nail placement and control Heso entry probability.
  */
 public class PachinkoBallAnimator {
@@ -21,7 +22,7 @@ public class PachinkoBallAnimator {
     public static final double ARCH_RADIUS = 53.0;
 
     public static final double SHOOTER_WALL_X = 11.0;
-    public static final double SHOOTER_WALL_TOP_Y = 48.0;
+    public static final double SHOOTER_WALL_TOP_Y = 42.0;
 
     public static final int MAX_ACTIVE_BALLS = 24;
 
@@ -41,81 +42,84 @@ public class PachinkoBallAnimator {
         OUT
     }
 
-    public static final PocketRect HESO_POCKET = new PocketRect(49, 103, 14, 8);
-    public static final PocketRect DENCHU_POCKET = new PocketRect(94, 68, 12, 8);
-    public static final PocketRect ATTACKER_POCKET = new PocketRect(92, 95, 14, 9);
+    // 2x2 ball scale pockets
+    public static final PocketRect HESO_POCKET = new PocketRect(51, 104, 10, 7);
+    public static final PocketRect DENCHU_POCKET = new PocketRect(95, 69, 9, 6);
+    public static final PocketRect ATTACKER_POCKET = new PocketRect(92, 96, 14, 6);
 
     @SuppressWarnings("unchecked")
     private static final List<Nail>[] NAILS_BY_SETTING = buildNailsBySetting();
 
-    private record TrajectoryPreset(double[][] waypoints, int durationTicks, HitType result) {
+    private record TrajectoryPreset(double[][] waypoints, int railEndIndex, int durationTicks, HitType result) {
     }
 
     private static final TrajectoryPreset[] LEFT_HESO_PRESETS = {
             new TrajectoryPreset(new double[][]{
-                    {7, 114}, {7, 54}, {13, 24}, {26, 13}, {20, 34}, {28, 50}, {24, 66}, {36, 80}, {46, 94}, {56, 106}
-            }, 26, HitType.HESO),
+                    {7, 116}, {7, 56}, {10, 26}, {22, 13}, {18, 28}, {15, 42}, {19, 56}, {18, 70}, {25, 84}, {39, 93}, {50, 99}, {56, 106}
+            }, 3, 28, HitType.HESO),
             new TrajectoryPreset(new double[][]{
-                    {7, 114}, {7, 52}, {15, 22}, {32, 12}, {25, 36}, {18, 55}, {30, 72}, {43, 88}, {55, 106}
-            }, 28, HitType.HESO),
+                    {7, 116}, {7, 54}, {11, 24}, {26, 12}, {21, 30}, {16, 48}, {20, 65}, {28, 82}, {44, 92}, {55, 106}
+            }, 3, 30, HitType.HESO),
             new TrajectoryPreset(new double[][]{
-                    {7, 114}, {7, 55}, {14, 26}, {24, 16}, {32, 40}, {26, 60}, {38, 76}, {50, 92}, {57, 106}
-            }, 25, HitType.HESO)
+                    {7, 116}, {7, 58}, {10, 28}, {20, 15}, {17, 34}, {22, 52}, {18, 68}, {26, 86}, {41, 96}, {56, 106}
+            }, 3, 27, HitType.HESO)
     };
 
     private static final TrajectoryPreset[] LEFT_OUT_PRESETS = {
             new TrajectoryPreset(new double[][]{
-                    {7, 114}, {7, 54}, {13, 25}, {25, 14}, {19, 38}, {24, 58}, {18, 82}, {24, 105}, {34, 120}
-            }, 27, HitType.OUT),
+                    {7, 116}, {7, 56}, {10, 26}, {22, 14}, {17, 34}, {15, 52}, {18, 69}, {15, 88}, {22, 106}, {32, 121}
+            }, 3, 29, HitType.OUT),
             new TrajectoryPreset(new double[][]{
-                    {7, 114}, {7, 52}, {15, 22}, {29, 13}, {22, 42}, {31, 64}, {26, 88}, {38, 108}, {44, 120}
-            }, 28, HitType.OUT),
+                    {7, 116}, {7, 54}, {11, 24}, {26, 12}, {21, 32}, {16, 54}, {22, 74}, {32, 94}, {43, 109}, {46, 121}
+            }, 3, 30, HitType.OUT),
             new TrajectoryPreset(new double[][]{
-                    {7, 114}, {7, 56}, {13, 28}, {22, 18}, {17, 46}, {22, 72}, {16, 96}, {22, 120}
-            }, 26, HitType.OUT),
+                    {7, 116}, {7, 58}, {10, 28}, {19, 16}, {15, 40}, {18, 62}, {14, 84}, {17, 104}, {24, 121}
+            }, 3, 28, HitType.OUT),
             new TrajectoryPreset(new double[][]{
-                    {7, 114}, {7, 53}, {14, 24}, {27, 14}, {34, 38}, {28, 62}, {42, 86}, {46, 106}, {47, 120}
-            }, 27, HitType.OUT)
+                    {7, 116}, {7, 55}, {11, 25}, {24, 13}, {19, 36}, {23, 58}, {34, 84}, {45, 98}, {48, 110}, {49, 121}
+            }, 3, 29, HitType.OUT)
     };
 
     private static final TrajectoryPreset[] RIGHT_DENCHU_PRESETS = {
             new TrajectoryPreset(new double[][]{
-                    {7, 114}, {7, 48}, {16, 18}, {42, 6}, {74, 7}, {96, 19}, {103, 42}, {99, 56}, {100, 72}
-            }, 22, HitType.DENCHU),
+                    {7, 116}, {7, 52}, {12, 22}, {36, 10}, {72, 10}, {96, 20}, {103, 38}, {99, 54}, {101, 63}, {99, 71}
+            }, 5, 24, HitType.DENCHU),
             new TrajectoryPreset(new double[][]{
-                    {7, 114}, {7, 48}, {17, 17}, {44, 6}, {76, 8}, {98, 22}, {101, 46}, {103, 58}, {99, 72}
-            }, 23, HitType.DENCHU)
+                    {7, 116}, {7, 50}, {13, 20}, {40, 9}, {75, 10}, {97, 22}, {102, 42}, {104, 56}, {100, 71}
+            }, 5, 25, HitType.DENCHU)
     };
 
     private static final TrajectoryPreset[] RIGHT_ATTACKER_PRESETS = {
             new TrajectoryPreset(new double[][]{
-                    {7, 114}, {7, 48}, {16, 18}, {42, 6}, {74, 7}, {96, 19}, {103, 44}, {99, 70}, {101, 86}, {99, 99}
-            }, 25, HitType.ATTACKER),
+                    {7, 116}, {7, 52}, {12, 22}, {36, 10}, {72, 10}, {96, 20}, {103, 40}, {99, 64}, {102, 82}, {99, 98}
+            }, 5, 27, HitType.ATTACKER),
             new TrajectoryPreset(new double[][]{
-                    {7, 114}, {7, 48}, {17, 17}, {44, 6}, {76, 8}, {97, 21}, {102, 48}, {97, 74}, {99, 88}, {98, 99}
-            }, 26, HitType.ATTACKER)
+                    {7, 116}, {7, 50}, {13, 20}, {40, 9}, {75, 10}, {97, 22}, {102, 46}, {98, 70}, {101, 86}, {98, 98}
+            }, 5, 28, HitType.ATTACKER)
     };
 
     private static final TrajectoryPreset[] RIGHT_OUT_PRESETS = {
             new TrajectoryPreset(new double[][]{
-                    {7, 114}, {7, 48}, {16, 18}, {42, 6}, {74, 7}, {96, 19}, {103, 46}, {96, 74}, {88, 98}, {82, 120}
-            }, 28, HitType.OUT),
+                    {7, 116}, {7, 52}, {12, 22}, {36, 10}, {72, 10}, {96, 20}, {103, 44}, {97, 72}, {88, 96}, {81, 121}
+            }, 5, 29, HitType.OUT),
             new TrajectoryPreset(new double[][]{
-                    {7, 114}, {7, 48}, {17, 17}, {44, 6}, {76, 8}, {98, 22}, {104, 50}, {94, 72}, {85, 96}, {79, 120}
-            }, 29, HitType.OUT)
+                    {7, 116}, {7, 50}, {13, 20}, {40, 9}, {75, 10}, {98, 23}, {104, 50}, {95, 76}, {85, 100}, {78, 121}
+            }, 5, 30, HitType.OUT)
     };
 
     private static final class AnimatedBall {
         final TrajectoryPreset preset;
         final double jitterX;
         final double jitterY;
+        final double bounceAmp;
         int elapsedTicks;
         final PachinkoBall view;
 
-        AnimatedBall(TrajectoryPreset preset, double jitterX, double jitterY) {
+        AnimatedBall(TrajectoryPreset preset, double jitterX, double jitterY, double bounceAmp) {
             this.preset = preset;
             this.jitterX = jitterX;
             this.jitterY = jitterY;
+            this.bounceAmp = bounceAmp;
             this.elapsedTicks = 0;
             this.view = new PachinkoBall(preset.waypoints()[0][0], preset.waypoints()[0][1], 0, 0);
         }
@@ -129,11 +133,33 @@ public class PachinkoBallAnimator {
             int idx = Math.min(segCount - 1, (int) scaled);
             double localT = scaled - idx;
 
-            double x = pts[idx][0] + (pts[idx + 1][0] - pts[idx][0]) * localT;
-            double y = pts[idx][1] + (pts[idx + 1][1] - pts[idx][1]) * localT;
-            double jitterWeight = Math.sin(Math.PI * t);
-            view.x = x + jitterX * jitterWeight;
-            view.y = y + jitterY * jitterWeight;
+            double x0 = pts[idx][0];
+            double y0 = pts[idx][1];
+            double x1 = pts[idx + 1][0];
+            double y1 = pts[idx + 1][1];
+
+            double x;
+            double y;
+            if (idx < preset.railEndIndex()) {
+                // Smooth acceleration along outer shooter rail
+                x = x0 + (x1 - x0) * localT;
+                y = y0 + (y1 - y0) * localT;
+            } else {
+                // Natural gravity-assisted fall with subtle nail-deflection hop arc between waypoints
+                double gravT = 0.65 * localT + 0.35 * localT * localT;
+                double hop = Math.sin(Math.PI * localT) * bounceAmp;
+                double lateralDeflect = Math.sin(Math.PI * localT) * (((idx & 1) == 0 ? 1.0 : -1.0) * 0.9);
+                x = x0 + (x1 - x0) * localT + lateralDeflect;
+                y = y0 + (y1 - y0) * gravT - hop;
+            }
+
+            double jitterWeight = (idx >= preset.railEndIndex()) ? Math.sin(Math.PI * t) : 0.0;
+            double nx = x + jitterX * jitterWeight;
+            double ny = y + jitterY * jitterWeight;
+            view.vx = nx - view.x;
+            view.vy = ny - view.y;
+            view.x = nx;
+            view.y = ny;
             view.ageTicks = elapsedTicks;
             return elapsedTicks >= preset.durationTicks();
         }
@@ -147,41 +173,51 @@ public class PachinkoBallAnimator {
         for (int s = 1; s <= PachinkoSpec.MAX_SETTING; s++) {
             PachinkoSpec.NailSetting ns = PachinkoSpec.nailSetting(s);
             List<Nail> list = new ArrayList<>();
-            // Upper crown (Ten-kugi)
-            list.add(new Nail(48, 10));
-            list.add(new Nail(56, 9));
-            list.add(new Nail(64, 10));
 
-            // Left approach (Yori-kugi: shifts inward toward Heso on higher settings)
+            // Upper crown (Ten-kugi) at 2x2 ball scale
+            list.add(new Nail(50, 11));
+            list.add(new Nail(56, 10));
+            list.add(new Nail(62, 11));
+
+            // Left shoulder & Yori-kugi (staggered 5-6px spacing around windmill at x=18, y=68)
             double yori = ns.yoriBiasX();
-            list.add(new Nail(16, 30));
-            list.add(new Nail(22 + yori * 0.5, 36));
-            list.add(new Nail(17, 46));
-            list.add(new Nail(24 + yori * 0.7, 54));
-            list.add(new Nail(16, 66));
-            list.add(new Nail(23 + yori, 76));
-            list.add(new Nail(18, 88));
-            list.add(new Nail(28 + yori, 94));
+            list.add(new Nail(14, 26));
+            list.add(new Nail(20 + yori * 0.4, 30));
+            list.add(new Nail(14, 38));
+            list.add(new Nail(21 + yori * 0.6, 43));
+            list.add(new Nail(14, 50));
+            list.add(new Nail(21 + yori * 0.8, 56));
+            list.add(new Nail(14, 62));
+            // Below windmill (y=68)
+            list.add(new Nail(15, 76));
+            list.add(new Nail(22 + yori, 79));
 
-            // Hakama funnel pair (dramatically widens on high settings, pinches on low settings)
+            // Michi-kugi (sloped guide rail of 5 nails leading toward Heso)
+            for (int i = 0; i < 5; i++) {
+                list.add(new Nail(24 + i * 4.5, 89 + i * 2.2));
+            }
+
+            // Hakama funnel pair (left & right around Heso)
             double spread = ns.hakamaSpread();
-            list.add(new Nail(38 - spread, 96));
-            list.add(new Nail(74 + spread, 96));
-            list.add(new Nail(41 - spread * 0.6, 104));
-            list.add(new Nail(71 + spread * 0.6, 104));
+            list.add(new Nail(44 - spread, 98));
+            list.add(new Nail(68 + spread, 98));
+            list.add(new Nail(46 - spread * 0.5, 104));
+            list.add(new Nail(66 + spread * 0.5, 104));
 
-            // Heso Inochi-kugi pair (primary visual tell for nail reading: 6px..22px gap!)
+            // Heso Inochi-kugi pair (3.0px..6.5px full gap for 2x2px ball scale)
             double gap = ns.inochiHalfGap();
-            list.add(new Nail(56.0 - gap, 101, true));
-            list.add(new Nail(56.0 + gap, 101, true));
+            list.add(new Nail(56.0 - gap, 102, true));
+            list.add(new Nail(56.0 + gap, 102, true));
 
-            // Right lane guide nails
-            list.add(new Nail(95, 30));
-            list.add(new Nail(102, 40));
-            list.add(new Nail(96, 52));
-            list.add(new Nail(103, 60));
-            list.add(new Nail(95, 84));
-            list.add(new Nail(103, 88));
+            // Right lane guide nails (Through -> Denchu -> Attacker)
+            list.add(new Nail(98, 28));
+            list.add(new Nail(104, 34));
+            list.add(new Nail(99, 44));
+            list.add(new Nail(104, 52));
+            list.add(new Nail(98, 60));
+            list.add(new Nail(104, 64));
+            list.add(new Nail(98, 82));
+            list.add(new Nail(104, 88));
 
             result[s - 1] = Collections.unmodifiableList(list);
         }
@@ -219,9 +255,10 @@ public class PachinkoBallAnimator {
             return false;
         }
         TrajectoryPreset preset = choosePreset(lane, settingId, denchuOpen, attackerOpen, rng);
-        double jx = (rng.nextDouble() - 0.5) * 3.0;
-        double jy = (rng.nextDouble() - 0.5) * 2.0;
-        activeBalls.add(new AnimatedBall(preset, jx, jy));
+        double jx = (rng.nextDouble() - 0.5) * 1.8;
+        double jy = (rng.nextDouble() - 0.5) * 1.2;
+        double bounceAmp = 1.2 + rng.nextDouble() * 1.4;
+        activeBalls.add(new AnimatedBall(preset, jx, jy, bounceAmp));
         return true;
     }
 
