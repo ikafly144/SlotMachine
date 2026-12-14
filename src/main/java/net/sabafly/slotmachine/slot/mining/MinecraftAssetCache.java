@@ -44,6 +44,8 @@ public final class MinecraftAssetCache {
     private static volatile @Nullable BufferedImage blockDeepslate;
     private static volatile @Nullable BufferedImage blockNetherrack;
     private static volatile Map<MiningPachinkoSpec.OreResult, BufferedImage> oreTextures = Map.of();
+    private static volatile Map<MiningPachinkoSpec.OreResult, BufferedImage> deepslateOreTextures = Map.of();
+    private static volatile @Nullable BufferedImage oreNetherGold;
     private static volatile BufferedImage[] crackTextures = new BufferedImage[5];
     private static volatile Map<MiningPachinkoSpec.CaveBiome, BufferedImage> biomeScenes = Map.of();
     private static volatile Map<MiningPachinkoSpec.StructureReach, BufferedImage> structureScenes = Map.of();
@@ -66,6 +68,22 @@ public final class MinecraftAssetCache {
     }
 
     public static @Nullable BufferedImage getOre(MiningPachinkoSpec.OreResult ore) {
+        return oreTextures.get(ore);
+    }
+
+    public static @Nullable BufferedImage getOre(MiningPachinkoSpec.Mode mode, MiningPachinkoSpec.OreResult ore) {
+        if (mode == MiningPachinkoSpec.Mode.NETHER_LT) {
+            if (ore == MiningPachinkoSpec.OreResult.ANCIENT_DEBRIS) {
+                return oreTextures.get(MiningPachinkoSpec.OreResult.ANCIENT_DEBRIS);
+            }
+            return oreNetherGold != null ? oreNetherGold : oreTextures.get(MiningPachinkoSpec.OreResult.GOLD);
+        }
+        if (mode == MiningPachinkoSpec.Mode.DEEPSLATE_RUSH) {
+            BufferedImage dsOre = deepslateOreTextures.get(ore);
+            if (dsOre != null) {
+                return dsOre;
+            }
+        }
         return oreTextures.get(ore);
     }
 
@@ -127,6 +145,8 @@ public final class MinecraftAssetCache {
         String[] paths = {
                 "stone", "deepslate", "netherrack",
                 "coal_ore", "iron_ore", "lapis_ore", "redstone_ore", "gold_ore", "diamond_ore", "ancient_debris_side",
+                "deepslate_coal_ore", "deepslate_iron_ore", "deepslate_lapis_ore",
+                "deepslate_redstone_ore", "deepslate_gold_ore", "deepslate_diamond_ore", "nether_gold_ore",
                 "destroy_stage_1", "destroy_stage_3", "destroy_stage_5", "destroy_stage_7", "destroy_stage_9",
                 "dripstone_block", "pointed_dripstone_down_tip", "pointed_dripstone_down_frustum",
                 "moss_block", "cave_vines_lit", "glow_lichen",
@@ -167,6 +187,13 @@ public final class MinecraftAssetCache {
         saveIfPresent(cacheDir, "ore_gold.png", raw.get("gold_ore"));
         saveIfPresent(cacheDir, "ore_diamond.png", raw.get("diamond_ore"));
         saveIfPresent(cacheDir, "ore_ancient_debris.png", raw.get("ancient_debris_side"));
+        saveIfPresent(cacheDir, "ore_deepslate_coal.png", raw.get("deepslate_coal_ore"));
+        saveIfPresent(cacheDir, "ore_deepslate_iron.png", raw.get("deepslate_iron_ore"));
+        saveIfPresent(cacheDir, "ore_deepslate_lapis.png", raw.get("deepslate_lapis_ore"));
+        saveIfPresent(cacheDir, "ore_deepslate_redstone.png", raw.get("deepslate_redstone_ore"));
+        saveIfPresent(cacheDir, "ore_deepslate_gold.png", raw.get("deepslate_gold_ore"));
+        saveIfPresent(cacheDir, "ore_deepslate_diamond.png", raw.get("deepslate_diamond_ore"));
+        saveIfPresent(cacheDir, "ore_nether_gold.png", raw.get("nether_gold_ore"));
 
         saveIfPresent(cacheDir, "crack_0.png", raw.get("destroy_stage_1"));
         saveIfPresent(cacheDir, "crack_1.png", raw.get("destroy_stage_3"));
@@ -207,6 +234,19 @@ public final class MinecraftAssetCache {
         putIfNotNull(ores, MiningPachinkoSpec.OreResult.DIAMOND, readCached(cacheDir, "ore_diamond.png"));
         putIfNotNull(ores, MiningPachinkoSpec.OreResult.ANCIENT_DEBRIS, readCached(cacheDir, "ore_ancient_debris.png"));
 
+        Map<MiningPachinkoSpec.OreResult, BufferedImage> dsOres = new EnumMap<>(MiningPachinkoSpec.OreResult.class);
+        putIfNotNull(dsOres, MiningPachinkoSpec.OreResult.COAL, readCached(cacheDir, "ore_deepslate_coal.png"));
+        putIfNotNull(dsOres, MiningPachinkoSpec.OreResult.IRON, readCached(cacheDir, "ore_deepslate_iron.png"));
+        putIfNotNull(dsOres, MiningPachinkoSpec.OreResult.LAPIS, readCached(cacheDir, "ore_deepslate_lapis.png"));
+        putIfNotNull(dsOres, MiningPachinkoSpec.OreResult.REDSTONE, readCached(cacheDir, "ore_deepslate_redstone.png"));
+        putIfNotNull(dsOres, MiningPachinkoSpec.OreResult.GOLD, readCached(cacheDir, "ore_deepslate_gold.png"));
+        putIfNotNull(dsOres, MiningPachinkoSpec.OreResult.DIAMOND, readCached(cacheDir, "ore_deepslate_diamond.png"));
+        putIfNotNull(dsOres, MiningPachinkoSpec.OreResult.ANCIENT_DEBRIS, readCached(cacheDir, "ore_ancient_debris.png"));
+        BufferedImage netherGold = readCached(cacheDir, "ore_nether_gold.png");
+        if (dsOres.isEmpty() || netherGold == null) {
+            return false;
+        }
+
         BufferedImage[] cracks = new BufferedImage[5];
         for (int i = 0; i < 5; i++) {
             cracks[i] = readCached(cacheDir, "crack_" + i + ".png");
@@ -226,6 +266,8 @@ public final class MinecraftAssetCache {
         blockDeepslate = ds;
         blockNetherrack = nr;
         oreTextures = ores;
+        deepslateOreTextures = dsOres;
+        oreNetherGold = netherGold;
         crackTextures = cracks;
         biomeScenes = biomes;
         structureScenes = structs;
@@ -241,6 +283,8 @@ public final class MinecraftAssetCache {
         blockDeepslate = null;
         blockNetherrack = null;
         oreTextures = Map.of();
+        deepslateOreTextures = Map.of();
+        oreNetherGold = null;
         crackTextures = new BufferedImage[5];
         biomeScenes = Map.of();
         structureScenes = Map.of();

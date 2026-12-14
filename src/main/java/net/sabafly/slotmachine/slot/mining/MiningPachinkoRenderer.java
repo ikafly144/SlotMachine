@@ -303,8 +303,11 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
             }
         }
 
-        // Front target block sprite (fades back in smoothly during REACH_REVEAL return)
+        // Front target block sprite (hidden during STRUCTURE_SP, PUSH_CHANCE over structure, and REACH_REVEAL start)
+        boolean structureDuringPush = s.phase == MiningPachinkoState.Phase.PUSH_CHANCE
+                && s.currentStructure != MiningPachinkoSpec.StructureReach.NONE;
         boolean hideGenericBlock = (s.phase == MiningPachinkoState.Phase.STRUCTURE_SP && s.pickaxeDropTicks == 0)
+                || structureDuringPush
                 || (s.phase == MiningPachinkoState.Phase.REACH_REVEAL && reachFadeReturn <= 0.01f);
         if (!hideGenericBlock) {
             if (s.phase == MiningPachinkoState.Phase.REACH_REVEAL) {
@@ -319,13 +322,18 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
 
         // Phase-specific overlays
         switch (s.phase) {
-            case STRUCTURE_SP -> drawStructureOverlay(g, s, tick);
+            case STRUCTURE_SP -> drawStructureOverlay(g, s, tick, false);
             case REACH_REVEAL -> drawReachRevealOverlay(g, s, tick, reachFadeReturn);
             case PSEUDO_CONTINUE -> drawPseudoOverlay(g, s);
             case TNT_REVIVAL -> drawTntRevivalOverlay(g, s);
             case BONUS_JUDGE -> drawBonusJudgeOverlay(g, s, tick);
             case LT_PROMOTE -> drawLtPromoteOverlay(g, tick);
-            case PUSH_CHANCE -> drawPushButtonOverlay(g, tick);
+            case PUSH_CHANCE -> {
+                if (structureDuringPush) {
+                    drawStructureOverlay(g, s, tick, true);
+                }
+                drawPushButtonOverlay(g, tick);
+            }
             default -> {
             }
         }
@@ -393,9 +401,15 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
         };
     }
 
-    private @Nullable BufferedImage oreSpriteFor(MiningPachinkoSpec.OreResult ore) {
-        BufferedImage cached = MinecraftAssetCache.getOre(ore);
-        return cached != null ? cached : ORE_SPRITES.get(ore);
+    private @Nullable BufferedImage oreSpriteFor(MiningPachinkoSpec.Mode mode, MiningPachinkoSpec.OreResult ore) {
+        BufferedImage cached = MinecraftAssetCache.getOre(mode, ore);
+        if (cached != null) {
+            return cached;
+        }
+        if (mode == MiningPachinkoSpec.Mode.NETHER_LT && ore != MiningPachinkoSpec.OreResult.ANCIENT_DEBRIS) {
+            return ORE_SPRITES.get(MiningPachinkoSpec.OreResult.GOLD);
+        }
+        return ORE_SPRITES.get(ore);
     }
 
     private @Nullable BufferedImage crackSpriteFor(int stage) {
@@ -545,7 +559,7 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
                 || s.phase == MiningPachinkoState.Phase.JACKPOT_END
                 || (s.phase == MiningPachinkoState.Phase.TNT_REVIVAL && s.phaseTicks >= 20);
         if (showOre && s.currentOre != MiningPachinkoSpec.OreResult.STONE) {
-            BufferedImage oreSprite = oreSpriteFor(s.currentOre);
+            BufferedImage oreSprite = oreSpriteFor(s.mode, s.currentOre);
             if (oreSprite != null) {
                 g.drawImage(oreSprite, bx, by, size, size, null);
             }
@@ -665,19 +679,20 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
         }
     }
 
-    private void drawStructureOverlay(Graphics2D g, MiningPachinkoState s, long tick) {
-        if (s.pickaxeDropTicks > 0) {
+    private void drawStructureOverlay(Graphics2D g, MiningPachinkoState s, long tick, boolean forceFinalStage) {
+        if (!forceFinalStage && s.pickaxeDropTicks > 0) {
             // Wait for pickaxe mechanism slam & retreat before revealing the structure scene
             return;
         }
         BufferedImage structImg = structureSpriteFor(s.currentStructure);
-        double reveal = sceneRevealProgress(s);
+        double reveal = forceFinalStage ? 1.0 : sceneRevealProgress(s);
         if (structImg != null) {
             drawEmergingSprite(g, structImg, reveal);
         }
 
         int dur = s.mode.isRush() ? 34 : 54;
-        int stageIdx = (s.phaseTicks < dur / 3) ? 0 : ((s.phaseTicks < (dur * 2) / 3) ? 1 : 2);
+        int stageIdx = forceFinalStage ? 2
+                : ((s.phaseTicks < dur / 3) ? 0 : ((s.phaseTicks < (dur * 2) / 3) ? 1 : 2));
         int cx = LCD_X + LCD_W / 2;
         int cy = LCD_Y + 37;
         boolean pulse = ((tick / 2) % 2 == 0);
@@ -764,7 +779,7 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
                     g.fillRect(cx - 14, cy - 14, 28, 28);
                     g.setColor(pulse ? new Color(0x38, 0xBD, 0xF8) : new Color(0x06, 0xB6, 0xD4));
                     g.drawRect(cx - 14, cy - 14, 28, 28);
-                    BufferedImage dia = oreSpriteFor(MiningPachinkoSpec.OreResult.DIAMOND);
+                    BufferedImage dia = oreSpriteFor(s.mode, MiningPachinkoSpec.OreResult.DIAMOND);
                     if (dia != null) {
                         g.drawImage(dia, cx - 11, cy - 11, 22, 22, null);
                     }

@@ -57,8 +57,8 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
 
     static final double HANDLE_OFFSET_RATIO = 0.36;
     static final double MECH_PIVOT_X = -0.49;
-    static final double MECH_PIVOT_Y = 0.10;
-    static final double HAND_PIVOT_X = 0.09;
+    static final double MECH_PIVOT_Y = 0.1390625;
+    static final double HAND_PIVOT_X = 0.1290625;
     static final double HAND_PIVOT_Y = -0.17;
     static final double EDGE_PARTICLE_FORWARD = 0.03;
     private static final double[][] EDGE_SPAWN_POINTS = {
@@ -954,7 +954,7 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
     }
 
     private MiningPachinkoStaging.ReserveEntry drawAndStageReserve(RandomGenerator rng, MiningPachinkoSpec.Mode drawMode) {
-        if (debug && debugForce != null) {
+        if (debugForce != null) {
             DebugForce f = debugForce;
             if (f != DebugForce.RESULT_TNT_REVIVAL) {
                 debugForce = null;
@@ -1121,6 +1121,17 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
         }
         if (next == null) {
             return;
+        }
+
+        if (debugForce != null) {
+            DebugForce f = debugForce;
+            if (f != DebugForce.RESULT_TNT_REVIVAL) {
+                debugForce = null;
+                next = buildForcedReserve(f, state.mode);
+                triggerSakibareIfPresent(next, context);
+            } else if (state.mode.isRush()) {
+                next = buildForcedReserve(f, state.mode);
+            }
         }
 
         state.gameCount++;
@@ -1545,7 +1556,7 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
             state.stRemaining = Math.max(0, state.stRemaining - 1);
             if (state.stRemaining == 0) {
                 // Rare result-screen TNT revival (~4% or forced)
-                boolean forceResultRevive = debug && debugForce == DebugForce.RESULT_TNT_REVIVAL;
+                boolean forceResultRevive = debugForce == DebugForce.RESULT_TNT_REVIVAL;
                 if (forceResultRevive) {
                     debugForce = null;
                 }

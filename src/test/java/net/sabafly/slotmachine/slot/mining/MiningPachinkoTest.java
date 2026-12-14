@@ -559,7 +559,7 @@ class MiningPachinkoTest {
                 "Idle pickaxe_mech should sit cleanly near left edge");
         assertEquals("diamond_pickaxe", idleMechA.itemKey(), "Normal mode mech should stay fixed luxury diamond_pickaxe");
         assertEquals("wooden_pickaxe", idleHand.itemKey(), "hand_pickaxe should independently reflect currentPickaxe tier");
-        assertTrue(idleHand.rightOffset() > 0.05 && idleHand.rightOffset() < 0.20
+        assertTrue(idleHand.rightOffset() > 0.10 && idleHand.rightOffset() < 0.24
                         && idleHand.upOffset() > -0.15 && idleHand.upOffset() < -0.02,
                 "3D hand_pickaxe should sit inside LCD bottom-right clear of Denchu");
 
@@ -786,6 +786,8 @@ class MiningPachinkoTest {
             String[] entries = {
                     "stone", "deepslate", "netherrack",
                     "coal_ore", "iron_ore", "lapis_ore", "redstone_ore", "gold_ore", "diamond_ore", "ancient_debris_side",
+                    "deepslate_coal_ore", "deepslate_iron_ore", "deepslate_lapis_ore",
+                    "deepslate_redstone_ore", "deepslate_gold_ore", "deepslate_diamond_ore", "nether_gold_ore",
                     "destroy_stage_1", "destroy_stage_3", "destroy_stage_5", "destroy_stage_7", "destroy_stage_9",
                     "dripstone_block", "moss_block", "amethyst_block", "oak_planks", "obsidian", "sculk"
             };
@@ -810,6 +812,16 @@ class MiningPachinkoTest {
             assertTrue(MinecraftAssetCache.isLoaded());
             assertNotNull(MinecraftAssetCache.getBlock(MiningPachinkoSpec.Mode.OVERWORLD_NORMAL));
             assertNotNull(MinecraftAssetCache.getOre(MiningPachinkoSpec.OreResult.DIAMOND));
+            BufferedImage normalDia = MinecraftAssetCache.getOre(MiningPachinkoSpec.Mode.OVERWORLD_NORMAL, MiningPachinkoSpec.OreResult.DIAMOND);
+            BufferedImage deepDia = MinecraftAssetCache.getOre(MiningPachinkoSpec.Mode.DEEPSLATE_RUSH, MiningPachinkoSpec.OreResult.DIAMOND);
+            BufferedImage netherOre = MinecraftAssetCache.getOre(MiningPachinkoSpec.Mode.NETHER_LT, MiningPachinkoSpec.OreResult.DIAMOND);
+            BufferedImage netherGold = MinecraftAssetCache.getOre(MiningPachinkoSpec.Mode.NETHER_LT, MiningPachinkoSpec.OreResult.GOLD);
+            assertNotNull(deepDia);
+            assertNotNull(netherOre);
+            assertNotEquals(normalDia.getRGB(0, 0), deepDia.getRGB(0, 0),
+                    "Deepslate mode should return deepslate ore variant");
+            assertEquals(netherGold.getRGB(0, 0), netherOre.getRGB(0, 0),
+                    "Nether mode should return nether_gold_ore for standard ores");
             assertNotNull(MinecraftAssetCache.getCrack(4));
             assertEquals(80, MinecraftAssetCache.getBiome(MiningPachinkoSpec.CaveBiome.AMETHYST_GEODE).getWidth());
             assertEquals(70, MinecraftAssetCache.getStructure(MiningPachinkoSpec.StructureReach.ANCIENT_CITY).getHeight());
@@ -943,5 +955,104 @@ class MiningPachinkoTest {
         }
         assertEquals(MiningPachinkoState.Phase.PUSH_CHANCE, dwellEng.getStateSnapshot().phase,
                 "STRUCTURE_SP should transition to PUSH_CHANCE after post-climax dwell completes");
+        // PUSH_CHANCE over structure renders cleanly with structure backdrop intact
+        assertEquals(128 * 128, renderer.render(dwellEng, 120L, -1, -1).length);
+    }
+
+    @Test
+    void allSevenDebugForceFlagsWorkWithoutVisualDebugToggle() {
+        Random rng = new Random(909L);
+
+        // Verify all 6 immediate spin-forcing flags with debug == false AND an already-queued dummy reserve
+        for (MiningPachinkoEngine.DebugForce flag : new MiningPachinkoEngine.DebugForce[]{
+                MiningPachinkoEngine.DebugForce.RUSH_ENTRY_3R,
+                MiningPachinkoEngine.DebugForce.GOLD_RUSH_6R,
+                MiningPachinkoEngine.DebugForce.DIAMOND_LT_10R,
+                MiningPachinkoEngine.DebugForce.SAKIBARE_HIT,
+                MiningPachinkoEngine.DebugForce.PSEUDO3_HIT,
+                MiningPachinkoEngine.DebugForce.TNT_REVIVAL_HIT
+        }) {
+            MiningPachinkoState st = new MiningPachinkoState();
+            st.coin = 250;
+            st.lockedBallsPerMedal = 5;
+            st.mode = (flag == MiningPachinkoEngine.DebugForce.GOLD_RUSH_6R || flag == MiningPachinkoEngine.DebugForce.DIAMOND_LT_10R)
+                    ? MiningPachinkoSpec.Mode.DEEPSLATE_RUSH : MiningPachinkoSpec.Mode.OVERWORLD_NORMAL;
+            st.stRemaining = st.mode.isRush() ? 20 : 0;
+            // Pre-queue a plain miss reserve so we confirm tryStartNextSpin also honors debugForce!
+            MiningPachinkoStaging.ReserveEntry dummyMiss = new MiningPachinkoStaging.ReserveEntry(
+                    false, false, MiningPachinkoSpec.BonusType.NONE,
+                    MiningPachinkoStaging.ReserveColor.WHITE, false, 0,
+                    MiningPachinkoSpec.PickaxeTier.STONE, MiningPachinkoSpec.CaveBiome.NONE,
+                    MiningPachinkoSpec.StructureReach.NONE, MiningPachinkoSpec.OreResult.STONE,
+                    false, false, 3, st.mode
+            );
+            if (st.mode.isRush()) {
+                st.denchuReserves.add(dummyMiss);
+            } else {
+                st.hesoReserves.add(dummyMiss);
+            }
+            MiningPachinkoEngine eng = new MiningPachinkoEngine(
+                    MiningPachinkoMachineType.ID, 3, st, new SlotStats(), () -> 5
+            );
+            assertFalse(eng.isDebug(), "Visual debug overlay intentionally OFF");
+            eng.setDebugForce(flag);
+
+            RecordingContext ctx = new RecordingContext();
+            boolean hitJackpot = false;
+            boolean sawTnt = false;
+            boolean sawPseudo3 = false;
+            for (long t = 0; t < 600; t++) {
+                eng.tickWithRandom(t, rng, ctx);
+                MiningPachinkoState cur = eng.getStateSnapshot();
+                if (cur.phase == MiningPachinkoState.Phase.PUSH_CHANCE) {
+                    eng.handleClick(45, 65, false, t * 50, ctx);
+                }
+                if (cur.phase == MiningPachinkoState.Phase.TNT_REVIVAL) sawTnt = true;
+                if (cur.pseudoStep >= 3) sawPseudo3 = true;
+                if (eng.isJackpotPhase() || cur.phase == MiningPachinkoState.Phase.BONUS_JUDGE) {
+                    hitJackpot = true;
+                    break;
+                }
+            }
+            assertTrue(hitJackpot, "DebugForce " + flag + " must trigger jackpot even when debug==false");
+            assertNull(eng.getDebugFlagName(), "DebugForce " + flag + " should auto-clear after consumption");
+            if (flag == MiningPachinkoEngine.DebugForce.SAKIBARE_HIT) {
+                assertTrue(ctx.playedSounds.contains(SlotSound.MINING_SAKIBARE), "SAKIBARE_HIT must play MINING_SAKIBARE");
+            }
+            if (flag == MiningPachinkoEngine.DebugForce.TNT_REVIVAL_HIT) {
+                assertTrue(sawTnt, "TNT_REVIVAL_HIT must pass through TNT_REVIVAL");
+            }
+            if (flag == MiningPachinkoEngine.DebugForce.PSEUDO3_HIT) {
+                assertTrue(sawPseudo3, "PSEUDO3_HIT must reach pseudoStep 3");
+            }
+        }
+
+        // Verify 7th flag: RESULT_TNT_REVIVAL with debug == false
+        MiningPachinkoState resSt = new MiningPachinkoState();
+        resSt.coin = 250;
+        resSt.lockedBallsPerMedal = 5;
+        resSt.mode = MiningPachinkoSpec.Mode.DEEPSLATE_RUSH;
+        resSt.stRemaining = 1;
+        resSt.denchuReserves.add(new MiningPachinkoStaging.ReserveEntry(
+                false, false, MiningPachinkoSpec.BonusType.NONE,
+                MiningPachinkoStaging.ReserveColor.WHITE, false, 0,
+                MiningPachinkoSpec.PickaxeTier.IRON, MiningPachinkoSpec.CaveBiome.NONE,
+                MiningPachinkoSpec.StructureReach.NONE, MiningPachinkoSpec.OreResult.STONE,
+                false, false, 3, MiningPachinkoSpec.Mode.DEEPSLATE_RUSH
+        ));
+        MiningPachinkoEngine resEng = new MiningPachinkoEngine(
+                MiningPachinkoMachineType.ID, 3, resSt, new SlotStats(), () -> 5
+        );
+        resEng.setDebugForce(MiningPachinkoEngine.DebugForce.RESULT_TNT_REVIVAL);
+        RecordingContext resCtx = new RecordingContext();
+        boolean sawResTnt = false;
+        for (long t = 0; t < 400; t++) {
+            resEng.tickWithRandom(t, rng, resCtx);
+            if (resEng.getStateSnapshot().phase == MiningPachinkoState.Phase.TNT_REVIVAL) {
+                sawResTnt = true;
+                break;
+            }
+        }
+        assertTrue(sawResTnt, "RESULT_TNT_REVIVAL must work even when debug==false");
     }
 }
