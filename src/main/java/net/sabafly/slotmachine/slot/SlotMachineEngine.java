@@ -49,6 +49,14 @@ public interface SlotMachineEngine {
         return false;
     }
 
+    default boolean isBallCurrency() {
+        return false;
+    }
+
+    default int getDataCounterPageCount() {
+        return 2;
+    }
+
     default void resetStats() {
     }
 

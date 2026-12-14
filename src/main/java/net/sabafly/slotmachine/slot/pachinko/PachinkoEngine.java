@@ -646,9 +646,17 @@ public class PachinkoEngine implements SlotMachineEngine {
     }
 
     private long currentHeldMedals() {
-        long rate = Math.max(1L, getBallsPerMedal());
-        long currentBalls = state.coin + state.tray + state.payOut + animator.activeBallCount();
-        return currentBalls / rate;
+        return state.coin + state.tray + state.payOut + animator.activeBallCount();
+    }
+
+    @Override
+    public boolean isBallCurrency() {
+        return true;
+    }
+
+    @Override
+    public int getDataCounterPageCount() {
+        return 3;
     }
 
     @Override
@@ -717,40 +725,27 @@ public class PachinkoEngine implements SlotMachineEngine {
             state.coin += active;
         }
 
-        long rate = getBallsPerMedal();
         long totalBalls = state.coin + state.tray;
-        long wholeMedals = totalBalls / rate;
-        long ballsToDeduct = wholeMedals * rate;
+        long trayDeducted = state.tray;
+        long creditDeducted = state.coin;
 
-        long trayDeducted = Math.min(state.tray, ballsToDeduct);
-        long remainingToDeduct = ballsToDeduct - trayDeducted;
-        long creditDeducted = Math.min(state.coin, remainingToDeduct);
-
-        state.tray -= trayDeducted;
-        state.coin -= creditDeducted;
-        if (!hasAnyBallBalance()) {
-            state.lockedBallsPerMedal = 0;
+        state.tray = 0;
+        state.coin = 0;
+        state.lockedBallsPerMedal = 0;
+        if (totalBalls > 0) {
+            stats.totalPayOut += totalBalls;
         }
-        if (wholeMedals > 0) {
-            stats.totalPayOut += wholeMedals;
-        }
-        return new CashoutResult(wholeMedals, creditDeducted, trayDeducted, state.gameCount);
+        return new CashoutResult(totalBalls, creditDeducted, trayDeducted, state.gameCount);
     }
 
     @Override
     public synchronized void restoreCashedOutCoins(long creditAmount, long trayAmount) {
-        long rate = getBallsPerMedal();
         long restoredBalls = Math.max(0L, creditAmount) + Math.max(0L, trayAmount);
-        restoreCashedOutCoins(creditAmount, trayAmount, restoredBalls / rate);
+        restoreCashedOutCoins(creditAmount, trayAmount, restoredBalls);
     }
 
     @Override
     public synchronized void restoreCashedOutCoins(long creditAmount, long trayAmount, long cashedOutMedals) {
-        long restoredBalls = Math.max(0L, creditAmount) + Math.max(0L, trayAmount);
-        if (restoredBalls > 0 && state.lockedBallsPerMedal <= 0) {
-            long inferredRate = cashedOutMedals > 0 ? Math.max(1L, restoredBalls / cashedOutMedals) : getBallsPerMedal();
-            state.lockedBallsPerMedal = (int) Math.min(Integer.MAX_VALUE, inferredRate);
-        }
         if (creditAmount > 0) {
             state.coin += creditAmount;
         }
@@ -922,6 +917,9 @@ public class PachinkoEngine implements SlotMachineEngine {
         if (state.shooting && (tick - lastLaunchTick) >= LAUNCH_INTERVAL_TICKS) {
             if (consumeOneBall()) {
                 if (animator.launchBall(state.shootLane, settingId, denchuOpen, attackerOpen, rng)) {
+                    if (state.mode == PachinkoState.Mode.NORMAL && !isJackpotPhase()) {
+                        stats.normalBallsSpent++;
+                    }
                     lastLaunchTick = tick;
                     context.playSound(SlotSound.PACHINKO_LAUNCH);
                     // Left-shoot warning when shooting right during normal mode!
@@ -1562,12 +1560,16 @@ public class PachinkoEngine implements SlotMachineEngine {
         state.leftShootWarningTicks = 0;
         state.rightShootGuideTicks = 60;
 
+        long hitGames = state.gamesSinceLastBonus;
+        boolean isRushHit = state.currentSpinRounds >= PachinkoSpec.BIG_ROUNDS || state.currentSpinEnterSt;
+        boolean continuesChain = state.rushStreak >= 1;
         state.gamesSinceLastBonus = 0;
         stats.totalBonusCount++;
-        stats.recordSlumpPoint(stats.totalGameCount, getNetProfitMedals(), true);
-        if (state.currentSpinRounds >= PachinkoSpec.BIG_ROUNDS) {
+        if (isRushHit) {
             stats.totalBigBonusCount++;
         }
+        stats.recordHit(hitGames, isRushHit, continuesChain);
+        stats.recordSlumpPoint(stats.totalGameCount, getNetProfitMedals(), true);
         state.rushStreak++;
         boolean promote = state.currentSpinPromote && state.currentSpinRounds >= PachinkoSpec.BIG_ROUNDS;
         state.jackpotTotalRounds = promote ? PachinkoSpec.SMALL_ROUNDS : state.currentSpinRounds;
@@ -1713,6 +1715,9 @@ public class PachinkoEngine implements SlotMachineEngine {
         state.gameCount++;
         state.gamesSinceLastBonus++;
         stats.totalGameCount++;
+        if (!consumesSt) {
+            stats.normalGameCount++;
+        }
         stats.recordSlumpPoint(stats.totalGameCount, getNetProfitMedals(), false);
         state.currentSpinConsumesSt = consumesSt;
 

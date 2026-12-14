@@ -174,7 +174,7 @@ class DataCounterAndTallModeTest {
 
         pachinko.resetStats();
         assertEquals(0L, pachinko.getNetProfitMedals());
-        assertEquals(5L, pachinko.getStatsSnapshot().baselineMedals);
+        assertEquals(25L, pachinko.getStatsSnapshot().baselineMedals);
 
         pachinko.resetRam();
         assertEquals(0L, pachinko.getGamesSinceLastBonus());
@@ -213,5 +213,55 @@ class DataCounterAndTallModeTest {
         engine.resetStats();
         assertEquals(0L, engine.getStatsSnapshot().totalGameCount);
         assertTrue(engine.getStatsSnapshot().slumpHistory.isEmpty());
+    }
+
+    @Test
+    void pachinkoDataCounterRendersThreeDistinctPagesAndPersistsHitHistory() {
+        PachinkoMachineType pType = new PachinkoMachineType(() -> 5);
+        SlotStats stats = new SlotStats();
+        stats.totalPayIn = 2500L;
+        stats.totalPayOut = 6250L;
+        stats.totalGameCount = 310L;
+        stats.totalBonusCount = 4;
+        stats.totalBigBonusCount = 3;
+        stats.normalGameCount = 190L;
+        stats.normalBallsSpent = 2500L;
+        stats.recordHit(145L, true, false);
+        stats.recordHit(18L, true, true);
+        stats.recordHit(22L, true, true);
+        stats.recordHit(95L, false, false);
+        stats.recordSlumpPoint(0L, 0L, true);
+        stats.recordSlumpPoint(145L, -2200L, true);
+        stats.recordSlumpPoint(310L, 3750L, true);
+
+        String json = stats.serializeHistoryJson();
+        SlotStats restored = new SlotStats();
+        restored.loadHistoryJson(json);
+        assertEquals(4, restored.hitHistory.size());
+        assertEquals(3, restored.maxChainCount);
+        assertEquals(1, restored.currentChainCount);
+        assertEquals(19.0, restored.getRotationRatePer250Balls(), 0.01);
+
+        PachinkoEngine engine = (PachinkoEngine) pType.createEngine(3, 120L, 0L, 0L, 30L, null, restored);
+        assertTrue(engine.isBallCurrency());
+        assertEquals(3, engine.getDataCounterPageCount());
+
+        DataCounterRenderer renderer = new DataCounterRenderer();
+        byte[] p0 = renderer.render(pType, engine, 10L, 0);
+        byte[] p1 = renderer.render(pType, engine, 10L, 1);
+        byte[] p2 = renderer.render(pType, engine, 10L, 2);
+
+        assertEquals(128 * 128, p0.length);
+        assertEquals(128 * 128, p1.length);
+        assertEquals(128 * 128, p2.length);
+        assertFalse(Arrays.equals(p0, p1));
+        assertFalse(Arrays.equals(p1, p2));
+        assertFalse(Arrays.equals(p0, p2));
+
+        // Empty hit history still renders page 2 cleanly
+        engine.resetStats();
+        byte[] emptyP2 = renderer.render(pType, engine, 10L, 2);
+        assertEquals(128 * 128, emptyP2.length);
+        assertFalse(Arrays.equals(p2, emptyP2));
     }
 }

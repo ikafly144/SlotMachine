@@ -5,6 +5,7 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.sabafly.slotmachine.config.MessageService;
+import net.sabafly.slotmachine.service.BallService;
 import net.sabafly.slotmachine.service.MedalService;
 import net.sabafly.slotmachine.service.PrizeService;
 import net.sabafly.slotmachine.service.TicketService;
@@ -25,14 +26,22 @@ import java.util.List;
 import java.util.Map;
 
 public class PrizeMenu extends BaseMenu {
+    public enum CurrencyMode {
+        MEDAL,
+        BALL
+    }
+
     private static final int ITEMS_PER_PAGE = 36;
 
     private final Player player;
     private final MedalService medalService;
+    private final BallService ballService;
     private final PrizeService prizeService;
     private final TicketService ticketService;
     private final MessageService messages;
+    private final int ballsPerMedal;
     private final PrizeService.PrizeCategory category;
+    private CurrencyMode currencyMode;
     private int page;
     private boolean switchingPage = false;
     private final Map<Integer, PrizeService.PrizeEntry> slotPrizes = new HashMap<>();
@@ -42,11 +51,14 @@ public class PrizeMenu extends BaseMenu {
             Player player,
             int page,
             MedalService medalService,
+            BallService ballService,
             PrizeService prizeService,
             TicketService ticketService,
-            MessageService messages
+            MessageService messages,
+            int ballsPerMedal
     ) {
-        this(plugin, player, page, PrizeService.PrizeCategory.ALL, medalService, prizeService, ticketService, messages);
+        this(plugin, player, page, PrizeService.PrizeCategory.ALL, CurrencyMode.MEDAL,
+                medalService, ballService, prizeService, ticketService, messages, ballsPerMedal);
     }
 
     public PrizeMenu(
@@ -54,20 +66,26 @@ public class PrizeMenu extends BaseMenu {
             Player player,
             int page,
             PrizeService.PrizeCategory category,
+            CurrencyMode currencyMode,
             MedalService medalService,
+            BallService ballService,
             PrizeService prizeService,
             TicketService ticketService,
-            MessageService messages
+            MessageService messages,
+            int ballsPerMedal
     ) {
         super(plugin, 54, messages.get(player, "menu.prize-title",
                 Placeholder.unparsed("page", String.valueOf(Math.max(1, Math.min(calculateMaxPage(prizeService, category), page)))),
                 Placeholder.unparsed("max_page", String.valueOf(calculateMaxPage(prizeService, category)))));
         this.player = player;
         this.medalService = medalService;
+        this.ballService = ballService;
         this.prizeService = prizeService;
         this.ticketService = ticketService;
         this.messages = messages;
+        this.ballsPerMedal = Math.max(1, ballsPerMedal);
         this.category = category != null ? category : PrizeService.PrizeCategory.ALL;
+        this.currencyMode = currencyMode != null ? currencyMode : CurrencyMode.MEDAL;
         this.page = Math.max(1, Math.min(calculateMaxPage(prizeService, this.category), page));
         refresh();
     }
@@ -84,6 +102,15 @@ public class PrizeMenu extends BaseMenu {
         return category;
     }
 
+    public CurrencyMode getCurrencyMode() {
+        return currencyMode;
+    }
+
+    public long getRequiredCost(int medalPrice) {
+        if (medalPrice <= 0) return 0L;
+        return currencyMode == CurrencyMode.BALL ? (long) medalPrice * ballsPerMedal : medalPrice;
+    }
+
     public boolean isSwitchingPage() {
         return switchingPage;
     }
@@ -92,19 +119,26 @@ public class PrizeMenu extends BaseMenu {
         return slotPrizes.get(slot);
     }
 
+    public void toggleCurrencyMode() {
+        this.currencyMode = (this.currencyMode == CurrencyMode.MEDAL) ? CurrencyMode.BALL : CurrencyMode.MEDAL;
+        refresh();
+    }
+
     public void switchPage(int newPage) {
         int maxPage = calculateMaxPage(prizeService, category);
         int targetPage = Math.max(1, Math.min(maxPage, newPage));
         if (targetPage == this.page) return;
         this.switchingPage = true;
-        PrizeMenu next = new PrizeMenu(plugin, player, targetPage, category, medalService, prizeService, ticketService, messages);
+        PrizeMenu next = new PrizeMenu(plugin, player, targetPage, category, currencyMode,
+                medalService, ballService, prizeService, ticketService, messages, ballsPerMedal);
         player.openInventory(next.getInventory());
     }
 
     public void switchCategory(PrizeService.PrizeCategory newCategory) {
         if (newCategory == this.category) return;
         this.switchingPage = true;
-        PrizeMenu next = new PrizeMenu(plugin, player, 1, newCategory, medalService, prizeService, ticketService, messages);
+        PrizeMenu next = new PrizeMenu(plugin, player, 1, newCategory, currencyMode,
+                medalService, ballService, prizeService, ticketService, messages, ballsPerMedal);
         player.openInventory(next.getInventory());
     }
 
@@ -113,7 +147,9 @@ public class PrizeMenu extends BaseMenu {
         inv.clear();
         slotPrizes.clear();
 
-        long balance = medalService.getBalance(player.getUniqueId());
+        long medalBalance = medalService.getBalance(player.getUniqueId());
+        long ballBalance = ballService.getBalance(player.getUniqueId());
+        long activeBalance = currencyMode == CurrencyMode.BALL ? ballBalance : medalBalance;
         TicketScan ticketScan = scanPlayerTickets();
 
         ItemStack filler = createFiller();
@@ -145,11 +181,14 @@ public class PrizeMenu extends BaseMenu {
                 prizeService.getPrizes(PrizeService.PrizeCategory.CUSTOM, player.locale()).size()
         ));
 
-        // Slot 4: Balance summary panel
-        inv.setItem(4, createBalancePanel(balance, ticketScan));
+        // Slot 3: Payment currency toggle (Saved Medals <-> Saved Balls)
+        inv.setItem(3, createCurrencyToggleButton());
 
-        // Slot 6: Deposit all valid tickets button (also accepts cursor ticket clicks)
-        inv.setItem(6, createDepositTicketsButton(balance, ticketScan));
+        // Slot 4: Balance summary panel
+        inv.setItem(4, createBalancePanel(medalBalance, ballBalance, ticketScan));
+
+        // Slot 6: Deposit all valid tickets button (routes medal/ball receipts automatically)
+        inv.setItem(6, createDepositTicketsButton(medalBalance, ballBalance, ticketScan));
 
         // Slot 8: Close button
         inv.setItem(8, createActionItem(
@@ -170,7 +209,7 @@ public class PrizeMenu extends BaseMenu {
             PrizeService.PrizeEntry entry = prizes.get(idx);
             int slot = 9 + (idx - start);
             slotPrizes.put(slot, entry);
-            inv.setItem(slot, decorateForMenu(entry, balance));
+            inv.setItem(slot, decorateForMenu(entry, activeBalance));
         }
 
         // Bottom navigation bar
@@ -208,6 +247,14 @@ public class PrizeMenu extends BaseMenu {
         }
     }
 
+    private ItemStack createCurrencyToggleButton() {
+        boolean isBall = currencyMode == CurrencyMode.BALL;
+        Component title = messages.get(player, isBall ? "menu.prize-currency-ball-name" : "menu.prize-currency-medal-name");
+        List<Component> lore = messages.getList(player, isBall ? "menu.prize-currency-ball-lore" : "menu.prize-currency-medal-lore",
+                Placeholder.unparsed("rate", String.valueOf(ballsPerMedal)));
+        return createActionItem(isBall ? Material.SNOWBALL : Material.SUNFLOWER, title, lore, "TOGGLE_CURRENCY", true);
+    }
+
     private ItemStack createFiller() {
         ItemStack glass = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
         ItemMeta meta = glass.getItemMeta();
@@ -229,30 +276,39 @@ public class PrizeMenu extends BaseMenu {
         return createActionItem(material, title, lore, action, selected);
     }
 
-    private ItemStack createBalancePanel(long balance, TicketScan scan) {
+    private ItemStack createBalancePanel(long medalBalance, long ballBalance, TicketScan scan) {
         Component title = messages.get(player, "menu.prize-balance-name");
         List<Component> lore = new ArrayList<>();
         lore.add(messages.get(player, "menu.prize-balance-amount",
-                Placeholder.unparsed("balance", String.format("%,d", balance))));
+                Placeholder.unparsed("balance", String.format("%,d", medalBalance))));
+        lore.add(messages.get(player, "menu.prize-balance-balls-amount",
+                Placeholder.unparsed("balance", String.format("%,d", ballBalance))));
         lore.add(messages.get(player,
-                scan.totalCoins() > 0 ? "menu.prize-balance-tickets" : "menu.prize-balance-tickets-empty",
-                Placeholder.unparsed("stacks", String.valueOf(scan.validStacks())),
-                Placeholder.unparsed("coins", String.format("%,d", scan.totalCoins()))));
-        return createActionItem(Material.GOLD_INGOT, title, lore, "NONE", balance > 0);
+                scan.totalMedals() > 0 ? "menu.prize-balance-tickets" : "menu.prize-balance-tickets-empty",
+                Placeholder.unparsed("stacks", String.valueOf(scan.medalStacks())),
+                Placeholder.unparsed("coins", String.format("%,d", scan.totalMedals()))));
+        lore.add(messages.get(player,
+                scan.totalBalls() > 0 ? "menu.prize-balance-ball-tickets" : "menu.prize-balance-ball-tickets-empty",
+                Placeholder.unparsed("stacks", String.valueOf(scan.ballStacks())),
+                Placeholder.unparsed("coins", String.format("%,d", scan.totalBalls()))));
+        return createActionItem(Material.GOLD_INGOT, title, lore, "NONE", medalBalance > 0 || ballBalance > 0);
     }
 
-    private ItemStack createDepositTicketsButton(long balance, TicketScan scan) {
-        boolean hasTickets = scan.totalCoins() > 0;
+    private ItemStack createDepositTicketsButton(long medalBalance, long ballBalance, TicketScan scan) {
+        boolean hasTickets = scan.totalMedals() > 0 || scan.totalBalls() > 0;
         Component title = hasTickets
-                ? messages.get(player, "menu.prize-deposit-all-name",
-                        Placeholder.unparsed("coins", String.format("%,d", scan.totalCoins())))
+                ? messages.get(player, "menu.prize-deposit-all-any-name",
+                        Placeholder.unparsed("medals", String.format("%,d", scan.totalMedals())),
+                        Placeholder.unparsed("balls", String.format("%,d", scan.totalBalls())))
                 : messages.get(player, "menu.prize-deposit-empty-name");
         List<Component> lore = new ArrayList<>(messages.getList(
                 player,
                 hasTickets ? "menu.prize-deposit-all-lore" : "menu.prize-deposit-empty-lore"
         ));
         lore.add(messages.get(player, "menu.prize-deposit-balance",
-                Placeholder.unparsed("balance", String.format("%,d", balance))));
+                Placeholder.unparsed("balance", String.format("%,d", medalBalance))));
+        lore.add(messages.get(player, "menu.prize-deposit-ball-balance",
+                Placeholder.unparsed("balance", String.format("%,d", ballBalance))));
         return createActionItem(Material.PAPER, title, lore, "DEPOSIT_TICKETS", hasTickets);
     }
 
@@ -270,16 +326,19 @@ public class PrizeMenu extends BaseMenu {
         return item;
     }
 
-    private ItemStack decorateForMenu(PrizeService.PrizeEntry entry, long balance) {
+    private ItemStack decorateForMenu(PrizeService.PrizeEntry entry, long activeBalance) {
         ItemStack item = entry.cleanItem().clone();
-        int price = entry.price();
-        boolean affordable = balance >= price;
-        int maxBulk = price > 0 ? (int) Math.min(10L, balance / price) : 1;
+        long price = getRequiredCost(entry.price());
+        boolean affordable = activeBalance >= price;
+        int maxBulk = price > 0 ? (int) Math.min(10L, activeBalance / price) : 1;
+        boolean isBall = currencyMode == CurrencyMode.BALL;
 
         ItemMeta meta = item.getItemMeta();
         List<Component> lore = new ArrayList<>();
-        lore.add(messages.get(player, "menu.prize-item-price", Placeholder.unparsed("price", String.format("%,d", price))));
-        lore.add(messages.get(player, "menu.prize-item-balance", Placeholder.unparsed("balance", String.format("%,d", balance))));
+        lore.add(messages.get(player, isBall ? "menu.prize-item-price-ball" : "menu.prize-item-price",
+                Placeholder.unparsed("price", String.format("%,d", price))));
+        lore.add(messages.get(player, isBall ? "menu.prize-item-balance-ball" : "menu.prize-item-balance",
+                Placeholder.unparsed("balance", String.format("%,d", activeBalance))));
         if (affordable) {
             lore.add(messages.get(player, "menu.prize-buy-one"));
             if (maxBulk >= 2) {
@@ -287,8 +346,8 @@ public class PrizeMenu extends BaseMenu {
                         Placeholder.unparsed("count", String.valueOf(maxBulk))));
             }
         } else {
-            long shortage = price - balance;
-            lore.add(messages.get(player, "menu.prize-shortage",
+            long shortage = price - activeBalance;
+            lore.add(messages.get(player, isBall ? "menu.prize-shortage-ball" : "menu.prize-shortage",
                     Placeholder.unparsed("shortage", String.format("%,d", shortage))));
         }
 
@@ -297,27 +356,34 @@ public class PrizeMenu extends BaseMenu {
             lore.addAll(meta.lore());
         }
         meta.lore(lore);
-        meta.getPersistentDataContainer().set(prizeService.priceKey, PersistentDataType.INTEGER, price);
+        meta.getPersistentDataContainer().set(prizeService.priceKey, PersistentDataType.INTEGER, entry.price());
         meta.getPersistentDataContainer().set(prizeService.actionKey, PersistentDataType.STRING, "PURCHASE");
         item.setItemMeta(meta);
         return item;
     }
 
     private TicketScan scanPlayerTickets() {
-        int validStacks = 0;
-        long totalCoins = 0L;
+        int medalStacks = 0;
+        long totalMedals = 0L;
+        int ballStacks = 0;
+        long totalBalls = 0L;
         for (ItemStack item : player.getInventory().getStorageContents()) {
             if (item == null || item.getType().isAir()) continue;
             TicketService.TicketParseResult parsed = ticketService.parseTicket(item);
             if (parsed != null && parsed.valid() && parsed.coins() > 0) {
                 int amt = Math.max(1, item.getAmount());
-                validStacks += amt;
                 long add = parsed.coins() > Long.MAX_VALUE / amt ? Long.MAX_VALUE : parsed.coins() * amt;
-                totalCoins = (totalCoins > Long.MAX_VALUE - add) ? Long.MAX_VALUE : totalCoins + add;
+                if (parsed.currency() == TicketService.TicketCurrency.BALL) {
+                    ballStacks += amt;
+                    totalBalls = (totalBalls > Long.MAX_VALUE - add) ? Long.MAX_VALUE : totalBalls + add;
+                } else {
+                    medalStacks += amt;
+                    totalMedals = (totalMedals > Long.MAX_VALUE - add) ? Long.MAX_VALUE : totalMedals + add;
+                }
             }
         }
-        return new TicketScan(validStacks, totalCoins);
+        return new TicketScan(medalStacks, totalMedals, ballStacks, totalBalls);
     }
 
-    private record TicketScan(int validStacks, long totalCoins) {}
+    private record TicketScan(int medalStacks, long totalMedals, int ballStacks, long totalBalls) {}
 }

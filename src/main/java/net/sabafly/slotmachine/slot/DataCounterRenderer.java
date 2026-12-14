@@ -15,6 +15,7 @@ import java.util.List;
  */
 public class DataCounterRenderer {
     public static final int PAGE_COUNT = 2;
+    private final PachinkoDataCounterRenderer pachinkoRenderer = new PachinkoDataCounterRenderer();
 
     private static final Color BG_OUTER = new Color(0x0E, 0x12, 0x1B);
     private static final Color BG_PANEL = new Color(0x16, 0x1C, 0x2A);
@@ -33,6 +34,9 @@ public class DataCounterRenderer {
     private static final Color ZERO_LINE = new Color(0x64, 0x74, 0x8B);
 
     public byte[] render(SlotMachineType type, SlotMachineEngine engine, long tick, int page) {
+        if (engine.isBallCurrency()) {
+            return pachinkoRenderer.render(type, engine, tick, page);
+        }
         MapCanvas canvas = new MapCanvas();
         SlotStats stats = engine.getStatsSnapshot();
         int normalizedPage = Math.floorMod(page, PAGE_COUNT);

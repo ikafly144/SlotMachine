@@ -583,9 +583,17 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
     }
 
     private long currentHeldMedals() {
-        long rate = Math.max(1L, getBallsPerMedal());
-        long currentBalls = state.coin + state.tray + state.payOut + animator.activeBallCount();
-        return currentBalls / rate;
+        return state.coin + state.tray + state.payOut + animator.activeBallCount();
+    }
+
+    @Override
+    public boolean isBallCurrency() {
+        return true;
+    }
+
+    @Override
+    public int getDataCounterPageCount() {
+        return 3;
     }
 
     @Override
@@ -650,40 +658,27 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
             state.coin += active;
         }
 
-        long rate = getBallsPerMedal();
         long totalBalls = state.coin + state.tray;
-        long wholeMedals = totalBalls / rate;
-        long ballsToDeduct = wholeMedals * rate;
+        long trayDeducted = state.tray;
+        long creditDeducted = state.coin;
 
-        long trayDeducted = Math.min(state.tray, ballsToDeduct);
-        long remainingToDeduct = ballsToDeduct - trayDeducted;
-        long creditDeducted = Math.min(state.coin, remainingToDeduct);
-
-        state.tray -= trayDeducted;
-        state.coin -= creditDeducted;
-        if (!hasAnyBallBalance()) {
-            state.lockedBallsPerMedal = 0;
+        state.tray = 0;
+        state.coin = 0;
+        state.lockedBallsPerMedal = 0;
+        if (totalBalls > 0) {
+            stats.totalPayOut += totalBalls;
         }
-        if (wholeMedals > 0) {
-            stats.totalPayOut += wholeMedals;
-        }
-        return new CashoutResult(wholeMedals, creditDeducted, trayDeducted, state.gameCount);
+        return new CashoutResult(totalBalls, creditDeducted, trayDeducted, state.gameCount);
     }
 
     @Override
     public synchronized void restoreCashedOutCoins(long creditAmount, long trayAmount) {
-        long rate = getBallsPerMedal();
         long restoredBalls = Math.max(0L, creditAmount) + Math.max(0L, trayAmount);
-        restoreCashedOutCoins(creditAmount, trayAmount, restoredBalls / rate);
+        restoreCashedOutCoins(creditAmount, trayAmount, restoredBalls);
     }
 
     @Override
     public synchronized void restoreCashedOutCoins(long creditAmount, long trayAmount, long cashedOutMedals) {
-        long restoredBalls = Math.max(0L, creditAmount) + Math.max(0L, trayAmount);
-        if (restoredBalls > 0 && state.lockedBallsPerMedal <= 0) {
-            long inferredRate = cashedOutMedals > 0 ? Math.max(1L, restoredBalls / cashedOutMedals) : getBallsPerMedal();
-            state.lockedBallsPerMedal = (int) Math.min(Integer.MAX_VALUE, inferredRate);
-        }
         if (creditAmount > 0) {
             state.coin += creditAmount;
         }
@@ -865,6 +860,9 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
                         state.coin--;
                     } else {
                         state.tray--;
+                    }
+                    if (state.mode == MiningPachinkoSpec.Mode.OVERWORLD_NORMAL && !isJackpotPhase()) {
+                        stats.normalBallsSpent++;
                     }
                     lastLaunchTick = tick;
                     context.playSound(SlotSound.PACHINKO_LAUNCH);
@@ -1209,6 +1207,9 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
         state.phase = MiningPachinkoState.Phase.MINING_SPIN;
         state.phaseTicks = 0;
         stats.totalGameCount++;
+        if (state.mode == MiningPachinkoSpec.Mode.OVERWORLD_NORMAL) {
+            stats.normalGameCount++;
+        }
         stats.recordSlumpPoint(state.gameCount, getNetProfitMedals(), false);
 
         if (state.mode.isRush() && state.stRemaining > 0 && state.stRemaining <= MiningPachinkoSpec.ST_LAST_TENSION_SPINS) {
@@ -1633,15 +1634,19 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
         state.jackpotCurrentRound = 0;
         state.jackpotRoundBalls = 0;
         state.jackpotTotalPayout = 0;
+        long hitGames = state.gamesSinceLastBonus;
+        boolean continuesChain = state.mode.isRush();
+        boolean isRushHit = bonus.nextMode().isRush() || state.mode.isRush();
         state.gamesSinceLastBonus = 0;
         state.pickaxeDropTicks = 16;
         state.rightShootGuideTicks = 60;
 
-        // Record BB / RB stats for top data counter
+        // Record HIT / RUSH stats for top data counter
         stats.totalBonusCount++;
-        if (bonus.rounds() >= MiningPachinkoSpec.DIAMOND_RUSH_ROUNDS) {
+        if (isRushHit) {
             stats.totalBigBonusCount++;
         }
+        stats.recordHit(hitGames, isRushHit, continuesChain);
         stats.recordSlumpPoint(state.gameCount, getNetProfitMedals(), true);
 
         if (state.mode.isRush() || bonus.nextMode().isRush()) {

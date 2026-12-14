@@ -8,6 +8,7 @@ import net.sabafly.slotmachine.config.MessageService;
 import net.sabafly.slotmachine.menu.ConfigMenu;
 import net.sabafly.slotmachine.menu.ExchangeMenu;
 import net.sabafly.slotmachine.menu.PrizeMenu;
+import net.sabafly.slotmachine.service.BallService;
 import net.sabafly.slotmachine.service.MachineService;
 import net.sabafly.slotmachine.service.MedalService;
 import net.sabafly.slotmachine.service.PrizeService;
@@ -32,6 +33,7 @@ public class MenuListener implements Listener {
     private final Plugin plugin;
     private final MachineService machineService;
     private final MedalService medalService;
+    private final BallService ballService;
     private final PrizeService prizeService;
     private final TicketService ticketService;
     private final MessageService messages;
@@ -40,6 +42,7 @@ public class MenuListener implements Listener {
             Plugin plugin,
             MachineService machineService,
             MedalService medalService,
+            BallService ballService,
             PrizeService prizeService,
             TicketService ticketService,
             MessageService messages
@@ -47,6 +50,7 @@ public class MenuListener implements Listener {
         this.plugin = plugin;
         this.machineService = machineService;
         this.medalService = medalService;
+        this.ballService = ballService;
         this.prizeService = prizeService;
         this.ticketService = ticketService;
         this.messages = messages;
@@ -174,6 +178,10 @@ public class MenuListener implements Listener {
                 prizeMenu.switchPage(prizeMenu.getPage() + 1);
                 player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 1f, 1f));
             }
+            case "TOGGLE_CURRENCY" -> {
+                prizeMenu.toggleCurrencyMode();
+                player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 1f, 1.15f));
+            }
             case "CLOSE" -> {
                 player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 1f, 0.9f));
                 player.closeInventory();
@@ -181,17 +189,23 @@ public class MenuListener implements Listener {
             case "PURCHASE" -> {
                 PrizeService.PrizeEntry entry = prizeMenu.getPrizeAtSlot(event.getRawSlot());
                 if (entry == null) return;
-                int unitPrice = entry.price();
-                if (unitPrice < 0) return;
+                if (entry.price() < 0) return;
 
+                boolean isBall = prizeMenu.getCurrencyMode() == PrizeMenu.CurrencyMode.BALL;
+                long unitPrice = prizeMenu.getRequiredCost(entry.price());
                 boolean shift = event.isShiftClick();
-                long balance = medalService.getBalance(player.getUniqueId());
+                long balance = isBall
+                        ? ballService.getBalance(player.getUniqueId())
+                        : medalService.getBalance(player.getUniqueId());
                 int requestedCount = (shift && unitPrice > 0)
                         ? (int) Math.max(1L, Math.min(MAX_BULK_PURCHASE, balance / unitPrice))
                         : 1;
-                long totalCost = (long) unitPrice * requestedCount;
+                long totalCost = unitPrice * requestedCount;
 
-                if (medalService.tryPurchase(player.getUniqueId(), player.getName(), totalCost)) {
+                boolean purchased = isBall
+                        ? ballService.tryPurchase(player.getUniqueId(), player.getName(), totalCost)
+                        : medalService.tryPurchase(player.getUniqueId(), player.getName(), totalCost);
+                if (purchased) {
                     for (int i = 0; i < requestedCount; i++) {
                         ItemStack reward = entry.cleanItem().clone();
                         var leftovers = player.getInventory().addItem(reward);
@@ -208,7 +222,7 @@ public class MenuListener implements Listener {
                     prizeMenu.refresh();
                     player.playSound(Sound.sound(Key.key("entity.experience_orb.pickup"), Sound.Source.MASTER, 0.9f, 1.25f));
                 } else {
-                    player.sendMessage(messages.get(player, "menu.prize-not-enough-medals"));
+                    player.sendMessage(messages.get(player, isBall ? "menu.prize-not-enough-balls" : "menu.prize-not-enough-medals"));
                     player.playSound(Sound.sound(Key.key("entity.villager.no"), Sound.Source.MASTER, 0.8f, 1.0f));
                 }
             }
@@ -226,10 +240,13 @@ public class MenuListener implements Listener {
                         long totalCoins = parsed.coins() > Long.MAX_VALUE / stackAmount
                                 ? Long.MAX_VALUE
                                 : parsed.coins() * stackAmount;
-                        long nextBalance = medalService.addMedal(player.getUniqueId(), player.getName(), totalCoins);
+                        boolean isBall = parsed.currency() == TicketService.TicketCurrency.BALL;
+                        long nextBalance = isBall
+                                ? ballService.addBall(player.getUniqueId(), player.getName(), totalCoins)
+                                : medalService.addMedal(player.getUniqueId(), player.getName(), totalCoins);
                         player.setItemOnCursor(null);
                         prizeMenu.refresh();
-                        player.sendMessage(messages.get(player, "menu.prize-ticket-added",
+                        player.sendMessage(messages.get(player, isBall ? "menu.prize-ball-ticket-added" : "menu.prize-ticket-added",
                                 Placeholder.unparsed("amount", String.format("%,d", totalCoins)),
                                 Placeholder.unparsed("balance", String.format("%,d", nextBalance))));
                         player.playSound(Sound.sound(Key.key("entity.experience_orb.pickup"), Sound.Source.MASTER, 1f, 1.2f));
@@ -237,8 +254,9 @@ public class MenuListener implements Listener {
                     }
                 }
 
-                // Deposit all valid tickets from the player's inventory in one click
-                long totalAdded = 0L;
+                // Deposit all valid tickets from the player's inventory in one click (separated by currency)
+                long medalAdded = 0L;
+                long ballAdded = 0L;
                 int expiredCount = 0;
                 java.util.List<Integer> ticketSlots = new java.util.ArrayList<>();
                 ItemStack[] storage = player.getInventory().getStorageContents();
@@ -255,19 +273,31 @@ public class MenuListener implements Listener {
                     long add = parsed.coins() > Long.MAX_VALUE / stackAmount
                             ? Long.MAX_VALUE
                             : parsed.coins() * stackAmount;
-                    totalAdded = (totalAdded > Long.MAX_VALUE - add) ? Long.MAX_VALUE : totalAdded + add;
+                    if (parsed.currency() == TicketService.TicketCurrency.BALL) {
+                        ballAdded = (ballAdded > Long.MAX_VALUE - add) ? Long.MAX_VALUE : ballAdded + add;
+                    } else {
+                        medalAdded = (medalAdded > Long.MAX_VALUE - add) ? Long.MAX_VALUE : medalAdded + add;
+                    }
                     ticketSlots.add(i);
                 }
 
-                if (totalAdded > 0L) {
-                    long nextBalance = medalService.addMedal(player.getUniqueId(), player.getName(), totalAdded);
+                if (medalAdded > 0L || ballAdded > 0L) {
                     for (int slot : ticketSlots) {
                         player.getInventory().setItem(slot, null);
                     }
+                    if (medalAdded > 0L) {
+                        long nextMedalBalance = medalService.addMedal(player.getUniqueId(), player.getName(), medalAdded);
+                        player.sendMessage(messages.get(player, "menu.prize-ticket-added",
+                                Placeholder.unparsed("amount", String.format("%,d", medalAdded)),
+                                Placeholder.unparsed("balance", String.format("%,d", nextMedalBalance))));
+                    }
+                    if (ballAdded > 0L) {
+                        long nextBallBalance = ballService.addBall(player.getUniqueId(), player.getName(), ballAdded);
+                        player.sendMessage(messages.get(player, "menu.prize-ball-ticket-added",
+                                Placeholder.unparsed("amount", String.format("%,d", ballAdded)),
+                                Placeholder.unparsed("balance", String.format("%,d", nextBallBalance))));
+                    }
                     prizeMenu.refresh();
-                    player.sendMessage(messages.get(player, "menu.prize-ticket-added",
-                            Placeholder.unparsed("amount", String.format("%,d", totalAdded)),
-                            Placeholder.unparsed("balance", String.format("%,d", nextBalance))));
                     player.playSound(Sound.sound(Key.key("entity.experience_orb.pickup"), Sound.Source.MASTER, 1f, 1.2f));
                 } else if (expiredCount > 0) {
                     player.sendMessage(messages.get(player, "menu.prize-ticket-expired"));
@@ -321,9 +351,11 @@ public class MenuListener implements Listener {
         if (inv.getHolder(false) instanceof ExchangeMenu exchangeMenu) {
             exchangeMenu.handleClose();
         } else if (inv.getHolder(false) instanceof PrizeMenu prizeMenu && !prizeMenu.isSwitchingPage()) {
-            long balance = medalService.getBalance(player.getUniqueId());
-            player.sendMessage(messages.get(player, "menu.prize-balance-closed",
-                    Placeholder.unparsed("balance", String.format("%,d", balance))));
+            long medalBalance = medalService.getBalance(player.getUniqueId());
+            long ballBalance = ballService.getBalance(player.getUniqueId());
+            player.sendMessage(messages.get(player, "menu.prize-balance-closed-both",
+                    Placeholder.unparsed("medals", String.format("%,d", medalBalance)),
+                    Placeholder.unparsed("balls", String.format("%,d", ballBalance))));
         }
     }
 }

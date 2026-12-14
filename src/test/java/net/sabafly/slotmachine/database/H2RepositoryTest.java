@@ -35,6 +35,13 @@ class H2RepositoryTest {
             Optional<MedalRepository.MedalAccount> byName = repo.findByName("IKAFLY144");
             assertTrue(byName.isPresent());
             assertEquals(uuid, byName.get().playerUuid());
+
+            H2BallRepository ballRepo = new H2BallRepository(db);
+            ballRepo.upsert(new BallRepository.BallAccount(uuid, "ikafly144", 2500L, 500L, today));
+            Optional<BallRepository.BallAccount> foundBall = ballRepo.findByUuid(uuid);
+            assertTrue(foundBall.isPresent());
+            assertEquals(2500L, foundBall.get().balance());
+            assertEquals(500L, foundBall.get().dailyUsed());
         }
     }
 
@@ -105,6 +112,14 @@ class H2RepositoryTest {
         assertTrue(mysqlMedalSql.contains("INSERT INTO slot_medals"));
         assertTrue(mysqlMedalSql.contains("ON DUPLICATE KEY UPDATE"));
         assertFalse(mysqlMedalSql.contains("MERGE INTO"));
+
+        String h2BallSql = H2BallRepository.buildUpsertSql(false);
+        assertTrue(h2BallSql.contains("MERGE INTO slot_balls"));
+
+        String mysqlBallSql = H2BallRepository.buildUpsertSql(true);
+        assertTrue(mysqlBallSql.contains("INSERT INTO slot_balls"));
+        assertTrue(mysqlBallSql.contains("ON DUPLICATE KEY UPDATE"));
+        assertFalse(mysqlBallSql.contains("MERGE INTO"));
     }
 
     @Test

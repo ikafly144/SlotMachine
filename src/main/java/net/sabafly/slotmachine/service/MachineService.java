@@ -123,7 +123,8 @@ public class MachineService {
         }
 
         public void nextChartPage() {
-            this.chartPage = (this.chartPage + 1) % DataCounterRenderer.PAGE_COUNT;
+            int pages = Math.max(1, engine.getDataCounterPageCount());
+            this.chartPage = (this.chartPage + 1) % pages;
         }
 
         public void markActive(int px, int py) {
@@ -166,6 +167,7 @@ public class MachineService {
     private final MachineRepository repository;
     private final VirtualScreenManager screenManager;
     private final MedalService medalService;
+    private final BallService ballService;
     private final TicketService ticketService;
     private final EconomyService economy;
     private final AdminItemService adminItemService;
@@ -202,6 +204,7 @@ public class MachineService {
             MachineRepository repository,
             VirtualScreenManager screenManager,
             MedalService medalService,
+            BallService ballService,
             TicketService ticketService,
             EconomyService economy,
             AdminItemService adminItemService,
@@ -213,6 +216,7 @@ public class MachineService {
         this.repository = repository;
         this.screenManager = screenManager;
         this.medalService = medalService;
+        this.ballService = ballService;
         this.ticketService = ticketService;
         this.economy = economy;
         this.adminItemService = adminItemService;
@@ -1351,14 +1355,20 @@ public class MachineService {
 
     private void handleLend(Player player, SlotMachineEngine engine) {
         if (!engine.canAcceptMedals()) return;
-        PluginConfig.Lend lend = config.lend;
-        EconomyResponse response = economy.withdraw(player, lend.price);
+        boolean isBall = engine.isBallCurrency();
+        int price = isBall ? config.pachinko.lendPrice : config.lend.price;
+        long count = isBall ? config.pachinko.lendBalls : config.lend.count;
+        EconomyResponse response = economy.withdraw(player, price);
         if (response.transactionSuccess()) {
-            engine.addMedals(lend.count);
-            engine.addPayInStat(lend.count);
+            if (isBall) {
+                engine.addPayout(count);
+            } else {
+                engine.addMedals(count);
+            }
+            engine.addPayInStat(count);
             playLendSound(player);
-            player.sendMessage(messages.get(player, "slot.lend-success",
-                    Placeholder.unparsed("count", String.valueOf(lend.count)),
+            player.sendMessage(messages.get(player, isBall ? "slot.lend-ball-success" : "slot.lend-success",
+                    Placeholder.unparsed("count", String.valueOf(count)),
                     Placeholder.unparsed("balance", economy.format(response.balance))));
         } else {
             player.playSound(net.kyori.adventure.sound.Sound.sound(
@@ -1373,10 +1383,14 @@ public class MachineService {
         CashoutResult cashout = engine.tryCashOut();
         if (cashout == null) return;
 
+        boolean isBall = engine.isBallCurrency();
         long coins = cashout.coins();
         long games = cashout.games();
         if (coins > 0) {
-            ItemStack ticket = ticketService.createTicket(player, coins);
+            TicketService.TicketCurrency currency = isBall
+                    ? TicketService.TicketCurrency.BALL
+                    : TicketService.TicketCurrency.MEDAL;
+            ItemStack ticket = ticketService.createTicket(player, coins, currency);
             player.getScheduler().run(plugin, task -> {
                 var leftovers = player.getInventory().addItem(ticket);
                 leftovers.values().forEach(item -> player.getWorld().dropItemNaturally(player.getLocation(), item));
@@ -1388,7 +1402,7 @@ public class MachineService {
                         net.kyori.adventure.sound.Sound.Source.MASTER, 0.75f, 1.3f));
             }, () -> engine.restoreCashedOutCoins(cashout.creditCoins(), cashout.trayCoins(), coins));
         }
-        player.sendMessage(messages.get(player, "slot.cashout",
+        player.sendMessage(messages.get(player, isBall ? "slot.cashout-ball" : "slot.cashout",
                 Placeholder.unparsed("games", String.valueOf(games)),
                 Placeholder.unparsed("coins", String.valueOf(coins))));
     }
@@ -1396,33 +1410,52 @@ public class MachineService {
     private void handleWithdraw(Player player, ManagedMachine machine) {
         SlotMachineEngine engine = machine.engine();
         if (machine.destroyed || !engine.canAcceptMedals()) return;
-        long amount = config.lend.count;
+        boolean isBall = engine.isBallCurrency();
+        long amount = isBall ? config.pachinko.lendBalls : config.lend.count;
         UUID playerUuid = player.getUniqueId();
         String playerName = player.getName();
         Bukkit.getAsyncScheduler().runNow(plugin, task -> {
             if (machine.destroyed || !machines.containsKey(machine.id())) {
                 return;
             }
-            MedalService.WithdrawResult result = medalService.tryWithdrawDailyWithBalance(playerUuid, playerName, amount);
-            if (result.success()) {
+            boolean success;
+            long remaining;
+            if (isBall) {
+                BallService.WithdrawResult result = ballService.tryWithdrawDailyWithBalance(playerUuid, playerName, amount);
+                success = result.success();
+                remaining = result.remainingBalance();
+            } else {
+                MedalService.WithdrawResult result = medalService.tryWithdrawDailyWithBalance(playerUuid, playerName, amount);
+                success = result.success();
+                remaining = result.remainingBalance();
+            }
+            if (success) {
                 synchronized (machine.dbLock) {
                     if (machine.destroyed || !machines.containsKey(machine.id())) {
-                        medalService.refundDailyWithdraw(playerUuid, playerName, amount);
+                        if (isBall) {
+                            ballService.refundDailyWithdraw(playerUuid, playerName, amount);
+                        } else {
+                            medalService.refundDailyWithdraw(playerUuid, playerName, amount);
+                        }
                         return;
                     }
-                    engine.addMedals(amount);
+                    if (isBall) {
+                        engine.addPayout(amount);
+                    } else {
+                        engine.addMedals(amount);
+                    }
                     engine.addPayInStat(amount);
                 }
                 playLendSound(player);
-                player.sendMessage(messages.get(player, "slot.withdraw-success",
+                player.sendMessage(messages.get(player, isBall ? "slot.withdraw-ball-success" : "slot.withdraw-success",
                         Placeholder.unparsed("count", String.valueOf(amount)),
-                        Placeholder.unparsed("balance", String.valueOf(result.remainingBalance()))));
+                        Placeholder.unparsed("balance", String.valueOf(remaining))));
             } else {
                 player.playSound(net.kyori.adventure.sound.Sound.sound(
                         net.kyori.adventure.key.Key.key("block.note_block.didgeridoo"),
                         net.kyori.adventure.sound.Sound.Source.MASTER, 0.85f, 0.9f));
-                player.sendMessage(messages.get(player, "slot.withdraw-failed",
-                        Placeholder.unparsed("balance", String.valueOf(result.remainingBalance()))));
+                player.sendMessage(messages.get(player, isBall ? "slot.withdraw-ball-failed" : "slot.withdraw-failed",
+                        Placeholder.unparsed("balance", String.valueOf(remaining))));
             }
         });
     }

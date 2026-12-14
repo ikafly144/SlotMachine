@@ -15,6 +15,12 @@ lend:
   count: 57
   saved-medal-max-use-per-day: 450
 
+pachinko:
+  balls-per-medal: 5
+  lend-price: 100
+  lend-balls: 250
+  saved-ball-max-use-per-day: 2500
+
 prize:
   large-item: GOLD_INGOT
   large-price: 1000

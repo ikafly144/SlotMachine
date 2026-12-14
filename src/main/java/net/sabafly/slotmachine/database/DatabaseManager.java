@@ -71,6 +71,15 @@ public class DatabaseManager implements AutoCloseable {
                     )
                     """);
             stmt.execute("""
+                    CREATE TABLE IF NOT EXISTS slot_balls (
+                        player_uuid VARCHAR(36) PRIMARY KEY,
+                        player_name VARCHAR(32),
+                        balance BIGINT NOT NULL DEFAULT 0,
+                        daily_used BIGINT NOT NULL DEFAULT 0,
+                        last_used_date DATE
+                    )
+                    """);
+            stmt.execute("""
                     CREATE TABLE IF NOT EXISTS slot_machines (
                         id VARCHAR(36) PRIMARY KEY,
                         world_name VARCHAR(128) NOT NULL,
