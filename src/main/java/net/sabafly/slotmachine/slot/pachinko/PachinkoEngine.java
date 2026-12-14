@@ -108,6 +108,12 @@ public class PachinkoEngine implements SlotMachineEngine {
         if ((state.coin > 0 || state.tray > 0 || state.payOut > 0) && state.lockedBallsPerMedal <= 0) {
             state.lockedBallsPerMedal = Math.max(1, ballsPerMedalSupplier.getAsInt());
         }
+        if (stats.statsVersion < SlotStats.STATS_VERSION_BALL_UNITS) {
+            if (stats.hasLegacyData()) {
+                resetStats();
+            }
+            stats.statsVersion = SlotStats.STATS_VERSION_BALL_UNITS;
+        }
     }
 
     public synchronized int getBallsPerMedal() {
@@ -916,8 +922,9 @@ public class PachinkoEngine implements SlotMachineEngine {
         boolean attackerOpen = isAttackerOpen();
         if (state.shooting && (tick - lastLaunchTick) >= LAUNCH_INTERVAL_TICKS) {
             if (consumeOneBall()) {
-                if (animator.launchBall(state.shootLane, settingId, denchuOpen, attackerOpen, rng)) {
-                    if (state.mode == PachinkoState.Mode.NORMAL && !isJackpotPhase()) {
+                boolean launchedInNormal = state.mode == PachinkoState.Mode.NORMAL && !isJackpotPhase();
+                if (animator.launchBall(state.shootLane, settingId, denchuOpen, attackerOpen, rng, launchedInNormal)) {
+                    if (launchedInNormal) {
                         stats.normalBallsSpent++;
                     }
                     lastLaunchTick = tick;
@@ -940,8 +947,8 @@ public class PachinkoEngine implements SlotMachineEngine {
             }
         }
 
-        List<PachinkoBallAnimator.HitType> hits = animator.stepTick();
-        for (PachinkoBallAnimator.HitType hit : hits) {
+        List<PachinkoBallAnimator.BallHit> hits = animator.stepTickHits();
+        for (PachinkoBallAnimator.BallHit hit : hits) {
             handleBallHit(hit, rng, context);
         }
 
@@ -1007,13 +1014,14 @@ public class PachinkoEngine implements SlotMachineEngine {
         return true;
     }
 
-    private void handleBallHit(PachinkoBallAnimator.HitType hit, RandomGenerator rng, MachineContext context) {
-        switch (hit) {
+    private void handleBallHit(PachinkoBallAnimator.BallHit hit, RandomGenerator rng, MachineContext context) {
+        switch (hit.type()) {
             case HESO -> {
                 state.pausedByCancel = false;
                 state.payOut += PachinkoSpec.HESO_PAYOUT;
                 if (state.hesoReserves.size() < PachinkoSpec.MAX_RESERVES) {
-                    PachinkoStaging.ReserveEntry entry = createReserveEntry(rng, state.mode == PachinkoState.Mode.ST);
+                    PachinkoStaging.ReserveEntry entry = createReserveEntry(rng, state.mode == PachinkoState.Mode.ST)
+                            .withCountedForRate(hit.launchedInNormal());
                     state.hesoReserves.add(entry);
                     context.playSound(entry.color().isHot() ? SlotSound.PACHINKO_RESERVE_HOT : SlotSound.PACHINKO_POCKET);
                     if (entry.color() == PachinkoStaging.ReserveColor.RAINBOW) {
@@ -1715,7 +1723,7 @@ public class PachinkoEngine implements SlotMachineEngine {
         state.gameCount++;
         state.gamesSinceLastBonus++;
         stats.totalGameCount++;
-        if (!consumesSt) {
+        if (!consumesSt && entry.countedForRate()) {
             stats.normalGameCount++;
         }
         stats.recordSlumpPoint(stats.totalGameCount, getNetProfitMedals(), false);

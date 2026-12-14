@@ -71,4 +71,28 @@ class BallServiceTest {
         assertEquals(100L, service.getBalance(uuid));
         assertFalse(service.tryPurchase(uuid, "Tester", 200L));
     }
+
+    @Test
+    void refundWithPreviousWithdrawDateRestoresBalanceWithoutReducingTodayQuota() {
+        PluginConfig config = new PluginConfig();
+        config.pachinko.savedBallMaxUsePerDay = 500L;
+        BallService service = new BallService(new InMemoryBallRepository(), config);
+        UUID uuid = UUID.randomUUID();
+
+        service.addBall(uuid, "Tester", 1000L);
+        BallService.WithdrawResult todayWithdraw = service.tryWithdrawDailyWithBalance(uuid, "Tester", 500L);
+        assertTrue(todayWithdraw.success());
+        assertNotNull(todayWithdraw.withdrawDate());
+        assertFalse(service.tryWithdrawDaily(uuid, "Tester", 100L));
+
+        // Refunding a withdrawal from yesterday restores balance but keeps today's quota consumed
+        service.refundDailyWithdraw(uuid, "Tester", 250L, todayWithdraw.withdrawDate().minusDays(1));
+        assertEquals(750L, service.getBalance(uuid));
+        assertFalse(service.tryWithdrawDaily(uuid, "Tester", 100L));
+
+        // Refunding with today's withdrawDate restores today's quota
+        service.refundDailyWithdraw(uuid, "Tester", 250L, todayWithdraw.withdrawDate());
+        assertEquals(1000L, service.getBalance(uuid));
+        assertTrue(service.tryWithdrawDaily(uuid, "Tester", 250L));
+    }
 }

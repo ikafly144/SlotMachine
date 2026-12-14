@@ -559,53 +559,45 @@ public class VirtualOverlayDisplay {
         };
     }
 
+    private static final Map<String, java.util.function.Supplier<ItemType>> ITEM_TYPE_RESOLVERS = Map.ofEntries(
+            Map.entry("wooden_hoe", () -> ItemTypes.WOODEN_HOE),
+            Map.entry("wooden_pickaxe", () -> ItemTypes.WOODEN_PICKAXE),
+            Map.entry("stone_pickaxe", () -> ItemTypes.STONE_PICKAXE),
+            Map.entry("iron_pickaxe", () -> ItemTypes.IRON_PICKAXE),
+            Map.entry("golden_pickaxe", () -> ItemTypes.GOLDEN_PICKAXE),
+            Map.entry("diamond_pickaxe", () -> ItemTypes.DIAMOND_PICKAXE),
+            Map.entry("netherite_pickaxe", () -> ItemTypes.NETHERITE_PICKAXE),
+            Map.entry("tnt", () -> ItemTypes.TNT),
+            Map.entry("cobblestone", () -> ItemTypes.COBBLESTONE),
+            Map.entry("coal", () -> ItemTypes.COAL),
+            Map.entry("raw_iron", () -> ItemTypes.RAW_IRON),
+            Map.entry("lapis_lazuli", () -> ItemTypes.LAPIS_LAZULI),
+            Map.entry("redstone", () -> ItemTypes.REDSTONE),
+            Map.entry("netherite_scrap", () -> ItemTypes.NETHERITE_SCRAP),
+            Map.entry("bow", () -> ItemTypes.BOW),
+            Map.entry("crossbow", () -> ItemTypes.CROSSBOW),
+            Map.entry("chest", () -> ItemTypes.CHEST),
+            Map.entry("iron_sword", () -> ItemTypes.IRON_SWORD),
+            Map.entry("diamond_sword", () -> ItemTypes.DIAMOND_SWORD),
+            Map.entry("netherite_sword", () -> ItemTypes.NETHERITE_SWORD),
+            Map.entry("wither_skeleton_skull", () -> ItemTypes.WITHER_SKELETON_SKULL),
+            Map.entry("totem_of_undying", () -> ItemTypes.TOTEM_OF_UNDYING),
+            Map.entry("beacon", () -> ItemTypes.BEACON),
+            Map.entry("player_head", () -> ItemTypes.PLAYER_HEAD),
+            Map.entry("gold_ingot", () -> ItemTypes.GOLD_INGOT),
+            Map.entry("diamond", () -> ItemTypes.DIAMOND),
+            Map.entry("emerald", () -> ItemTypes.EMERALD),
+            Map.entry("gold_block", () -> ItemTypes.GOLD_BLOCK),
+            Map.entry("emerald_block", () -> ItemTypes.EMERALD_BLOCK)
+    );
+
     public static boolean isKnownItemKey(String key) {
-        if (key == null) return false;
-        return switch (key) {
-            case "wooden_hoe", "wooden_pickaxe", "stone_pickaxe", "iron_pickaxe",
-                 "golden_pickaxe", "diamond_pickaxe", "netherite_pickaxe",
-                 "tnt", "cobblestone", "coal", "raw_iron", "lapis_lazuli", "redstone", "netherite_scrap",
-                 "bow", "crossbow", "chest", "iron_sword", "diamond_sword", "netherite_sword",
-                 "wither_skeleton_skull", "totem_of_undying", "beacon", "player_head",
-                 "gold_ingot", "diamond", "emerald", "gold_block", "emerald_block" -> true;
-            default -> false;
-        };
+        return key != null && ITEM_TYPE_RESOLVERS.containsKey(key);
     }
 
     public static ItemType resolveItemType(String key) {
-        if (key == null) return ItemTypes.NETHER_STAR;
-        return switch (key) {
-            case "wooden_hoe" -> ItemTypes.WOODEN_HOE;
-            case "wooden_pickaxe" -> ItemTypes.WOODEN_PICKAXE;
-            case "stone_pickaxe" -> ItemTypes.STONE_PICKAXE;
-            case "iron_pickaxe" -> ItemTypes.IRON_PICKAXE;
-            case "golden_pickaxe" -> ItemTypes.GOLDEN_PICKAXE;
-            case "diamond_pickaxe" -> ItemTypes.DIAMOND_PICKAXE;
-            case "netherite_pickaxe" -> ItemTypes.NETHERITE_PICKAXE;
-            case "tnt" -> ItemTypes.TNT;
-            case "cobblestone" -> ItemTypes.COBBLESTONE;
-            case "coal" -> ItemTypes.COAL;
-            case "raw_iron" -> ItemTypes.RAW_IRON;
-            case "lapis_lazuli" -> ItemTypes.LAPIS_LAZULI;
-            case "redstone" -> ItemTypes.REDSTONE;
-            case "netherite_scrap" -> ItemTypes.NETHERITE_SCRAP;
-            case "bow" -> ItemTypes.BOW;
-            case "crossbow" -> ItemTypes.CROSSBOW;
-            case "chest" -> ItemTypes.CHEST;
-            case "iron_sword" -> ItemTypes.IRON_SWORD;
-            case "diamond_sword" -> ItemTypes.DIAMOND_SWORD;
-            case "netherite_sword" -> ItemTypes.NETHERITE_SWORD;
-            case "wither_skeleton_skull" -> ItemTypes.WITHER_SKELETON_SKULL;
-            case "totem_of_undying" -> ItemTypes.TOTEM_OF_UNDYING;
-            case "beacon" -> ItemTypes.BEACON;
-            case "player_head" -> ItemTypes.PLAYER_HEAD;
-            case "gold_ingot" -> ItemTypes.GOLD_INGOT;
-            case "diamond" -> ItemTypes.DIAMOND;
-            case "emerald" -> ItemTypes.EMERALD;
-            case "gold_block" -> ItemTypes.GOLD_BLOCK;
-            case "emerald_block" -> ItemTypes.EMERALD_BLOCK;
-            default -> ItemTypes.NETHER_STAR;
-        };
+        java.util.function.Supplier<ItemType> resolver = key != null ? ITEM_TYPE_RESOLVERS.get(key) : null;
+        return resolver != null ? resolver.get() : ItemTypes.NETHER_STAR;
     }
 
     private static float toYaw(BlockFace face) {

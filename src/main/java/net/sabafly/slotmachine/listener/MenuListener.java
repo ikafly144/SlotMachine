@@ -258,7 +258,8 @@ public class MenuListener implements Listener {
                 long medalAdded = 0L;
                 long ballAdded = 0L;
                 int expiredCount = 0;
-                java.util.List<Integer> ticketSlots = new java.util.ArrayList<>();
+                java.util.List<Integer> medalSlots = new java.util.ArrayList<>();
+                java.util.List<Integer> ballSlots = new java.util.ArrayList<>();
                 ItemStack[] storage = player.getInventory().getStorageContents();
                 for (int i = 0; i < storage.length; i++) {
                     ItemStack stack = storage[i];
@@ -275,24 +276,28 @@ public class MenuListener implements Listener {
                             : parsed.coins() * stackAmount;
                     if (parsed.currency() == TicketService.TicketCurrency.BALL) {
                         ballAdded = (ballAdded > Long.MAX_VALUE - add) ? Long.MAX_VALUE : ballAdded + add;
+                        ballSlots.add(i);
                     } else {
                         medalAdded = (medalAdded > Long.MAX_VALUE - add) ? Long.MAX_VALUE : medalAdded + add;
+                        medalSlots.add(i);
                     }
-                    ticketSlots.add(i);
                 }
 
                 if (medalAdded > 0L || ballAdded > 0L) {
-                    for (int slot : ticketSlots) {
-                        player.getInventory().setItem(slot, null);
-                    }
                     if (medalAdded > 0L) {
                         long nextMedalBalance = medalService.addMedal(player.getUniqueId(), player.getName(), medalAdded);
+                        for (int slot : medalSlots) {
+                            player.getInventory().setItem(slot, null);
+                        }
                         player.sendMessage(messages.get(player, "menu.prize-ticket-added",
                                 Placeholder.unparsed("amount", String.format("%,d", medalAdded)),
                                 Placeholder.unparsed("balance", String.format("%,d", nextMedalBalance))));
                     }
                     if (ballAdded > 0L) {
                         long nextBallBalance = ballService.addBall(player.getUniqueId(), player.getName(), ballAdded);
+                        for (int slot : ballSlots) {
+                            player.getInventory().setItem(slot, null);
+                        }
                         player.sendMessage(messages.get(player, "menu.prize-ball-ticket-added",
                                 Placeholder.unparsed("amount", String.format("%,d", ballAdded)),
                                 Placeholder.unparsed("balance", String.format("%,d", nextBallBalance))));

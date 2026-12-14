@@ -54,4 +54,28 @@ class MedalServiceTest {
             assertEquals(Long.MAX_VALUE, service.getBalance(uuid));
         }
     }
+
+    @Test
+    void refundWithPreviousWithdrawDateRestoresBalanceWithoutReducingTodayQuota() throws Exception {
+        try (DatabaseManager db = new DatabaseManager("jdbc:h2:mem:medal_refund_date_test;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1")) {
+            PluginConfig config = new PluginConfig();
+            config.lend.savedMedalMaxUsePerDay = 100;
+            MedalService service = new MedalService(new H2MedalRepository(db), config);
+            UUID uuid = UUID.randomUUID();
+
+            service.addMedal(uuid, "ikafly144", 300);
+            var todayWithdraw = service.tryWithdrawDailyWithBalance(uuid, "ikafly144", 100);
+            assertTrue(todayWithdraw.success());
+            assertNotNull(todayWithdraw.withdrawDate());
+            assertFalse(service.tryWithdrawDaily(uuid, "ikafly144", 50));
+
+            service.refundDailyWithdraw(uuid, "ikafly144", 50, todayWithdraw.withdrawDate().minusDays(1));
+            assertEquals(250, service.getBalance(uuid));
+            assertFalse(service.tryWithdrawDaily(uuid, "ikafly144", 50));
+
+            service.refundDailyWithdraw(uuid, "ikafly144", 50, todayWithdraw.withdrawDate());
+            assertEquals(300, service.getBalance(uuid));
+            assertTrue(service.tryWithdrawDaily(uuid, "ikafly144", 50));
+        }
+    }
 }

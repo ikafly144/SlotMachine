@@ -17,6 +17,7 @@ public class SlotStats {
 
     public static final int MAX_SLUMP_POINTS = 96;
     public static final int MAX_HIT_HISTORY = 12;
+    public static final int STATS_VERSION_BALL_UNITS = 1;
     private static final Gson GSON = new Gson();
 
     public long totalPayIn = 0L;
@@ -30,6 +31,7 @@ public class SlotStats {
     public int maxChainCount = 0;
     public long normalGameCount = 0L;
     public long normalBallsSpent = 0L;
+    public int statsVersion = 0;
     public final List<SlumpPoint> slumpHistory = new ArrayList<>();
     public final List<HitRecord> hitHistory = new ArrayList<>();
 
@@ -84,6 +86,18 @@ public class SlotStats {
         }
     }
 
+    public synchronized boolean hasLegacyData() {
+        return totalPayIn > 0L
+                || totalPayOut > 0L
+                || totalGameCount > 0L
+                || totalBonusCount > 0
+                || totalBonusPayOut > 0
+                || totalBigBonusCount > 0
+                || baselineMedals > 0L
+                || !slumpHistory.isEmpty()
+                || !hitHistory.isEmpty();
+    }
+
     public synchronized void reset() {
         reset(0L);
     }
@@ -111,6 +125,9 @@ public class SlotStats {
         root.addProperty("maxChain", maxChainCount);
         root.addProperty("normGames", normalGameCount);
         root.addProperty("normSpent", normalBallsSpent);
+        if (statsVersion > 0) {
+            root.addProperty("v", statsVersion);
+        }
         JsonArray arr = new JsonArray();
         for (SlumpPoint p : slumpHistory) {
             JsonObject obj = new JsonObject();
@@ -141,6 +158,7 @@ public class SlotStats {
         maxChainCount = 0;
         normalGameCount = 0L;
         normalBallsSpent = 0L;
+        statsVersion = 0;
         if (json == null || json.isBlank()) {
             return;
         }
@@ -165,6 +183,9 @@ public class SlotStats {
                 }
                 if (root.has("normSpent")) {
                     normalBallsSpent = Math.max(0L, root.get("normSpent").getAsLong());
+                }
+                if (root.has("v")) {
+                    statsVersion = Math.max(0, root.get("v").getAsInt());
                 }
                 if (root.has("points") && root.get("points").isJsonArray()) {
                     arr = root.getAsJsonArray("points");
@@ -203,6 +224,7 @@ public class SlotStats {
             maxChainCount = 0;
             normalGameCount = 0L;
             normalBallsSpent = 0L;
+            statsVersion = 0;
         }
     }
 
@@ -219,6 +241,7 @@ public class SlotStats {
         copy.maxChainCount = this.maxChainCount;
         copy.normalGameCount = this.normalGameCount;
         copy.normalBallsSpent = this.normalBallsSpent;
+        copy.statsVersion = this.statsVersion;
         copy.slumpHistory.addAll(this.slumpHistory);
         copy.hitHistory.addAll(this.hitHistory);
         return copy;

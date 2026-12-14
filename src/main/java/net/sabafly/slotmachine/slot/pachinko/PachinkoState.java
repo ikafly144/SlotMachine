@@ -333,7 +333,7 @@ public class PachinkoState {
         return new PachinkoStaging.ReserveEntry(
                 e.jackpot(), e.reach(), e.rounds(), e.enterSt(),
                 col, skulls, wp, atk, ally, e.hasPushChance(), e.revival(), e.ruleBreak(),
-                digit, line, cutIn, e.blackout(), e.promoteTo10R(), e.stDrawn()
+                digit, line, cutIn, e.blackout(), e.promoteTo10R(), e.stDrawn(), e.countedForRate()
         );
     }
 }

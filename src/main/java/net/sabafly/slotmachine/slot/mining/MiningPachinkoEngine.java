@@ -52,7 +52,7 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
     private static final int TNT_REVIVAL_TICKS = 44;
     private static final int TNT_EXPLODE_TICK = 20;
     private static final int BONUS_JUDGE_TICKS = 44;
-    private static final int BONUS_JUDGE_REVEAL_TICK = 24;
+    static final int BONUS_JUDGE_REVEAL_TICK = 24;
     private static final int JACKPOT_INTRO_TICKS = 40;
 
     static final double HANDLE_OFFSET_RATIO = 0.36;
@@ -125,6 +125,12 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
         this.ballsPerMedalSupplier = ballsPerMedalSupplier;
         if ((state.coin > 0 || state.tray > 0 || state.payOut > 0) && state.lockedBallsPerMedal <= 0) {
             state.lockedBallsPerMedal = Math.max(1, ballsPerMedalSupplier.getAsInt());
+        }
+        if (stats.statsVersion < SlotStats.STATS_VERSION_BALL_UNITS) {
+            if (stats.hasLegacyData()) {
+                resetStats();
+            }
+            stats.statsVersion = SlotStats.STATS_VERSION_BALL_UNITS;
         }
     }
 
@@ -386,9 +392,10 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
             }
         }
         boolean needRightShoot = (isJackpot || state.mode.isRush())
+                && state.phase != MiningPachinkoState.Phase.JACKPOT_END
                 && state.phase != MiningPachinkoState.Phase.RUSH_RESULT;
         if (calloutText == null && needRightShoot
-                && (state.shootLane == MiningPachinkoState.ShootLane.LEFT || state.rightShootGuideTicks > 0)) {
+                && state.shootLane == MiningPachinkoState.ShootLane.LEFT) {
             NamedTextColor col = ((tick / 3) % 2 == 0) ? NamedTextColor.YELLOW : NamedTextColor.GOLD;
             calloutText = Component.text("▶▶ 右打ちしてください (Dキー) ▶▶", col, TextDecoration.BOLD);
             calloutBg = 0xDD991B1B;
@@ -485,7 +492,7 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
         // 3. Reward ore 3D display during bonus judge / jackpot / LT promote
         if (state.phase == MiningPachinkoState.Phase.LT_PROMOTE
                 || state.phase == MiningPachinkoState.Phase.JACKPOT_INTRO
-                || (state.phase == MiningPachinkoState.Phase.BONUS_JUDGE && state.phaseTicks >= 18)) {
+                || (state.phase == MiningPachinkoState.Phase.BONUS_JUDGE && state.phaseTicks >= BONUS_JUDGE_REVEAL_TICK)) {
             String oreKey = switch (state.jackpotBonusType != MiningPachinkoSpec.BonusType.NONE
                     ? state.jackpotBonusType : state.currentSpinBonus) {
                 case NETHER_LT_10R -> "netherite_scrap";
@@ -855,13 +862,14 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
             if (state.coin > 0 || state.tray > 0) {
                 PachinkoState.ShootLane lane = state.shootLane == MiningPachinkoState.ShootLane.RIGHT
                         ? PachinkoState.ShootLane.RIGHT : PachinkoState.ShootLane.LEFT;
-                if (animator.launchBall(lane, settingId, isDenchuOpen(), isAttackerOpen(), rng)) {
+                boolean launchedInNormal = state.mode == MiningPachinkoSpec.Mode.OVERWORLD_NORMAL && !isJackpotPhase();
+                if (animator.launchBall(lane, settingId, isDenchuOpen(), isAttackerOpen(), rng, launchedInNormal)) {
                     if (state.coin > 0) {
                         state.coin--;
                     } else {
                         state.tray--;
                     }
-                    if (state.mode == MiningPachinkoSpec.Mode.OVERWORLD_NORMAL && !isJackpotPhase()) {
+                    if (launchedInNormal) {
                         stats.normalBallsSpent++;
                     }
                     lastLaunchTick = tick;
@@ -884,8 +892,8 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
         }
 
         // 4. Advance ball physics & handle pocket hits
-        List<PachinkoBallAnimator.HitType> hits = animator.stepTick();
-        for (PachinkoBallAnimator.HitType hit : hits) {
+        List<PachinkoBallAnimator.BallHit> hits = animator.stepTickHits();
+        for (PachinkoBallAnimator.BallHit hit : hits) {
             handleBallHit(hit, rng, context);
         }
 
@@ -893,12 +901,13 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
         advancePhase(rng, context);
     }
 
-    private void handleBallHit(PachinkoBallAnimator.HitType hit, RandomGenerator rng, MachineContext context) {
-        switch (hit) {
+    private void handleBallHit(PachinkoBallAnimator.BallHit hit, RandomGenerator rng, MachineContext context) {
+        switch (hit.type()) {
             case HESO -> {
                 addBalls(MiningPachinkoSpec.HESO_PAYOUT);
                 if (state.hesoReserves.size() < MiningPachinkoSpec.MAX_RESERVES) {
-                    MiningPachinkoStaging.ReserveEntry entry = drawAndStageReserve(rng, MiningPachinkoSpec.Mode.OVERWORLD_NORMAL);
+                    MiningPachinkoStaging.ReserveEntry entry = drawAndStageReserve(rng, MiningPachinkoSpec.Mode.OVERWORLD_NORMAL)
+                            .withCountedForRate(hit.launchedInNormal());
                     state.hesoReserves.add(entry);
                     context.playSound(entry.color().isHot() ? SlotSound.PACHINKO_RESERVE_HOT : SlotSound.PACHINKO_POCKET);
                     triggerSakibareIfPresent(entry, context);
@@ -1120,6 +1129,7 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
         if (next == null) {
             return;
         }
+        boolean countedForRate = next.countedForRate();
 
         if (debugForce != null) {
             DebugForce f = debugForce;
@@ -1207,7 +1217,7 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
         state.phase = MiningPachinkoState.Phase.MINING_SPIN;
         state.phaseTicks = 0;
         stats.totalGameCount++;
-        if (state.mode == MiningPachinkoSpec.Mode.OVERWORLD_NORMAL) {
+        if (!consumesSt && state.mode == MiningPachinkoSpec.Mode.OVERWORLD_NORMAL && countedForRate) {
             stats.normalGameCount++;
         }
         stats.recordSlumpPoint(state.gameCount, getNetProfitMedals(), false);
@@ -1253,10 +1263,10 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
             return;
         }
 
-        if (state.phaseTicks == stop0Tick && !state.reelStopped[0] && !state.reelStopping[0]) {
+        if (state.phaseTicks >= stop0Tick && !state.reelStopped[0] && !state.reelStopping[0]) {
             beginStopReel(0, state.targetIndices[0], fast ? 6 : STOP0_DUR_TICKS);
         }
-        if (state.phaseTicks == stop2Tick && !state.reelStopped[2] && !state.reelStopping[2]) {
+        if (state.phaseTicks >= stop2Tick && !state.reelStopped[2] && !state.reelStopping[2]) {
             beginStopReel(2, state.targetIndices[2], fast ? 6 : STOP2_DUR_TICKS);
         }
 
@@ -1269,7 +1279,7 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
             return;
         }
 
-        if (!state.currentSpinReach && state.phaseTicks == stop1Tick && !state.reelStopped[1] && !state.reelStopping[1]) {
+        if (!state.currentSpinReach && state.phaseTicks >= stop1Tick && !state.reelStopped[1] && !state.reelStopping[1]) {
             beginStopReel(1, state.targetIndices[1], fast ? 7 : STOP1_DUR_TICKS);
         }
 

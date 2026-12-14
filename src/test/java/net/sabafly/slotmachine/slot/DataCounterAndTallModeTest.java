@@ -233,6 +233,7 @@ class DataCounterAndTallModeTest {
         stats.recordSlumpPoint(0L, 0L, true);
         stats.recordSlumpPoint(145L, -2200L, true);
         stats.recordSlumpPoint(310L, 3750L, true);
+        stats.statsVersion = SlotStats.STATS_VERSION_BALL_UNITS;
 
         String json = stats.serializeHistoryJson();
         SlotStats restored = new SlotStats();
@@ -263,5 +264,37 @@ class DataCounterAndTallModeTest {
         byte[] emptyP2 = renderer.render(pType, engine, 10L, 2);
         assertEquals(128 * 128, emptyP2.length);
         assertFalse(Arrays.equals(p2, emptyP2));
+    }
+
+    @Test
+    void legacyPachinkoStatsAutoResetOnMigrationAndPersistBallUnitVersion() {
+        PachinkoMachineType pType = new PachinkoMachineType(() -> 5);
+
+        SlotStats legacyStats = new SlotStats();
+        legacyStats.totalPayIn = 500L;
+        legacyStats.totalGameCount = 200L;
+        legacyStats.baselineMedals = 100L;
+        legacyStats.recordSlumpPoint(200L, -300L, true);
+        assertEquals(0, legacyStats.statsVersion);
+
+        PachinkoEngine migrated = (PachinkoEngine) pType.createEngine(3, 125L, 25L, 0L, 10L, null, legacyStats);
+        SlotStats afterMigration = migrated.getStatsSnapshot();
+        assertEquals(SlotStats.STATS_VERSION_BALL_UNITS, afterMigration.statsVersion);
+        assertEquals(0L, afterMigration.totalPayIn);
+        assertEquals(0L, afterMigration.totalGameCount);
+        assertEquals(150L, afterMigration.baselineMedals);
+        assertTrue(afterMigration.slumpHistory.isEmpty());
+
+        // Subsequent save/reload with v=1 preserves ball-unit stats
+        migrated.addPayInStat(250L);
+        String savedJson = migrated.getStatsSnapshot().serializeHistoryJson();
+        SlotStats reloadedStats = new SlotStats();
+        reloadedStats.totalPayIn = 250L;
+        reloadedStats.loadHistoryJson(savedJson);
+        assertEquals(SlotStats.STATS_VERSION_BALL_UNITS, reloadedStats.statsVersion);
+
+        PachinkoEngine reloaded = (PachinkoEngine) pType.createEngine(3, 125L, 25L, 0L, 10L, null, reloadedStats);
+        assertEquals(250L, reloaded.getStatsSnapshot().totalPayIn);
+        assertEquals(150L, reloaded.getStatsSnapshot().baselineMedals);
     }
 }

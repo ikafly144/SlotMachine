@@ -11,7 +11,11 @@ import java.util.Optional;
 import java.util.UUID;
 
 public class BallService {
-    public record WithdrawResult(boolean success, long remainingBalance) {}
+    public record WithdrawResult(boolean success, long remainingBalance, @Nullable LocalDate withdrawDate) {
+        public WithdrawResult(boolean success, long remainingBalance) {
+            this(success, remainingBalance, null);
+        }
+    }
 
     private final BallRepository repository;
     private final PluginConfig config;
@@ -92,7 +96,7 @@ public class BallService {
                 usedToday + amount,
                 today
         ));
-        return new WithdrawResult(true, nextBalance);
+        return new WithdrawResult(true, nextBalance, today);
     }
 
     public synchronized boolean tryWithdrawDaily(UUID uuid, @Nullable String playerName, long amount) {
@@ -100,14 +104,17 @@ public class BallService {
     }
 
     public synchronized void refundDailyWithdraw(UUID uuid, @Nullable String playerName, long amount) {
+        refundDailyWithdraw(uuid, playerName, amount, LocalDate.now());
+    }
+
+    public synchronized void refundDailyWithdraw(UUID uuid, @Nullable String playerName, long amount, @Nullable LocalDate withdrawDate) {
         if (amount <= 0) return;
-        LocalDate today = LocalDate.now();
         BallAccount current = repository.findByUuid(uuid)
                 .orElse(new BallAccount(uuid, playerName, 0L, 0L, null));
         long nextBalance = amount > Long.MAX_VALUE - current.balance()
                 ? Long.MAX_VALUE
                 : current.balance() + amount;
-        long nextDailyUsed = today.equals(current.lastUsedDate())
+        long nextDailyUsed = (withdrawDate != null && withdrawDate.equals(current.lastUsedDate()))
                 ? Math.max(0L, current.dailyUsed() - amount)
                 : current.dailyUsed();
         String resolvedName = playerName != null ? playerName : current.playerName();

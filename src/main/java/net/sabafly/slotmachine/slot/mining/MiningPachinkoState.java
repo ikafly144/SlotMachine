@@ -356,7 +356,8 @@ public class MiningPachinkoState {
                 e.hasPushChance(),
                 e.tntRevival(),
                 digit,
-                e.drawnMode() != null ? e.drawnMode() : MiningPachinkoSpec.Mode.OVERWORLD_NORMAL
+                e.drawnMode() != null ? e.drawnMode() : MiningPachinkoSpec.Mode.OVERWORLD_NORMAL,
+                e.countedForRate()
         );
     }
 }

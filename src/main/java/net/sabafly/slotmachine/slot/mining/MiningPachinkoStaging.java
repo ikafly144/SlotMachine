@@ -15,7 +15,7 @@ public final class MiningPachinkoStaging {
     private static final int[][] REEL_STRIPS = {
             {1, 2, 3, 4, 5, 6, 7, 8, 9},
             {1, 4, 7, 2, 5, 8, 3, 6, 9},
-            {9, 8, 7, 6, 5, 4, 3, 2, 1}
+            {2, 1, 4, 3, 7, 6, 9, 8, 5}
     };
 
     public enum ReserveColor {
@@ -61,8 +61,35 @@ public final class MiningPachinkoStaging {
             boolean hasPushChance,
             boolean tntRevival,
             int reachDigit,
-            MiningPachinkoSpec.Mode drawnMode
+            MiningPachinkoSpec.Mode drawnMode,
+            boolean countedForRate
     ) {
+        public ReserveEntry(
+                boolean jackpot,
+                boolean reach,
+                MiningPachinkoSpec.BonusType bonusType,
+                ReserveColor color,
+                boolean sakibare,
+                int pseudoCount,
+                MiningPachinkoSpec.PickaxeTier pickaxe,
+                MiningPachinkoSpec.CaveBiome triggerBiome,
+                MiningPachinkoSpec.StructureReach structure,
+                MiningPachinkoSpec.OreResult ore,
+                boolean hasPushChance,
+                boolean tntRevival,
+                int reachDigit,
+                MiningPachinkoSpec.Mode drawnMode
+        ) {
+            this(jackpot, reach, bonusType, color, sakibare, pseudoCount, pickaxe, triggerBiome,
+                    structure, ore, hasPushChance, tntRevival, reachDigit, drawnMode, false);
+        }
+
+        public ReserveEntry withCountedForRate(boolean counted) {
+            return new ReserveEntry(
+                    jackpot, reach, bonusType, color, sakibare, pseudoCount, pickaxe, triggerBiome,
+                    structure, ore, hasPushChance, tntRevival, reachDigit, drawnMode, counted
+            );
+        }
     }
 
     private MiningPachinkoStaging() {

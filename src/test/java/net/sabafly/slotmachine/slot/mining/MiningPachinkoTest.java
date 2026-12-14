@@ -1055,4 +1055,93 @@ class MiningPachinkoTest {
         }
         assertTrue(sawResTnt, "RESULT_TNT_REVIVAL must work even when debug==false");
     }
+
+    @Test
+    void reviewFixesReachLinesBonusJudgeSyncRightShootAndReelStopRecovery() {
+        // 1. Reach strip produces both single-line and multi-line reaches (not 100% triple reach)
+        Random rng = new Random(99L);
+        boolean sawSingle = false;
+        boolean sawMulti = false;
+        for (int i = 0; i < 200; i++) {
+            int digit = 1 + (i % 9);
+            int[] idx = MiningPachinkoStaging.pickReachTargetIndices(rng, digit, i % 2 == 0);
+            int lines = MiningPachinkoStaging.evaluateReachLines(idx[0], idx[2]).size();
+            assertTrue(lines >= 1, "Reach target must form at least 1 reach line");
+            if (lines == 1) sawSingle = true;
+            if (lines >= 2) sawMulti = true;
+        }
+        assertTrue(sawSingle, "REEL_STRIPS should allow single-line reaches");
+        assertTrue(sawMulti, "REEL_STRIPS should also allow multi-line reaches");
+
+        // 2. BONUS_JUDGE 3D ore overlay reveals at BONUS_JUDGE_REVEAL_TICK (24), not tick 18..23
+        MiningPachinkoState bjState = new MiningPachinkoState();
+        bjState.phase = MiningPachinkoState.Phase.BONUS_JUDGE;
+        bjState.jackpotBonusType = MiningPachinkoSpec.BonusType.DIAMOND_RUSH_10R;
+        bjState.currentSpinBonus = MiningPachinkoSpec.BonusType.DIAMOND_RUSH_10R;
+        bjState.phaseTicks = MiningPachinkoEngine.BONUS_JUDGE_REVEAL_TICK - 1;
+        MiningPachinkoEngine bjEngine = new MiningPachinkoEngine(
+                MiningPachinkoMachineType.ID, 3, bjState, new SlotStats(), () -> 5
+        );
+        assertTrue(bjEngine.getOverlayItems(10L).stream().noneMatch(i -> i.id().equals("bonus_ore")),
+                "reward_ore must not appear before BONUS_JUDGE_REVEAL_TICK");
+        bjState.phaseTicks = MiningPachinkoEngine.BONUS_JUDGE_REVEAL_TICK;
+        assertTrue(bjEngine.getOverlayItems(10L).stream().anyMatch(i -> i.id().equals("bonus_ore")),
+                "reward_ore must appear at BONUS_JUDGE_REVEAL_TICK");
+
+        // 3. Right-shoot callout is hidden during JACKPOT_END and when already on RIGHT lane
+        MiningPachinkoState rsState = new MiningPachinkoState();
+        rsState.mode = MiningPachinkoSpec.Mode.DEEPSLATE_RUSH;
+        rsState.phase = MiningPachinkoState.Phase.JACKPOT_ROUND;
+        rsState.shootLane = MiningPachinkoState.ShootLane.RIGHT;
+        rsState.rightShootGuideTicks = 20;
+        MiningPachinkoEngine rsEngine = new MiningPachinkoEngine(
+                MiningPachinkoMachineType.ID, 3, rsState, new SlotStats(), () -> 5
+        );
+        boolean hasRightPromptOnRight = rsEngine.getOverlayLines(10L).stream()
+                .anyMatch(l -> l.id().equals("callout") && l.text() != null);
+        assertFalse(hasRightPromptOnRight, "Must not prompt switch to right shoot when already on RIGHT lane");
+
+        rsState.shootLane = MiningPachinkoState.ShootLane.LEFT;
+        rsState.phase = MiningPachinkoState.Phase.JACKPOT_END;
+        boolean hasRightPromptOnEnd = rsEngine.getOverlayLines(10L).stream()
+                .anyMatch(l -> l.id().equals("callout") && l.text() != null);
+        assertFalse(hasRightPromptOnEnd, "Must not prompt right shoot during JACKPOT_END");
+
+        // 4. Reels recover and stop after sanitize() clears reelStopping past stop ticks
+        MiningPachinkoState recState = new MiningPachinkoState();
+        recState.phase = MiningPachinkoState.Phase.MINING_SPIN;
+        recState.phaseTicks = 40;
+        recState.currentSpinReach = false;
+        recState.currentOre = MiningPachinkoSpec.OreResult.STONE;
+        recState.targetIndices = new int[]{0, 4, 2};
+        recState.reelStopped = new boolean[]{false, false, false};
+        recState.reelStopping = new boolean[]{false, false, false};
+        MiningPachinkoEngine recEngine = new MiningPachinkoEngine(
+                MiningPachinkoMachineType.ID, 3, recState, new SlotStats(), () -> 5
+        );
+        RecordingContext recCtx = new RecordingContext();
+        for (long t = 0; t < 40; t++) {
+            recEngine.tickWithRandom(t, rng, recCtx);
+        }
+        assertNotEquals(MiningPachinkoState.Phase.MINING_SPIN, recEngine.getStateSnapshot().phase,
+                "Reels must recover and finish stopping after reload past stop ticks");
+
+        // 5. RATE alignment: non-normal-launched heso reserve (countedForRate=false) does not inflate normalGameCount
+        MiningPachinkoState rateState = new MiningPachinkoState();
+        rateState.mode = MiningPachinkoSpec.Mode.OVERWORLD_NORMAL;
+        rateState.hesoReserves.add(new MiningPachinkoStaging.ReserveEntry(
+                false, false, MiningPachinkoSpec.BonusType.NONE,
+                MiningPachinkoStaging.ReserveColor.WHITE, false, 0,
+                MiningPachinkoSpec.PickaxeTier.STONE, MiningPachinkoSpec.CaveBiome.NONE,
+                MiningPachinkoSpec.StructureReach.NONE, MiningPachinkoSpec.OreResult.STONE,
+                false, false, 3, MiningPachinkoSpec.Mode.OVERWORLD_NORMAL, false
+        ));
+        MiningPachinkoEngine rateEngine = new MiningPachinkoEngine(
+                MiningPachinkoMachineType.ID, 3, rateState, new SlotStats(), () -> 5
+        );
+        rateEngine.tickWithRandom(1L, rng, new RecordingContext());
+        assertEquals(1L, rateEngine.getStatsSnapshot().totalGameCount);
+        assertEquals(0L, rateEngine.getStatsSnapshot().normalGameCount,
+                "Reserve with countedForRate=false must not increment normalGameCount");
+    }
 }

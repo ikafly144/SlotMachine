@@ -608,7 +608,7 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
                 if (s.pickaxeDropTicks > 0) {
                     yield -1;
                 }
-                int dur = s.mode.isRush() ? 34 : 54;
+                int dur = s.mode.isRush() ? MiningPachinkoEngine.STRUCTURE_SP_RUSH_TICKS : MiningPachinkoEngine.STRUCTURE_SP_TICKS;
                 yield Math.max(0, Math.min(4, (s.phaseTicks * 5) / dur));
             }
             case JACKPOT_ROUND -> Math.max(0, Math.min(4, ((s.phaseTicks % 7) * 5) / 6));
@@ -690,7 +690,7 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
             drawEmergingSprite(g, structImg, reveal);
         }
 
-        int dur = s.mode.isRush() ? 34 : 54;
+        int dur = s.mode.isRush() ? MiningPachinkoEngine.STRUCTURE_SP_RUSH_TICKS : MiningPachinkoEngine.STRUCTURE_SP_TICKS;
         int stageIdx = forceFinalStage ? 2
                 : ((s.phaseTicks < dur / 3) ? 0 : ((s.phaseTicks < (dur * 2) / 3) ? 1 : 2));
         int cx = LCD_X + LCD_W / 2;
@@ -926,7 +926,7 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
     }
 
     private void drawBonusJudgeOverlay(Graphics2D g, MiningPachinkoState s, long tick) {
-        boolean revealed = s.phaseTicks >= 20;
+        boolean revealed = s.phaseTicks >= MiningPachinkoEngine.BONUS_JUDGE_REVEAL_TICK;
         boolean isDiamond = s.jackpotBonusType == MiningPachinkoSpec.BonusType.DIAMOND_RUSH_10R;
         boolean flashGold = revealed ? !isDiamond : ((tick / 2) % 2 == 0);
         Color c = flashGold ? new Color(0xFA, 0xCC, 0x15) : new Color(0x38, 0xBD, 0xF8);
@@ -1198,13 +1198,14 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
     private void drawRightShootBoardCue(Graphics2D g, MiningPachinkoState s, long tick) {
         boolean isJackpot = s.phase == MiningPachinkoState.Phase.JACKPOT_INTRO
                 || s.phase == MiningPachinkoState.Phase.JACKPOT_ROUND
-                || s.phase == MiningPachinkoState.Phase.LT_PROMOTE
-                || s.phase == MiningPachinkoState.Phase.JACKPOT_END;
-        boolean needRight = (isJackpot || s.mode.isRush()) && s.phase != MiningPachinkoState.Phase.RUSH_RESULT;
+                || s.phase == MiningPachinkoState.Phase.LT_PROMOTE;
+        boolean needRight = (isJackpot || s.mode.isRush())
+                && s.phase != MiningPachinkoState.Phase.JACKPOT_END
+                && s.phase != MiningPachinkoState.Phase.RUSH_RESULT;
         if (!needRight) {
             return;
         }
-        boolean promptNow = s.shootLane == MiningPachinkoState.ShootLane.LEFT || s.rightShootGuideTicks > 0;
+        boolean promptNow = s.shootLane == MiningPachinkoState.ShootLane.LEFT;
         if (!promptNow || (tick / 3) % 2 != 0) {
             return;
         }

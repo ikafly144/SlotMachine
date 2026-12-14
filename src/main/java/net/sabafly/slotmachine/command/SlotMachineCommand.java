@@ -537,6 +537,10 @@ public class SlotMachineCommand {
         if (cached.isPresent()) {
             return new ResolvedPlayer(cached.get().playerUuid(), cached.get().playerName() != null ? cached.get().playerName() : nameOrUuid);
         }
+        var cachedBall = ballService.findByName(nameOrUuid);
+        if (cachedBall.isPresent()) {
+            return new ResolvedPlayer(cachedBall.get().playerUuid(), cachedBall.get().playerName() != null ? cachedBall.get().playerName() : nameOrUuid);
+        }
         try {
             UUID uuid = UUID.fromString(nameOrUuid);
             OfflinePlayer off = Bukkit.getOfflinePlayer(uuid);

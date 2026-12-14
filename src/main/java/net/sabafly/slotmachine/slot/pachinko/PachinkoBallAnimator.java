@@ -42,6 +42,9 @@ public class PachinkoBallAnimator {
         OUT
     }
 
+    public record BallHit(HitType type, boolean launchedInNormal) {
+    }
+
     // 2x2 ball scale pockets
     public static final PocketRect HESO_POCKET = new PocketRect(51, 104, 10, 7);
     public static final PocketRect DENCHU_POCKET = new PocketRect(95, 69, 9, 6);
@@ -112,14 +115,16 @@ public class PachinkoBallAnimator {
         final double jitterX;
         final double jitterY;
         final double bounceAmp;
+        final boolean launchedInNormal;
         int elapsedTicks;
         final PachinkoBall view;
 
-        AnimatedBall(TrajectoryPreset preset, double jitterX, double jitterY, double bounceAmp) {
+        AnimatedBall(TrajectoryPreset preset, double jitterX, double jitterY, double bounceAmp, boolean launchedInNormal) {
             this.preset = preset;
             this.jitterX = jitterX;
             this.jitterY = jitterY;
             this.bounceAmp = bounceAmp;
+            this.launchedInNormal = launchedInNormal;
             this.elapsedTicks = 0;
             this.view = new PachinkoBall(preset.waypoints()[0][0], preset.waypoints()[0][1], 0, 0);
         }
@@ -251,6 +256,17 @@ public class PachinkoBallAnimator {
             boolean attackerOpen,
             RandomGenerator rng
     ) {
+        return launchBall(lane, settingId, denchuOpen, attackerOpen, rng, true);
+    }
+
+    public boolean launchBall(
+            PachinkoState.ShootLane lane,
+            int settingId,
+            boolean denchuOpen,
+            boolean attackerOpen,
+            RandomGenerator rng,
+            boolean launchedInNormal
+    ) {
         if (activeBalls.size() >= MAX_ACTIVE_BALLS) {
             return false;
         }
@@ -258,19 +274,28 @@ public class PachinkoBallAnimator {
         double jx = (rng.nextDouble() - 0.5) * 1.8;
         double jy = (rng.nextDouble() - 0.5) * 1.2;
         double bounceAmp = 1.2 + rng.nextDouble() * 1.4;
-        activeBalls.add(new AnimatedBall(preset, jx, jy, bounceAmp));
+        activeBalls.add(new AnimatedBall(preset, jx, jy, bounceAmp, launchedInNormal));
         return true;
     }
 
-    public List<HitType> stepTick() {
-        List<HitType> hits = new ArrayList<>();
+    public List<BallHit> stepTickHits() {
+        List<BallHit> hits = new ArrayList<>();
         Iterator<AnimatedBall> it = activeBalls.iterator();
         while (it.hasNext()) {
             AnimatedBall ball = it.next();
             if (ball.step()) {
-                hits.add(ball.preset.result());
+                hits.add(new BallHit(ball.preset.result(), ball.launchedInNormal));
                 it.remove();
             }
+        }
+        return hits;
+    }
+
+    public List<HitType> stepTick() {
+        List<BallHit> ballHits = stepTickHits();
+        List<HitType> hits = new ArrayList<>(ballHits.size());
+        for (BallHit hit : ballHits) {
+            hits.add(hit.type());
         }
         return hits;
     }

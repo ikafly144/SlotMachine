@@ -1289,9 +1289,10 @@ public class MachineService {
             BooleanSupplier shouldContinue,
             @Nullable SlotSound endSound
     ) {
+        boolean canContinue = shouldContinue.getAsBoolean();
         synchronized (machine.bgmLock) {
             if (machine.bgmActive) {
-                if (machine.activeBgmSound != loopSound && shouldContinue.getAsBoolean()) {
+                if (machine.activeBgmSound != loopSound && canContinue) {
                     machine.pendingBgm = new ManagedMachine.PendingBgm(loopSound, barDelayTicks, shouldContinue, endSound);
                 }
                 return;
@@ -1311,7 +1312,7 @@ public class MachineService {
             @Nullable SlotSound endSound
     ) {
         Location loc = machine.screen().getBukkitLocation();
-        if (loc == null || machine.destroyed || !machines.containsKey(machine.id())) {
+        if (loc == null || machine.destroyed || machines.get(machine.id()) != machine) {
             synchronized (machine.bgmLock) {
                 machine.bgmActive = false;
                 machine.activeBgmSound = null;
@@ -1320,35 +1321,29 @@ public class MachineService {
             return;
         }
         if (shouldContinue.getAsBoolean()) {
-            BooleanSupplier activeGuard = () -> !machine.destroyed && machines.containsKey(machine.id()) && shouldContinue.getAsBoolean();
+            BooleanSupplier activeGuard = () -> !machine.destroyed && machines.get(machine.id()) == machine && shouldContinue.getAsBoolean();
             loopSound.playAt(plugin, loc, barDelayTicks, activeGuard, () ->
                     scheduleNextBgmBar(machine, loopSound, barDelayTicks, shouldContinue, endSound));
             return;
         }
 
-        ManagedMachine.PendingBgm nextToStart = null;
+        ManagedMachine.PendingBgm next;
         synchronized (machine.bgmLock) {
-            ManagedMachine.PendingBgm next = machine.pendingBgm;
+            next = machine.pendingBgm;
             machine.pendingBgm = null;
-            if (next != null && next.shouldContinue().getAsBoolean()) {
-                machine.bgmActive = true;
-                machine.activeBgmSound = next.loopSound();
-                nextToStart = next;
-            } else {
-                machine.bgmActive = false;
-                machine.activeBgmSound = null;
-            }
+            machine.bgmActive = false;
+            machine.activeBgmSound = null;
         }
         if (endSound != null) {
             endSound.playAt(plugin, loc, barDelayTicks, null);
         }
-        if (nextToStart != null) {
-            scheduleNextBgmBar(
+        if (next != null && next.shouldContinue().getAsBoolean()) {
+            startBgmLoop(
                     machine,
-                    nextToStart.loopSound(),
-                    nextToStart.barDelayTicks(),
-                    nextToStart.shouldContinue(),
-                    nextToStart.endSound()
+                    next.loopSound(),
+                    next.barDelayTicks(),
+                    next.shouldContinue(),
+                    next.endSound()
             );
         }
     }
@@ -1358,6 +1353,7 @@ public class MachineService {
         boolean isBall = engine.isBallCurrency();
         int price = isBall ? config.pachinko.lendPrice : config.lend.price;
         long count = isBall ? config.pachinko.lendBalls : config.lend.count;
+        if (count <= 0 || price < 0) return;
         EconomyResponse response = economy.withdraw(player, price);
         if (response.transactionSuccess()) {
             if (isBall) {
@@ -1415,27 +1411,30 @@ public class MachineService {
         UUID playerUuid = player.getUniqueId();
         String playerName = player.getName();
         Bukkit.getAsyncScheduler().runNow(plugin, task -> {
-            if (machine.destroyed || !machines.containsKey(machine.id())) {
+            if (machine.destroyed || machines.get(machine.id()) != machine) {
                 return;
             }
             boolean success;
             long remaining;
+            java.time.LocalDate withdrawDate;
             if (isBall) {
                 BallService.WithdrawResult result = ballService.tryWithdrawDailyWithBalance(playerUuid, playerName, amount);
                 success = result.success();
                 remaining = result.remainingBalance();
+                withdrawDate = result.withdrawDate();
             } else {
                 MedalService.WithdrawResult result = medalService.tryWithdrawDailyWithBalance(playerUuid, playerName, amount);
                 success = result.success();
                 remaining = result.remainingBalance();
+                withdrawDate = result.withdrawDate();
             }
             if (success) {
                 synchronized (machine.dbLock) {
-                    if (machine.destroyed || !machines.containsKey(machine.id())) {
+                    if (machine.destroyed || machines.get(machine.id()) != machine) {
                         if (isBall) {
-                            ballService.refundDailyWithdraw(playerUuid, playerName, amount);
+                            ballService.refundDailyWithdraw(playerUuid, playerName, amount, withdrawDate);
                         } else {
-                            medalService.refundDailyWithdraw(playerUuid, playerName, amount);
+                            medalService.refundDailyWithdraw(playerUuid, playerName, amount, withdrawDate);
                         }
                         return;
                     }

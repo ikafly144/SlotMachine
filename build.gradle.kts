@@ -109,6 +109,7 @@ paperPluginYaml {
                 "slotmachine.prize_menu.others" to true,
                 "slotmachine.exchange.others" to true,
                 "slotmachine.medal" to true,
+                "slotmachine.ball" to true,
                 "slotmachine.machine" to true
             )
         }
@@ -177,6 +178,37 @@ paperPluginYaml {
         }
         register("slotmachine.medal.set") {
             description = "Set a player's stored medal balance"
+            default = Permission.Default.OP
+        }
+        register("slotmachine.ball") {
+            description = "All SlotMachine ball management permissions"
+            default = Permission.Default.OP
+            children = mapOf(
+                "slotmachine.ball.list" to true,
+                "slotmachine.ball.get" to true,
+                "slotmachine.ball.add" to true,
+                "slotmachine.ball.remove" to true,
+                "slotmachine.ball.set" to true
+            )
+        }
+        register("slotmachine.ball.list") {
+            description = "List all stored ball balances"
+            default = Permission.Default.OP
+        }
+        register("slotmachine.ball.get") {
+            description = "View a player's stored ball balance"
+            default = Permission.Default.OP
+        }
+        register("slotmachine.ball.add") {
+            description = "Add stored balls to a player"
+            default = Permission.Default.OP
+        }
+        register("slotmachine.ball.remove") {
+            description = "Remove stored balls from a player"
+            default = Permission.Default.OP
+        }
+        register("slotmachine.ball.set") {
+            description = "Set a player's stored ball balance"
             default = Permission.Default.OP
         }
         register("slotmachine.machine") {
