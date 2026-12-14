@@ -4,11 +4,9 @@ command:
   no-permission: "<prefix><red>権限がありません。</red>"
   player-only: "<prefix><red>このコマンドはプレイヤーのみ実行できます。</red>"
   player-not-found: "<prefix><red>プレイヤーが見つかりません: <white><player></white></red>"
-  invalid-number: "<prefix><red>数値を正しく指定してください。</red>"
   reload-success: "<prefix><green>設定と言語ファイルを再読み込みしました。</green>"
   reload-failed: "<prefix><red>設定の再読み込みに失敗しました。</red>"
   give-success: "<prefix><white><player></white> に <item> <green>を付与しました。</green>"
-  give-unknown-item: "<prefix><red>不明なアイテム種別です: <white><item></white> (admin_wand / setting_wand / placer)</red>"
   give-unknown-type: "<prefix><red>未登録のスロット機種です: <white><type></white></red>"
   medal-list-header: "<prefix><yellow>貯メダル一覧</yellow>"
   medal-list-entry: " <gray>-</gray> <white><player></white>: <gold><amount></gold>枚"
@@ -24,6 +22,8 @@ command:
   ball-get: "<prefix><white><player></white> の貯玉: <aqua><amount></aqua>玉"
   machine-list-header: "<prefix><yellow>設置済みスロット一覧 (<count>台)</yellow>"
   machine-list-entry: " <gray>-</gray> <white><id></white> <aqua>[<type>]</aqua> <gray>(<world> <x>,<y>,<z>) 設定:<setting></gray>"
+  machine-list-status-loaded: " <green>[読込済]</green>"
+  machine-list-status-unloaded: " <dark_gray>[未読込]</dark_gray>"
   machine-list-failed: "<prefix><red>データベースエラーによりマシン一覧の取得に失敗しました。</red>"
   machine-removed: "<prefix><green>スロット台 <white><id></white> を撤去しました。</green>"
   machine-remove-failed: "<prefix><red>データベースエラーによりマシンの撤去に失敗しました。</red>"
@@ -121,7 +121,6 @@ menu:
   prize-balance-tickets-empty: "<!italic><gray>メダルレシート: <dark_gray><stacks>枚 (+<coins>枚)</dark_gray></gray>"
   prize-balance-ball-tickets: "<!italic><gray>玉レシート: <aqua><stacks>枚 (+<coins>玉)</aqua></gray>"
   prize-balance-ball-tickets-empty: "<!italic><gray>玉レシート: <dark_gray><stacks>枚 (+<coins>玉)</dark_gray></gray>"
-  prize-deposit-all-name: "<!italic><gold><bold>レシート一括投入 (+<coins>枚)</bold></gold>"
   prize-deposit-all-any-name: "<!italic><gold><bold>レシート一括投入 (+<medals>枚 / +<balls>玉)</bold></gold>"
   prize-deposit-empty-name: "<!italic><gray><bold>レシート投入</bold></gray>"
   prize-deposit-all-lore:
@@ -132,7 +131,6 @@ menu:
     - "<!italic><gray>カーソルに持ってクリックでも投入できます</gray>"
   prize-deposit-balance: "<!italic><yellow>貯メダル残高: <balance>枚</yellow>"
   prize-deposit-ball-balance: "<!italic><aqua>貯玉残高: <balance>玉</aqua>"
-  prize-ticket-slot-name: "<!italic><gold>レシートをここに投入（クリック）</gold>"
   prize-ticket-slot-lore:
     - "<!italic><gray>所持貯メダル: <white><balance>枚</white></gray>"
   prize-prev-page: "<!italic><yellow>前のページ (<page>/<max_page>)</yellow>"
@@ -153,7 +151,6 @@ menu:
   prize-ball-ticket-added: "<prefix><green>玉レシートから <aqua><amount></aqua>玉 を貯玉へ加算しました。（残高: <aqua><balance></aqua>玉）</green>"
   prize-ticket-expired: "<prefix><red>このレシートは有効期限が切れています。</red>"
   prize-no-valid-tickets: "<prefix><gray>インベントリに有効な引き換え用レシートがありません。</gray>"
-  prize-balance-closed: "<prefix><gray>現在の貯メダル残高: <gold><balance></gold>枚</gray>"
   prize-balance-closed-both: "<prefix><gray>現在残高: 貯メダル <gold><medals></gold>枚 / 貯玉 <aqua><balls></aqua>玉</gray>"
   exchange-title: "<dark_gray>特殊景品 換金所</dark_gray>"
   exchange-insert-all-name: "<!italic><aqua><bold>特殊景品をすべて投入</bold></aqua>"
@@ -218,3 +215,12 @@ menu:
   config-destroy-name: "<!italic><dark_red>台を撤去</dark_red>"
   config-destroy-lore:
     - "<!italic><gray>このスロット台を完全に削除します</gray>"
+
+overlay:
+  illusion-controls: "Space:MAX BET/停止  W:レバー  A/S/D:停止  Shift:離席"
+  pachinko-balls-prefix: "玉:"
+  pachinko-lane-left: "左"
+  pachinko-lane-right: "右"
+  pachinko-seat-prompt: "右クリックで着席"
+  pachinko-remaining-prefix: "残"
+  pachinko-streak-suffix: "連"

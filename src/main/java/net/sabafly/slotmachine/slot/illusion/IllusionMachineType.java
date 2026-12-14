@@ -3,6 +3,7 @@
 package net.sabafly.slotmachine.slot.illusion;
 
 import net.kyori.adventure.key.Key;
+import net.sabafly.slotmachine.config.MessageService;
 import net.sabafly.slotmachine.slot.SlotMachineEngine;
 import net.sabafly.slotmachine.slot.SlotMachineRenderer;
 import net.sabafly.slotmachine.slot.SlotMachineType;
@@ -18,14 +19,24 @@ public class IllusionMachineType implements SlotMachineType {
     public static final int DEFAULT_SETTING = 2;
 
     private final IllusionVariant variant;
+    private final @Nullable MessageService messages;
     private final IllusionScreenRenderer renderer = new IllusionScreenRenderer();
 
     public IllusionMachineType() {
-        this(IllusionVariant.CLASSIC);
+        this(IllusionVariant.CLASSIC, null);
+    }
+
+    public IllusionMachineType(@Nullable MessageService messages) {
+        this(IllusionVariant.CLASSIC, messages);
     }
 
     public IllusionMachineType(IllusionVariant variant) {
+        this(variant, null);
+    }
+
+    public IllusionMachineType(IllusionVariant variant, @Nullable MessageService messages) {
         this.variant = Objects.requireNonNull(variant, "variant");
+        this.messages = messages;
     }
 
     public IllusionVariant variant() {
@@ -67,7 +78,8 @@ public class IllusionMachineType implements SlotMachineType {
                 variant,
                 settingId,
                 ram,
-                stats != null ? stats : new SlotStats()
+                stats != null ? stats : new SlotStats(),
+                messages
         );
     }
 

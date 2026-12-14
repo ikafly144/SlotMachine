@@ -4,11 +4,9 @@ command:
   no-permission: "<prefix><red>You do not have permission to do that.</red>"
   player-only: "<prefix><red>This command can only be executed by a player.</red>"
   player-not-found: "<prefix><red>Player not found: <white><player></white></red>"
-  invalid-number: "<prefix><red>Please enter a valid number.</red>"
   reload-success: "<prefix><green>Configuration and language files reloaded.</green>"
   reload-failed: "<prefix><red>Failed to reload configuration.</red>"
   give-success: "<prefix>Gave <item> <green>to <white><player></white>.</green>"
-  give-unknown-item: "<prefix><red>Unknown item type: <white><item></white> (admin_wand / setting_wand / placer)</red>"
   give-unknown-type: "<prefix><red>Unregistered machine type: <white><type></white></red>"
   medal-list-header: "<prefix><yellow>Saved Medals</yellow>"
   medal-list-entry: " <gray>-</gray> <white><player></white>: <gold><amount></gold> medals"
@@ -24,6 +22,8 @@ command:
   ball-get: "<prefix><white><player></white>'s saved balls: <aqua><amount></aqua>"
   machine-list-header: "<prefix><yellow>Installed Machines (<count>)</yellow>"
   machine-list-entry: " <gray>-</gray> <white><id></white> <aqua>[<type>]</aqua> <gray>(<world> <x>,<y>,<z>) Setting:<setting></gray>"
+  machine-list-status-loaded: " <green>[Loaded]</green>"
+  machine-list-status-unloaded: " <dark_gray>[Unloaded]</dark_gray>"
   machine-list-failed: "<prefix><red>Failed to load the machine list due to a database error.</red>"
   machine-removed: "<prefix><green>Removed machine <white><id></white>.</green>"
   machine-remove-failed: "<prefix><red>Failed to remove the machine due to a database error.</red>"
@@ -121,7 +121,6 @@ menu:
   prize-balance-tickets-empty: "<!italic><gray>Medal receipts: <dark_gray><stacks> (+<coins> medals)</dark_gray></gray>"
   prize-balance-ball-tickets: "<!italic><gray>Ball receipts: <aqua><stacks> (+<coins> balls)</aqua></gray>"
   prize-balance-ball-tickets-empty: "<!italic><gray>Ball receipts: <dark_gray><stacks> (+<coins> balls)</dark_gray></gray>"
-  prize-deposit-all-name: "<!italic><gold><bold>Deposit All Receipts (+<coins>)</bold></gold>"
   prize-deposit-all-any-name: "<!italic><gold><bold>Deposit All Receipts (+<medals>m / +<balls>b)</bold></gold>"
   prize-deposit-empty-name: "<!italic><gray><bold>Deposit Receipts</bold></gray>"
   prize-deposit-all-lore:
@@ -132,7 +131,6 @@ menu:
     - "<!italic><gray>You can also click with a receipt on cursor</gray>"
   prize-deposit-balance: "<!italic><yellow>Saved Medals: <balance> medals</yellow>"
   prize-deposit-ball-balance: "<!italic><aqua>Saved Balls: <balance> balls</aqua>"
-  prize-ticket-slot-name: "<!italic><gold>Insert Receipt Here (Click)</gold>"
   prize-ticket-slot-lore:
     - "<!italic><gray>Saved medals: <white><balance></white></gray>"
   prize-prev-page: "<!italic><yellow>Previous Page (<page>/<max_page>)</yellow>"
@@ -153,7 +151,6 @@ menu:
   prize-ball-ticket-added: "<prefix><green>Added <aqua><amount></aqua> balls from receipt. (Balance: <aqua><balance></aqua>)</green>"
   prize-ticket-expired: "<prefix><red>This receipt has expired.</red>"
   prize-no-valid-tickets: "<prefix><gray>No valid prize receipts found in your inventory.</gray>"
-  prize-balance-closed: "<prefix><gray>Current saved medals: <gold><balance></gold></gray>"
   prize-balance-closed-both: "<prefix><gray>Saved Medals: <gold><medals></gold> / Saved Balls: <aqua><balls></aqua></gray>"
   exchange-title: "<dark_gray>Special Prize Exchange Booth</dark_gray>"
   exchange-insert-all-name: "<!italic><aqua><bold>Insert All Special Prizes</bold></aqua>"
@@ -218,3 +215,12 @@ menu:
   config-destroy-name: "<!italic><dark_red>Remove Machine</dark_red>"
   config-destroy-lore:
     - "<!italic><gray>Permanently remove this machine</gray>"
+
+overlay:
+  illusion-controls: "Space:MAX BET/Stop  W:Lever  A/S/D:Stop  Shift:Leave"
+  pachinko-balls-prefix: "Balls:"
+  pachinko-lane-left: "L"
+  pachinko-lane-right: "R"
+  pachinko-seat-prompt: "Right-click to sit"
+  pachinko-remaining-prefix: "LEFT "
+  pachinko-streak-suffix: "x"
