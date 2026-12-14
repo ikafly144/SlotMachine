@@ -1,4 +1,5 @@
 import xyz.jpenilla.resourcefactory.bukkit.Permission
+import com.diffplug.spotless.LineEnding
 import xyz.jpenilla.resourcefactory.paper.PaperPluginYaml
 
 plugins {
@@ -7,6 +8,7 @@ plugins {
     alias(libs.plugins.run.paper)
     alias(libs.plugins.resource.factory.paper)
     alias(libs.plugins.minotaur)
+    alias(libs.plugins.spotless)
 }
 
 group = "net.sabafly"
@@ -62,6 +64,21 @@ java {
 tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
     options.release.set(targetJavaVersion)
+}
+
+
+spotless {
+    java {
+        licenseHeader(
+            """
+            // SPDX-License-Identifier: GPL-3.0-or-later
+            // Copyright (C) 2026 ikafly144
+            """.trimIndent()
+        )
+        trimTrailingWhitespace()
+        endWithNewline()
+        lineEndings = LineEnding.UNIX
+    }
 }
 
 tasks.named<Test>("test") {
@@ -232,6 +249,9 @@ paperPluginYaml {
 
 tasks.shadowJar {
     archiveFileName.set("SlotMachine-${project.version}.jar")
+    from(rootProject.file("LICENSE")) {
+        into("META-INF")
+    }
     relocate("com.zaxxer.hikari", "net.sabafly.slotmachine.libs.hikari")
     relocate("org.spongepowered.configurate", "net.sabafly.slotmachine.libs.configurate")
 }

@@ -83,3 +83,9 @@ Main command: `/slotmachine` (alias: `/sm`)
 - `slotmachine.purchase` (default: `true`) — Use Prize Counter and Exchange Booth menus
 - `slotmachine.place` / `slotmachine.wand` / `slotmachine.setting` (default: `op`) — Use the Placer, Admin Wand, and Setting Wand
 - `slotmachine.medal` / `slotmachine.machine` / `slotmachine.admin` (default: `op`) — Parent permissions granting medal, machine, or all admin permissions
+
+## License
+
+- **Source Code** (`src/main/java/`, `src/test/java/`, build scripts, configuration, and language files): Licensed under the [GNU General Public License v3.0 (GPL-3.0-or-later)](LICENSE).
+- **Bundled Graphic Assets** (`src/main/resources/assets/`): Licensed under [Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)](src/main/resources/assets/LICENSE).
+- **Official Minecraft Textures**: Not included or redistributed in this repository or release JARs. Official client assets are fetched at runtime from Mojang's servers into the user's local cache and remain the property of Mojang AB / Microsoft.
