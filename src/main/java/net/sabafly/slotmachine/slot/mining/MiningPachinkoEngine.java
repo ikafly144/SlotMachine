@@ -35,13 +35,15 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
     private static final int STOP1_DUR_TICKS = 11;
 
     static final int ORE_MINE_TICKS = 16;
-    static final int REACH_REVEAL_TICKS = 26;
-    static final int REACH_REVEAL_REEL_RETURN_TICK = 18;
+    static final int REACH_REVEAL_TICKS = 30;
+    static final int REACH_REVEAL_FADE_START_TICK = 20;
     private static final int PSEUDO_CONTINUE_TICKS = 30;
     private static final int REACH_ANNOUNCE_TICKS = 30;
     private static final int REACH_ANNOUNCE_RUSH_TICKS = 20;
     static final int STRUCTURE_SP_TICKS = 54;
     static final int STRUCTURE_SP_RUSH_TICKS = 34;
+    static final int STRUCTURE_SP_POST_DWELL_TICKS = 16;
+    static final int STRUCTURE_SP_POST_DWELL_RUSH_TICKS = 10;
     private static final int PUSH_CHANCE_TICKS = 60;
     private static final int MISS_DWELL_TICKS = 16;
     private static final int MISS_DWELL_RUSH_TICKS = 7;
@@ -1420,9 +1422,13 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
                 spawnBlockParticles(context, 8);
             }
         }
-        int dur = state.mode.isRush() ? STRUCTURE_SP_RUSH_TICKS : STRUCTURE_SP_TICKS;
-        int stage2Tick = dur / 3;
-        int stage3Tick = (dur * 2) / 3;
+        boolean rush = state.mode.isRush();
+        int stageDur = rush ? STRUCTURE_SP_RUSH_TICKS : STRUCTURE_SP_TICKS;
+        int postDwell = rush ? STRUCTURE_SP_POST_DWELL_RUSH_TICKS : STRUCTURE_SP_POST_DWELL_TICKS;
+        int totalDur = stageDur + postDwell;
+        int stage2Tick = stageDur / 3;
+        int stage3Tick = (stageDur * 2) / 3;
+
         if (state.phaseTicks == stage2Tick) {
             context.playSound(SlotSound.MINING_BLOCK_BREAK);
             startTunnelAdvance(7);
@@ -1432,11 +1438,15 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
             context.playSound(SlotSound.MINING_PSEUDO_NEXT);
             spawnEdgeParticle(context, state.currentStructure == MiningPachinkoSpec.StructureReach.ANCIENT_CITY
                     ? "sculk_soul" : "electric_spark", 12, 0.14, 0.04);
-        } else if (state.phaseTicks % 8 == 4) {
+        } else if (state.phaseTicks < stageDur && state.phaseTicks % 8 == 4) {
             context.playSound(SlotSound.MINING_DIG_HIT);
             spawnBlockParticles(context, 5);
+        } else if (state.phaseTicks == stageDur + (postDwell / 2)) {
+            // Tension beat during post-structure dwell before outcome / PUSH
+            spawnEdgeParticle(context, "electric_spark", 8, 0.14, 0.03);
         }
-        if (state.phaseTicks >= dur) {
+
+        if (state.phaseTicks >= totalDur) {
             if (state.currentSpinHasPush) {
                 state.phase = MiningPachinkoState.Phase.PUSH_CHANCE;
                 state.phaseTicks = 0;
@@ -1494,7 +1504,7 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
             } else {
                 spawnEdgeParticle(context, "campfire_cosy_smoke", 6, 0.12, 0.02);
             }
-        } else if (state.phaseTicks == REACH_REVEAL_REEL_RETURN_TICK) {
+        } else if (state.phaseTicks == REACH_REVEAL_FADE_START_TICK) {
             // Giant digit converges back into locked 3x3 reels
             context.playSound(state.revealWin ? SlotSound.PACHINKO_RESERVE_HOT : SlotSound.PACHINKO_POCKET);
         }

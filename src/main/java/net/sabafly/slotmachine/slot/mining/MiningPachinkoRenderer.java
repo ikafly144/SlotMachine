@@ -7,14 +7,17 @@ import net.sabafly.slotmachine.slot.pachinko.PachinkoBallAnimator;
 import net.sabafly.slotmachine.slot.pachinko.PachinkoBoardArt;
 import org.jetbrains.annotations.Nullable;
 
+import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.Color;
+import java.awt.Composite;
 import java.awt.Font;
 import java.awt.GradientPaint;
 import java.awt.Graphics2D;
 import java.awt.Polygon;
 import java.awt.RenderingHints;
 import java.awt.Shape;
+import java.awt.geom.AffineTransform;
 import java.awt.geom.Area;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
@@ -282,18 +285,42 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
         // Background tunnel perspective + 1-block forward zoom + deep-emerging cave biome
         drawTunnelPerspective(g, s, tick);
 
-        // Front target block sprite + ore sprite + glowing light-leaking cracks
-        // (hidden during active STRUCTURE_SP target conquest and Eva-style REACH_REVEAL opening)
+        float reachFadeReturn = 1.0f;
+        if (s.phase == MiningPachinkoState.Phase.REACH_REVEAL) {
+            int fadeSpan = Math.max(1, MiningPachinkoEngine.REACH_REVEAL_TICKS - MiningPachinkoEngine.REACH_REVEAL_FADE_START_TICK);
+            float raw = (float) (s.phaseTicks - MiningPachinkoEngine.REACH_REVEAL_FADE_START_TICK) / fadeSpan;
+            reachFadeReturn = Math.max(0.0f, Math.min(1.0f, raw));
+        }
+
+        // Keep structure backdrop alive behind the shattered center during REACH_REVEAL (no jarring screen cut!)
+        if (s.phase == MiningPachinkoState.Phase.REACH_REVEAL && s.currentStructure != MiningPachinkoSpec.StructureReach.NONE) {
+            BufferedImage structImg = structureSpriteFor(s.currentStructure);
+            if (structImg != null) {
+                Composite prevComp = g.getComposite();
+                g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.72f * (1.0f - reachFadeReturn * 0.6f)));
+                g.drawImage(structImg, LCD_X, LCD_Y, LCD_W, LCD_H, null);
+                g.setComposite(prevComp);
+            }
+        }
+
+        // Front target block sprite (fades back in smoothly during REACH_REVEAL return)
         boolean hideGenericBlock = (s.phase == MiningPachinkoState.Phase.STRUCTURE_SP && s.pickaxeDropTicks == 0)
-                || s.phase == MiningPachinkoState.Phase.REACH_REVEAL;
+                || (s.phase == MiningPachinkoState.Phase.REACH_REVEAL && reachFadeReturn <= 0.01f);
         if (!hideGenericBlock) {
-            drawTargetBlock(g, s, tick);
+            if (s.phase == MiningPachinkoState.Phase.REACH_REVEAL) {
+                Composite prevComp = g.getComposite();
+                g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, reachFadeReturn));
+                drawTargetBlock(g, s, tick);
+                g.setComposite(prevComp);
+            } else {
+                drawTargetBlock(g, s, tick);
+            }
         }
 
         // Phase-specific overlays
         switch (s.phase) {
             case STRUCTURE_SP -> drawStructureOverlay(g, s, tick);
-            case REACH_REVEAL -> drawReachRevealOverlay(g, s, tick);
+            case REACH_REVEAL -> drawReachRevealOverlay(g, s, tick, reachFadeReturn);
             case PSEUDO_CONTINUE -> drawPseudoOverlay(g, s);
             case TNT_REVIVAL -> drawTntRevivalOverlay(g, s);
             case BONUS_JUDGE -> drawBonusJudgeOverlay(g, s, tick);
@@ -303,14 +330,20 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
             }
         }
 
-        // 3x3 3-line scrolling digital reels (hidden during giant-digit reveal, then snaps back cleanly!)
-        boolean giantRevealActive = s.phase == MiningPachinkoState.Phase.REACH_REVEAL
-                && s.phaseTicks < MiningPachinkoEngine.REACH_REVEAL_REEL_RETURN_TICK;
+        // 3x3 3-line scrolling digital reels (cross-fades back in as the giant digit fades out!)
         if (s.phase != MiningPachinkoState.Phase.PUSH_CHANCE
                 && s.phase != MiningPachinkoState.Phase.LT_PROMOTE
-                && s.phase != MiningPachinkoState.Phase.BONUS_JUDGE
-                && !giantRevealActive) {
-            drawScrolling3x3Reels(g, s, tick);
+                && s.phase != MiningPachinkoState.Phase.BONUS_JUDGE) {
+            if (s.phase == MiningPachinkoState.Phase.REACH_REVEAL) {
+                if (reachFadeReturn > 0.01f) {
+                    Composite prevComp = g.getComposite();
+                    g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, reachFadeReturn));
+                    drawScrolling3x3Reels(g, s, tick);
+                    g.setComposite(prevComp);
+                }
+            } else {
+                drawScrolling3x3Reels(g, s, tick);
+            }
         }
 
         // Top-of-LCD compact depth Y & biome/stage strip
@@ -755,53 +788,82 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
     }
 
     /**
-     * Eva-style outcome reveal: behind the shattered block, a giant single outcome digit emerges
-     * dramatically before snapping back to the locked 3x3 reels.
+     * Eva-style outcome reveal without switching screens: keeps the cave/structure scene intact,
+     * scatters shattered block debris outward, emerges a giant outcome digit from deep inside the
+     * broken wall, and smoothly cross-fades it out as the 3x3 reels fade back in.
      */
-    private void drawReachRevealOverlay(Graphics2D g, MiningPachinkoState s, long tick) {
-        if (s.phaseTicks >= MiningPachinkoEngine.REACH_REVEAL_REEL_RETURN_TICK) {
+    private void drawReachRevealOverlay(Graphics2D g, MiningPachinkoState s, long tick, float reachFadeReturn) {
+        if (reachFadeReturn >= 0.99f) {
             return;
         }
         int cx = LCD_X + LCD_W / 2;
-        int cy = LCD_Y + LCD_H / 2 + 4;
-        double progress = Math.min(1.0, (double) s.phaseTicks / 8.0);
+        int cy = LCD_Y + LCD_H / 2 + 2;
+        double emerge = Math.min(1.0, (double) s.phaseTicks / 8.0);
+        double easedEmerge = 1.0 - Math.pow(1.0 - emerge, 2.0);
         boolean pulse = ((tick / 2) % 2 == 0);
 
-        // Dark broken-through cavern chamber behind shattered block
-        g.setColor(new Color(0x06, 0x09, 0x12, 200));
-        g.fillRect(LCD_X, LCD_Y + HUD_STRIP_H, LCD_W, LCD_H - HUD_STRIP_H);
+        float digitAlpha = (1.0f - reachFadeReturn) * (float) Math.min(1.0, 0.25 + 0.75 * easedEmerge);
+        double digitScale = reachFadeReturn > 0.0f
+                ? (1.0 - 0.45 * reachFadeReturn)
+                : (0.42 + 0.58 * easedEmerge);
+
+        // 1. Outward flying shattered block chunks during opening break
+        if (s.phaseTicks < 10) {
+            Color debrisCol = s.mode == MiningPachinkoSpec.Mode.NETHER_LT
+                    ? new Color(0x99, 0x1B, 0x1B, 210)
+                    : (s.mode == MiningPachinkoSpec.Mode.DEEPSLATE_RUSH
+                    ? new Color(0x33, 0x41, 0x55, 210)
+                    : new Color(0x64, 0x74, 0x8B, 210));
+            g.setColor(debrisCol);
+            int dist = 10 + s.phaseTicks * 3;
+            int chunk = Math.max(3, 8 - s.phaseTicks / 2);
+            g.fillRect(cx - dist, cy - dist / 2, chunk, chunk);
+            g.fillRect(cx + dist - chunk, cy - dist / 2, chunk, chunk);
+            g.fillRect(cx - dist + 2, cy + dist / 2 - chunk, chunk, chunk);
+            g.fillRect(cx + dist - chunk - 2, cy + dist / 2 - chunk, chunk, chunk);
+        }
+
+        Composite prevComp = g.getComposite();
+        g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, Math.max(0.0f, Math.min(1.0f, digitAlpha))));
+
+        // 2. Subtle deep-hole vignette behind the emerging digit (keeps surrounding cave visible!)
+        int holeR = (int) Math.round(22 * digitScale + 6);
+        g.setColor(new Color(0x04, 0x07, 0x0E, 175));
+        g.fillOval(cx - holeR, cy - holeR, holeR * 2, holeR * 2);
 
         if (s.revealWin) {
-            // Radiant impact halo & speed-lines for jackpot hit
-            int haloR = (int) Math.round(14 + progress * 22);
+            int haloR = (int) Math.round((16 + easedEmerge * 16) * digitScale);
             Color halo = (s.revealDigit == 7)
-                    ? new Color(0x38, 0xBD, 0xF8, pulse ? 185 : 120)
-                    : new Color(0xFA, 0xCC, 0x15, pulse ? 185 : 120);
+                    ? new Color(0x38, 0xBD, 0xF8, pulse ? 190 : 125)
+                    : new Color(0xFA, 0xCC, 0x15, pulse ? 190 : 125);
             g.setColor(halo);
-            g.fillOval(cx - haloR, cy - haloR - 4, haloR * 2, haloR * 2);
+            g.fillOval(cx - haloR, cy - haloR, haloR * 2, haloR * 2);
             g.setColor(new Color(255, 255, 255, 165));
             for (int i = 0; i < 8; i++) {
                 double ang = (i * Math.PI / 4.0) + (tick * 0.08);
-                int x1 = cx + (int) Math.round(Math.cos(ang) * 14);
-                int y1 = (cy - 4) + (int) Math.round(Math.sin(ang) * 14);
-                int x2 = cx + (int) Math.round(Math.cos(ang) * 38);
-                int y2 = (cy - 4) + (int) Math.round(Math.sin(ang) * 38);
+                int x1 = cx + (int) Math.round(Math.cos(ang) * 12 * digitScale);
+                int y1 = cy + (int) Math.round(Math.sin(ang) * 12 * digitScale);
+                int x2 = cx + (int) Math.round(Math.cos(ang) * 34 * digitScale);
+                int y2 = cy + (int) Math.round(Math.sin(ang) * 34 * digitScale);
                 g.drawLine(x1, y1, x2, y2);
             }
         }
 
-        // Giant single outcome digit
+        // 3. Giant outcome digit scaled from deep inside the broken wall
+        AffineTransform prevTx = g.getTransform();
+        g.translate(cx, cy);
+        g.scale(digitScale, digitScale);
         String digitStr = Integer.toString(s.revealDigit);
         g.setFont(GIANT_DIGIT_FONT);
         int textW = g.getFontMetrics().stringWidth(digitStr);
-        int dx = cx - textW / 2;
-        int dy = cy + 12;
+        int dx = -textW / 2;
+        int dy = 14;
 
         Color fill = s.revealWin
                 ? (s.revealDigit == 7
                 ? (pulse ? Color.WHITE : new Color(0x38, 0xBD, 0xF8))
                 : (pulse ? GOLD_COLOR : new Color(0xF9, 0x73, 0x16)))
-                : new Color(0x94, 0xA3, 0xB8);
+                : new Color(0xCB, 0xD5, 0xE1);
 
         g.setColor(Color.BLACK);
         for (int ox = -2; ox <= 2; ox++) {
@@ -813,6 +875,9 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
         }
         g.setColor(fill);
         g.drawString(digitStr, dx, dy);
+
+        g.setTransform(prevTx);
+        g.setComposite(prevComp);
     }
 
     private void drawPseudoOverlay(Graphics2D g, MiningPachinkoState s) {

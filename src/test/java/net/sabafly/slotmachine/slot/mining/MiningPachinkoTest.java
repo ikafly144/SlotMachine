@@ -907,17 +907,41 @@ class MiningPachinkoTest {
             }
         }
         for (boolean win : new boolean[]{true, false}) {
-            for (int t : new int[]{4, 20}) {
+            for (int t : new int[]{2, 10, 22, 28}) {
                 MiningPachinkoState rev = new MiningPachinkoState();
                 rev.phase = MiningPachinkoState.Phase.REACH_REVEAL;
                 rev.phaseTicks = t;
                 rev.revealWin = win;
                 rev.revealDigit = win ? 7 : 6;
+                rev.currentStructure = MiningPachinkoSpec.StructureReach.ANCIENT_CITY;
                 MiningPachinkoEngine eng = new MiningPachinkoEngine(
                         MiningPachinkoMachineType.ID, 3, rev, new SlotStats(), () -> 5
                 );
                 assertEquals(128 * 128, renderer.render(eng, t, -1, -1).length);
             }
         }
+
+        // 5. STRUCTURE_SP holds post-climax dwell (~16 ticks in normal mode) before advancing
+        MiningPachinkoState dwellState = new MiningPachinkoState();
+        dwellState.phase = MiningPachinkoState.Phase.STRUCTURE_SP;
+        dwellState.pickaxeDropTicks = 0;
+        dwellState.phaseTicks = 0;
+        dwellState.currentStructure = MiningPachinkoSpec.StructureReach.MINESHAFT;
+        dwellState.currentSpinHasPush = true;
+        MiningPachinkoEngine dwellEng = new MiningPachinkoEngine(
+                MiningPachinkoMachineType.ID, 3, dwellState, new SlotStats(), () -> 5
+        );
+        RecordingContext dwellCtx = new RecordingContext();
+        Random dwellRng = new Random(77L);
+        for (int t = 0; t < MiningPachinkoEngine.STRUCTURE_SP_TICKS + 10; t++) {
+            dwellEng.tickWithRandom(t, dwellRng, dwellCtx);
+            assertEquals(MiningPachinkoState.Phase.STRUCTURE_SP, dwellEng.getStateSnapshot().phase,
+                    "STRUCTURE_SP should hold post-climax dwell before PUSH_CHANCE (tick " + t + ")");
+        }
+        for (int t = 0; t < MiningPachinkoEngine.STRUCTURE_SP_POST_DWELL_TICKS; t++) {
+            dwellEng.tickWithRandom(100 + t, dwellRng, dwellCtx);
+        }
+        assertEquals(MiningPachinkoState.Phase.PUSH_CHANCE, dwellEng.getStateSnapshot().phase,
+                "STRUCTURE_SP should transition to PUSH_CHANCE after post-climax dwell completes");
     }
 }
