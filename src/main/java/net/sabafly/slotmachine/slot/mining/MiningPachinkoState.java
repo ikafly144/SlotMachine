@@ -103,12 +103,17 @@ public class MiningPachinkoState {
     public int pseudoStep = 0;
     public int pseudoTarget = 0;
 
-    // Visual feedback timers
+    // Visual feedback & camera timers
     public int sakibareFlashTicks = 0;
     public int pickaxeDropTicks = 0;
     public int tntExplosionFlashTicks = 0;
     public int pushFlashTicks = 0;
     public int leftShootWarningTicks = 0;
+    public int tunnelAdvanceTicks = 0;
+    public int tunnelAdvanceDuration = 10;
+    public int sceneRevealTicks = 0;
+    public int sceneRevealDuration = 14;
+    public boolean doubleReach = false;
 
     // Jackpot round tracking
     public MiningPachinkoSpec.BonusType jackpotBonusType = MiningPachinkoSpec.BonusType.NONE;
@@ -170,6 +175,11 @@ public class MiningPachinkoState {
         c.tntExplosionFlashTicks = tntExplosionFlashTicks;
         c.pushFlashTicks = pushFlashTicks;
         c.leftShootWarningTicks = leftShootWarningTicks;
+        c.tunnelAdvanceTicks = tunnelAdvanceTicks;
+        c.tunnelAdvanceDuration = tunnelAdvanceDuration;
+        c.sceneRevealTicks = sceneRevealTicks;
+        c.sceneRevealDuration = sceneRevealDuration;
+        c.doubleReach = doubleReach;
         c.jackpotBonusType = jackpotBonusType;
         c.jackpotTotalRounds = jackpotTotalRounds;
         c.jackpotCurrentRound = jackpotCurrentRound;
@@ -274,6 +284,10 @@ public class MiningPachinkoState {
         if (tntExplosionFlashTicks < 0) tntExplosionFlashTicks = 0;
         if (pushFlashTicks < 0) pushFlashTicks = 0;
         if (leftShootWarningTicks < 0) leftShootWarningTicks = 0;
+        if (tunnelAdvanceTicks < 0) tunnelAdvanceTicks = 0;
+        if (tunnelAdvanceDuration <= 0) tunnelAdvanceDuration = 10;
+        if (sceneRevealTicks < 0) sceneRevealTicks = 0;
+        if (sceneRevealDuration <= 0) sceneRevealDuration = 14;
         if (rushStreak < 0) rushStreak = 0;
         if (rushTotalPayout < 0) rushTotalPayout = 0;
         if (stRemaining < 0) stRemaining = 0;

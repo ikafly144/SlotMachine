@@ -4,6 +4,7 @@ import net.kyori.adventure.key.Key;
 import net.sabafly.slotmachine.slot.MachineContext;
 import net.sabafly.slotmachine.slot.OverlayItem;
 import net.sabafly.slotmachine.slot.SlotStats;
+import net.sabafly.slotmachine.packet.VirtualOverlayDisplay;
 import net.sabafly.slotmachine.slot.pachinko.PachinkoBoardArt;
 import net.sabafly.slotmachine.slot.pachinko.PachinkoEngine;
 import net.sabafly.slotmachine.slot.pachinko.PachinkoScreenRenderer;
@@ -517,46 +518,67 @@ class MiningPachinkoTest {
         assertTrue(PachinkoBoardArt.allSpritesLoaded(), "All common pachinko board sprites should load");
         assertTrue(MiningPachinkoRenderer.allSpritesLoaded(), "All mining block/ore/crack/biome/structure sprites should load");
 
-        // 2. Idle pickaxe_mech rests enlarged near top-left; hand_pickaxe is present at bottom-right
-        MiningPachinkoEngine engine = newEngine();
-        List<OverlayItem> idleItems = engine.getOverlayItems(10L);
-        OverlayItem idleMech = idleItems.stream().filter(i -> i.id().equals("pickaxe_mech")).findFirst().orElseThrow();
-        OverlayItem idleHand = idleItems.stream().filter(i -> i.id().equals("hand_pickaxe")).findFirst().orElseThrow();
+        // 2. VirtualOverlayDisplay must recognize every mining pickaxe, ore, and TNT without NETHER_STAR fallback
+        for (MiningPachinkoSpec.PickaxeTier tier : MiningPachinkoSpec.PickaxeTier.values()) {
+            assertTrue(VirtualOverlayDisplay.isKnownItemKey(tier.itemKey()),
+                    "Pickaxe tier missing from VirtualOverlayDisplay: " + tier.itemKey());
+        }
+        for (MiningPachinkoSpec.OreResult ore : MiningPachinkoSpec.OreResult.values()) {
+            assertTrue(VirtualOverlayDisplay.isKnownItemKey(ore.itemKey()),
+                    "Ore missing from VirtualOverlayDisplay: " + ore.itemKey());
+        }
+        assertTrue(VirtualOverlayDisplay.isKnownItemKey("tnt"));
 
-        assertTrue(idleMech.rightOffset() < -0.15, "Idle pickaxe_mech should rest on the left side: " + idleMech.rightOffset());
-        assertTrue(idleMech.upOffset() > 0.25, "Idle pickaxe_mech should rest near the top: " + idleMech.upOffset());
-        assertTrue(idleMech.scale() >= 0.45f, "pickaxe_mech should be enlarged: " + idleMech.scale());
-        assertTrue(idleHand.rightOffset() > 0.15 && idleHand.upOffset() < -0.15,
-                "3D hand_pickaxe should be positioned at bottom-right");
+        // 3. Idle pickaxe_mech rests at map (1,36) (~-0.49, +0.22), zero wobble, fixed luxury item separated from hand_pickaxe
+        MiningPachinkoState st = new MiningPachinkoState();
+        st.currentPickaxe = MiningPachinkoSpec.PickaxeTier.WOODEN;
+        MiningPachinkoEngine engine = new MiningPachinkoEngine(
+                MiningPachinkoMachineType.ID, 3, st, new SlotStats(), () -> 5
+        );
+        OverlayItem idleMechA = engine.getOverlayItems(10L).stream().filter(i -> i.id().equals("pickaxe_mech")).findFirst().orElseThrow();
+        OverlayItem idleMechB = engine.getOverlayItems(11L).stream().filter(i -> i.id().equals("pickaxe_mech")).findFirst().orElseThrow();
+        OverlayItem idleHand = engine.getOverlayItems(10L).stream().filter(i -> i.id().equals("hand_pickaxe")).findFirst().orElseThrow();
 
-        // 3. During STRUCTURE_SP swing-down, pickaxe_mech swings down toward center with larger scale & steeper roll
+        assertEquals(idleMechA, idleMechB, "pickaxe_mech must have zero idle wobble");
+        assertEquals(0f, idleMechA.yawSpinRadians(), 1e-6f, "pickaxe_mech should have zero yaw wobble");
+        assertTrue(idleMechA.rightOffset() <= -0.45 && idleMechA.upOffset() >= 0.20,
+                "Idle pickaxe_mech should sit cleanly near map (1,36)");
+        assertEquals("diamond_pickaxe", idleMechA.itemKey(), "Normal mode mech should stay fixed luxury diamond_pickaxe");
+        assertEquals("wooden_pickaxe", idleHand.itemKey(), "hand_pickaxe should independently reflect currentPickaxe tier");
+        assertTrue(idleHand.rightOffset() > 0.05 && idleHand.rightOffset() < 0.18
+                        && idleHand.upOffset() > -0.15 && idleHand.upOffset() < -0.04,
+                "3D hand_pickaxe should sit inside LCD bottom-right clear of Denchu");
+
+        // 4. During STRUCTURE_SP swing-down, pickaxe_mech slams toward center with steep roll & zero wobble
         MiningPachinkoState spState = new MiningPachinkoState();
+        spState.mode = MiningPachinkoSpec.Mode.DEEPSLATE_RUSH;
         spState.phase = MiningPachinkoState.Phase.STRUCTURE_SP;
         spState.phaseTicks = 12;
+        spState.sceneRevealTicks = 8;
+        spState.sceneRevealDuration = 14;
+        spState.tunnelAdvanceTicks = 5;
+        spState.tunnelAdvanceDuration = 10;
+        spState.digestingReserveColor = MiningPachinkoStaging.ReserveColor.GOLD;
         spState.currentStructure = MiningPachinkoSpec.StructureReach.ANCIENT_CITY;
-        spState.currentPickaxe = MiningPachinkoSpec.PickaxeTier.DIAMOND;
+        spState.currentPickaxe = MiningPachinkoSpec.PickaxeTier.IRON;
         spState.activeBiome = MiningPachinkoSpec.CaveBiome.AMETHYST_GEODE;
         spState.reelStopped = new boolean[]{true, false, true};
         spState.reelOffset = new double[]{2.0, 4.35, 2.0};
         MiningPachinkoEngine spEngine = new MiningPachinkoEngine(
                 MiningPachinkoMachineType.ID, 3, spState, new SlotStats(), () -> 5
         );
-        List<OverlayItem> spItems = spEngine.getOverlayItems(15L);
-        OverlayItem spMech = spItems.stream().filter(i -> i.id().equals("pickaxe_mech")).findFirst().orElseThrow();
+        OverlayItem spMech = spEngine.getOverlayItems(15L).stream().filter(i -> i.id().equals("pickaxe_mech")).findFirst().orElseThrow();
         OverlayItem spHandA = spEngine.getOverlayItems(1L).stream().filter(i -> i.id().equals("hand_pickaxe")).findFirst().orElseThrow();
         OverlayItem spHandB = spEngine.getOverlayItems(3L).stream().filter(i -> i.id().equals("hand_pickaxe")).findFirst().orElseThrow();
 
-        assertTrue(spMech.upOffset() < idleMech.upOffset() - 0.15,
-                "Swinging pickaxe_mech should drop downward from top-left pivot");
-        assertTrue(spMech.rightOffset() > idleMech.rightOffset() + 0.10,
-                "Swinging pickaxe_mech should arc rightward toward center");
-        assertTrue(spMech.scale() > idleMech.scale(), "Swinging pickaxe_mech should enlarge further");
-        assertTrue(Math.abs(spMech.rollRadians()) > Math.abs(idleMech.rollRadians()) + 0.5f,
-                "Swinging pickaxe_mech should rotate substantially around Z-axis");
-        assertNotEquals(spHandA.rollRadians(), spHandB.rollRadians(), 1e-4f,
-                "3D hand_pickaxe should animate digging roll while mining");
+        assertEquals("netherite_pickaxe", spMech.itemKey(), "RUSH mode mech should be fixed luxury netherite_pickaxe");
+        assertTrue(spMech.upOffset() < idleMechA.upOffset() - 0.10, "Swinging pickaxe_mech should slam downward");
+        assertTrue(spMech.rightOffset() > idleMechA.rightOffset() + 0.30, "Swinging pickaxe_mech should swing into center");
+        assertTrue(spMech.scale() > idleMechA.scale(), "Swinging pickaxe_mech should enlarge");
+        assertTrue(spMech.rollRadians() < -0.9f, "Swinging pickaxe_mech should rotate sharply downward");
+        assertNotEquals(spHandA.rollRadians(), spHandB.rollRadians(), 1e-4f, "3D hand_pickaxe should animate digging roll");
 
-        // 4. Both MiningPachinkoRenderer and PachinkoScreenRenderer render 128x128 frames cleanly
+        // 5. Both renderers produce 128x128 frames cleanly across tunnel zoom, deep reveal, glowing cracks, and 3-line beams
         MiningPachinkoRenderer miningRenderer = new MiningPachinkoRenderer();
         byte[] miningFrame = miningRenderer.render(spEngine, 15L, -1, -1);
         assertEquals(128 * 128, miningFrame.length);
@@ -568,5 +590,54 @@ class MiningPachinkoTest {
         PachinkoScreenRenderer classicRenderer = new PachinkoScreenRenderer();
         byte[] classicFrame = classicRenderer.render(classicEngine, 15L, -1, -1);
         assertEquals(128 * 128, classicFrame.length);
+    }
+
+    @Test
+    void threeLineReachLogicRushFastDiggingAndHybridParticlesWork() {
+        Random rng = new Random(2026L);
+
+        // 1. Non-win indices never create accidental reach or winning lines on any of the 3 paylines
+        for (int i = 0; i < 400; i++) {
+            int[] idx = MiningPachinkoStaging.pickRandomNonWinIndices(rng);
+            assertTrue(MiningPachinkoStaging.evaluateReachLines(idx[0], idx[2]).isEmpty(),
+                    "Non-win spin should not create accidental reach lines");
+            assertTrue(MiningPachinkoStaging.evaluateWinningLines(idx[0], idx[1], idx[2]).isEmpty(),
+                    "Non-win spin should not create accidental winning lines");
+        }
+
+        // 2. Reach target generator produces CENTER, DIAG_DOWN, and DIAG_UP reaches and honors win/miss
+        boolean sawCenter = false, sawDiagDown = false, sawDiagUp = false;
+        for (int i = 0; i < 150; i++) {
+            int[] winIdx = MiningPachinkoStaging.pickReachTargetIndices(rng, 7, true);
+            List<MiningPachinkoStaging.PayLine> wins = MiningPachinkoStaging.evaluateWinningLines(winIdx[0], winIdx[1], winIdx[2]);
+            assertFalse(wins.isEmpty(), "Winning reach must align at least one payline");
+            if (wins.contains(MiningPachinkoStaging.PayLine.CENTER)) sawCenter = true;
+            if (wins.contains(MiningPachinkoStaging.PayLine.DIAG_DOWN)) sawDiagDown = true;
+            if (wins.contains(MiningPachinkoStaging.PayLine.DIAG_UP)) sawDiagUp = true;
+
+            int[] missIdx = MiningPachinkoStaging.pickReachTargetIndices(rng, 7, false);
+            assertFalse(MiningPachinkoStaging.evaluateReachLines(missIdx[0], missIdx[2]).isEmpty());
+            assertTrue(MiningPachinkoStaging.evaluateWinningLines(missIdx[0], missIdx[1], missIdx[2]).isEmpty(),
+                    "Losing reach must not accidentally win on another line");
+        }
+        assertTrue(sawCenter && sawDiagDown && sawDiagUp, "All 3 paylines (CENTER, DIAG_DOWN, DIAG_UP) should occur");
+
+        // 3. RUSH round fast digging advances tunnel and emits block debris particles
+        MiningPachinkoState rushRound = new MiningPachinkoState();
+        rushRound.mode = MiningPachinkoSpec.Mode.DEEPSLATE_RUSH;
+        rushRound.phase = MiningPachinkoState.Phase.JACKPOT_ROUND;
+        rushRound.jackpotTotalRounds = 6;
+        rushRound.jackpotCurrentRound = 1;
+        rushRound.jackpotBonusType = MiningPachinkoSpec.BonusType.GOLD_RUSH_6R;
+        MiningPachinkoEngine rushEngine = new MiningPachinkoEngine(
+                MiningPachinkoMachineType.ID, 3, rushRound, new SlotStats(), () -> 5
+        );
+        RecordingContext ctx = new RecordingContext();
+        for (long tick = 0; tick < 16; tick++) {
+            rushEngine.tickWithRandom(tick, rng, ctx);
+        }
+        assertTrue(ctx.particles.contains("block:deepslate"), "RUSH round fast digging should emit block:deepslate debris");
+        assertTrue(rushEngine.getStateSnapshot().tunnelAdvanceTicks > 0 || ctx.playedSounds.contains(SlotSound.MINING_DIG_HIT),
+                "RUSH round should continuously dig forward");
     }
 }

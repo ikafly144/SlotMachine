@@ -25,6 +25,7 @@ import net.sabafly.slotmachine.sound.SlotSound;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.Particle;
 import org.bukkit.World;
 import org.bukkit.block.BlockFace;
@@ -1217,9 +1218,7 @@ public class MachineService {
                     double speed
             ) {
                 Location base = machine.screen().getBukkitLocation();
-                if (base == null || base.getWorld() == null) return;
-                Particle particle = resolveParticle(particleKey);
-                if (particle == null) return;
+                if (base == null || base.getWorld() == null || particleKey == null) return;
                 BlockFace face = machine.screen().getFacing();
                 double fx = face.getModX();
                 double fz = face.getModZ();
@@ -1233,6 +1232,19 @@ public class MachineService {
                         upOffset,
                         -fz * baseOffset + fz * forwardOffset + rz * rightOffset
                 );
+                if (particleKey.startsWith("block:")) {
+                    Material mat = Material.matchMaterial(particleKey.substring("block:".length()));
+                    if (mat == null || !mat.isBlock()) {
+                        mat = Material.STONE;
+                    }
+                    final var blockData = mat.createBlockData();
+                    Bukkit.getRegionScheduler().execute(plugin, target, () ->
+                            target.getWorld().spawnParticle(Particle.BLOCK, target, Math.max(1, count), spread, spread, spread, speed, blockData)
+                    );
+                    return;
+                }
+                Particle particle = resolveParticle(particleKey);
+                if (particle == null) return;
                 Bukkit.getRegionScheduler().execute(plugin, target, () ->
                         target.getWorld().spawnParticle(particle, target, Math.max(1, count), spread, spread, spread, speed)
                 );
@@ -1257,6 +1269,11 @@ public class MachineService {
             case "electric_spark" -> Particle.ELECTRIC_SPARK;
             case "explosion" -> Particle.EXPLOSION;
             case "happy_villager" -> Particle.HAPPY_VILLAGER;
+            case "campfire_cosy_smoke" -> Particle.CAMPFIRE_COSY_SMOKE;
+            case "portal" -> Particle.PORTAL;
+            case "sculk_soul" -> Particle.SCULK_SOUL;
+            case "explosion_emitter" -> Particle.EXPLOSION_EMITTER;
+            case "wax_on" -> Particle.WAX_ON;
             default -> null;
         };
     }

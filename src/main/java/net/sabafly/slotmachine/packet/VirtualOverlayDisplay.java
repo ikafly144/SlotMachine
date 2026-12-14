@@ -559,11 +559,36 @@ public class VirtualOverlayDisplay {
         };
     }
 
-    private static ItemType resolveItemType(String key) {
+    public static boolean isKnownItemKey(String key) {
+        if (key == null) return false;
+        return switch (key) {
+            case "wooden_hoe", "wooden_pickaxe", "stone_pickaxe", "iron_pickaxe",
+                 "golden_pickaxe", "diamond_pickaxe", "netherite_pickaxe",
+                 "tnt", "cobblestone", "coal", "raw_iron", "lapis_lazuli", "redstone", "netherite_scrap",
+                 "bow", "crossbow", "chest", "iron_sword", "diamond_sword", "netherite_sword",
+                 "wither_skeleton_skull", "totem_of_undying", "beacon", "player_head",
+                 "gold_ingot", "diamond", "emerald", "gold_block", "emerald_block" -> true;
+            default -> false;
+        };
+    }
+
+    public static ItemType resolveItemType(String key) {
         if (key == null) return ItemTypes.NETHER_STAR;
         return switch (key) {
             case "wooden_hoe" -> ItemTypes.WOODEN_HOE;
+            case "wooden_pickaxe" -> ItemTypes.WOODEN_PICKAXE;
             case "stone_pickaxe" -> ItemTypes.STONE_PICKAXE;
+            case "iron_pickaxe" -> ItemTypes.IRON_PICKAXE;
+            case "golden_pickaxe" -> ItemTypes.GOLDEN_PICKAXE;
+            case "diamond_pickaxe" -> ItemTypes.DIAMOND_PICKAXE;
+            case "netherite_pickaxe" -> ItemTypes.NETHERITE_PICKAXE;
+            case "tnt" -> ItemTypes.TNT;
+            case "cobblestone" -> ItemTypes.COBBLESTONE;
+            case "coal" -> ItemTypes.COAL;
+            case "raw_iron" -> ItemTypes.RAW_IRON;
+            case "lapis_lazuli" -> ItemTypes.LAPIS_LAZULI;
+            case "redstone" -> ItemTypes.REDSTONE;
+            case "netherite_scrap" -> ItemTypes.NETHERITE_SCRAP;
             case "bow" -> ItemTypes.BOW;
             case "crossbow" -> ItemTypes.CROSSBOW;
             case "chest" -> ItemTypes.CHEST;

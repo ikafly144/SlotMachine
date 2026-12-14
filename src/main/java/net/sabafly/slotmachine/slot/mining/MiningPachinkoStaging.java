@@ -1,5 +1,7 @@
 package net.sabafly.slotmachine.slot.mining;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.random.RandomGenerator;
 
 /**
@@ -33,6 +35,16 @@ public final class MiningPachinkoStaging {
         public int rgb() {
             return rgb;
         }
+
+        public boolean isHot() {
+            return this == RED || this == GOLD || this == RAINBOW;
+        }
+    }
+
+    public enum PayLine {
+        CENTER,
+        DIAG_DOWN,
+        DIAG_UP
     }
 
     public record ReserveEntry(
@@ -75,16 +87,83 @@ public final class MiningPachinkoStaging {
         return 0;
     }
 
-    public static int[] pickRandomNonWinIndices(RandomGenerator rng) {
-        int i0 = rng.nextInt(REEL_LEN);
-        int i2 = rng.nextInt(REEL_LEN);
-        int d0 = digitAt(0, i0);
-        int d2 = digitAt(2, i2);
-        int i1 = rng.nextInt(REEL_LEN);
-        if (d0 == d2) {
-            i2 = wrapIndex(i2 + 1);
+    public static List<PayLine> evaluateReachLines(int leftCenterIdx, int rightCenterIdx) {
+        List<PayLine> lines = new ArrayList<>(3);
+        if (digitAt(0, leftCenterIdx) == digitAt(2, rightCenterIdx)) {
+            lines.add(PayLine.CENTER);
         }
-        return new int[]{i0, i1, i2};
+        if (digitAt(0, leftCenterIdx - 1) == digitAt(2, rightCenterIdx + 1)) {
+            lines.add(PayLine.DIAG_DOWN);
+        }
+        if (digitAt(0, leftCenterIdx + 1) == digitAt(2, rightCenterIdx - 1)) {
+            lines.add(PayLine.DIAG_UP);
+        }
+        return lines;
+    }
+
+    public static List<PayLine> evaluateWinningLines(int leftCenterIdx, int midCenterIdx, int rightCenterIdx) {
+        List<PayLine> wins = new ArrayList<>(3);
+        int mid = digitAt(1, midCenterIdx);
+        if (digitAt(0, leftCenterIdx) == mid && mid == digitAt(2, rightCenterIdx)) {
+            wins.add(PayLine.CENTER);
+        }
+        if (digitAt(0, leftCenterIdx - 1) == mid && mid == digitAt(2, rightCenterIdx + 1)) {
+            wins.add(PayLine.DIAG_DOWN);
+        }
+        if (digitAt(0, leftCenterIdx + 1) == mid && mid == digitAt(2, rightCenterIdx - 1)) {
+            wins.add(PayLine.DIAG_UP);
+        }
+        return wins;
+    }
+
+    public static int[] pickReachTargetIndices(RandomGenerator rng, int reachDigit, boolean win) {
+        int roll = rng.nextInt(100);
+        int i0;
+        int i2;
+        if (roll < 55) {
+            // CENTER payline
+            i0 = findIndexOfDigit(0, reachDigit);
+            i2 = findIndexOfDigit(2, reachDigit);
+        } else if (roll < 78) {
+            // DIAG_DOWN payline (left top -> mid center -> right bottom)
+            i0 = wrapIndex(findIndexOfDigit(0, reachDigit) + 1);
+            i2 = wrapIndex(findIndexOfDigit(2, reachDigit) - 1);
+        } else {
+            // DIAG_UP payline (left bottom -> mid center -> right top)
+            i0 = wrapIndex(findIndexOfDigit(0, reachDigit) - 1);
+            i2 = wrapIndex(findIndexOfDigit(2, reachDigit) + 1);
+        }
+        int winMid = findIndexOfDigit(1, reachDigit);
+        if (win) {
+            return new int[]{i0, winMid, i2};
+        }
+        for (int delta = 1; delta < REEL_LEN; delta++) {
+            int candidate = wrapIndex(winMid + delta);
+            if (evaluateWinningLines(i0, candidate, i2).isEmpty()) {
+                return new int[]{i0, candidate, i2};
+            }
+        }
+        return new int[]{i0, wrapIndex(winMid + 1), i2};
+    }
+
+    public static int[] pickRandomNonWinIndices(RandomGenerator rng) {
+        for (int attempt = 0; attempt < 40; attempt++) {
+            int i0 = rng.nextInt(REEL_LEN);
+            int i1 = rng.nextInt(REEL_LEN);
+            int i2 = rng.nextInt(REEL_LEN);
+            if (evaluateReachLines(i0, i2).isEmpty() && evaluateWinningLines(i0, i1, i2).isEmpty()) {
+                return new int[]{i0, i1, i2};
+            }
+        }
+        // Deterministic fallback guaranteed to have zero reach/winning lines
+        for (int i0 = 0; i0 < REEL_LEN; i0++) {
+            for (int i2 = 0; i2 < REEL_LEN; i2++) {
+                if (evaluateReachLines(i0, i2).isEmpty()) {
+                    return new int[]{i0, 0, i2};
+                }
+            }
+        }
+        return new int[]{0, 4, 2};
     }
 
     public static ReserveEntry buildReserveEntry(
