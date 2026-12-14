@@ -175,6 +175,14 @@ public final class MiningPachinkoSpec {
         }
     }
 
+    public enum SuddenEvent {
+        NONE,
+        BLACKOUT,
+        SUDDEN_DROP,
+        WARDEN_DARKNESS,
+        TORCH_BLACKOUT
+    }
+
     public enum OreResult {
         STONE("cobblestone", 0x78716C),
         COAL("coal", 0x334155),

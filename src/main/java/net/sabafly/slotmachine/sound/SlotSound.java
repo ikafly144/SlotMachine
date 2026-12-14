@@ -420,6 +420,35 @@ public class SlotSound {
             new Note(Key.key("entity.experience_orb.pickup"), 1.28f, 0, 0.80f)
     ));
 
+    public static final SlotSound MINING_BLACKOUT_DROP = new SlotSound(List.of(
+            new Note(BEACON_POWER_DOWN, 0.55f, 0, 1.15f)
+    ));
+
+    public static final SlotSound MINING_BLACKOUT_REVEAL = new SlotSound(List.of(
+            new Note(ANVIL_LAND, 0.90f, 0, 1.10f),
+            new Note(BEACON_ACTIVATE, 1.25f, 1, 1.20f),
+            new Note(NOTE_BELL, 1.498307f, 2, 1.30f),
+            new Note(NOTE_BELL, 1.781797f, 2, 1.35f),
+            new Note(NOTE_BELL, 2.0f, 2, 1.45f),
+            new Note(FIREWORK_BLAST, 1.2f, 1, 1.05f)
+    ));
+
+    public static final SlotSound MINING_WARDEN_DARKNESS = new SlotSound(List.of(
+            new Note(Key.key("block.sculk_shrieker.shriek"), 0.85f, 0, 0.85f),
+            new Note(Key.key("entity.warden.heartbeat"), 0.95f, 6, 1.05f),
+            new Note(Key.key("entity.warden.heartbeat"), 1.10f, 8, 1.10f)
+    ));
+
+    public static final SlotSound MINING_TORCH_OUT = new SlotSound(List.of(
+            new Note(Key.key("block.gravel.break"), 0.80f, 0, 1.05f),
+            new Note(STONE_BREAK, 0.72f, 2, 0.95f),
+            new Note(Key.key("block.fire.extinguish"), 0.90f, 4, 1.05f)
+    ));
+
+    public static final SlotSound MINING_TORCH_RELIGHT = new SlotSound(List.of(
+            new Note(Key.key("item.flintandsteel.use"), 1.05f, 0, 1.10f)
+    ));
+
     public static final SlotSound MINING_LEVEL_UP = new SlotSound(List.of(
             new Note(Key.key("entity.player.levelup"), 1.05f, 0, 0.95f),
             new Note(NOTE_CHIME, 1.587401f, 2, 0.75f)

@@ -31,6 +31,7 @@ public class MiningPachinkoState {
     public enum Phase {
         IDLE,
         MINING_SPIN,
+        SUDDEN_EVENT,
         ORE_MINE,
         PSEUDO_CONTINUE,
         REACH_ANNOUNCE,
@@ -99,6 +100,8 @@ public class MiningPachinkoState {
     public boolean currentSpinSakibare = false;
     public boolean currentSpinTntRevival = false;
     public boolean currentSpinHasPush = false;
+    public MiningPachinkoSpec.SuddenEvent currentSuddenEvent = MiningPachinkoSpec.SuddenEvent.NONE;
+    public boolean suddenEventTriggered = false;
     public int currentReachDigit = 7;
     public int revealDigit = 7;
     public boolean revealWin = false;
@@ -173,6 +176,8 @@ public class MiningPachinkoState {
         c.currentSpinSakibare = currentSpinSakibare;
         c.currentSpinTntRevival = currentSpinTntRevival;
         c.currentSpinHasPush = currentSpinHasPush;
+        c.currentSuddenEvent = currentSuddenEvent;
+        c.suddenEventTriggered = suddenEventTriggered;
         c.currentReachDigit = currentReachDigit;
         c.revealDigit = revealDigit;
         c.revealWin = revealWin;
@@ -270,6 +275,10 @@ public class MiningPachinkoState {
         if (currentStructure == null) currentStructure = MiningPachinkoSpec.StructureReach.NONE;
         if (currentOre == null) currentOre = MiningPachinkoSpec.OreResult.STONE;
         if (currentSpinBonus == null) currentSpinBonus = MiningPachinkoSpec.BonusType.NONE;
+        if (currentSuddenEvent == null) currentSuddenEvent = MiningPachinkoSpec.SuddenEvent.NONE;
+        if (phase == Phase.SUDDEN_EVENT && currentSuddenEvent == MiningPachinkoSpec.SuddenEvent.NONE) {
+            phase = Phase.IDLE;
+        }
         if (jackpotBonusType == null) jackpotBonusType = MiningPachinkoSpec.BonusType.NONE;
         if (hesoReserves == null) hesoReserves = new ArrayList<>();
         if (denchuReserves == null) denchuReserves = new ArrayList<>();
@@ -357,7 +366,8 @@ public class MiningPachinkoState {
                 e.tntRevival(),
                 digit,
                 e.drawnMode() != null ? e.drawnMode() : MiningPachinkoSpec.Mode.OVERWORLD_NORMAL,
-                e.countedForRate()
+                e.countedForRate(),
+                e.suddenEvent() != null ? e.suddenEvent() : MiningPachinkoSpec.SuddenEvent.NONE
         );
     }
 }

@@ -62,8 +62,31 @@ public final class MiningPachinkoStaging {
             boolean tntRevival,
             int reachDigit,
             MiningPachinkoSpec.Mode drawnMode,
-            boolean countedForRate
+            boolean countedForRate,
+            MiningPachinkoSpec.SuddenEvent suddenEvent
     ) {
+        public ReserveEntry(
+                boolean jackpot,
+                boolean reach,
+                MiningPachinkoSpec.BonusType bonusType,
+                ReserveColor color,
+                boolean sakibare,
+                int pseudoCount,
+                MiningPachinkoSpec.PickaxeTier pickaxe,
+                MiningPachinkoSpec.CaveBiome triggerBiome,
+                MiningPachinkoSpec.StructureReach structure,
+                MiningPachinkoSpec.OreResult ore,
+                boolean hasPushChance,
+                boolean tntRevival,
+                int reachDigit,
+                MiningPachinkoSpec.Mode drawnMode,
+                boolean countedForRate
+        ) {
+            this(jackpot, reach, bonusType, color, sakibare, pseudoCount, pickaxe, triggerBiome,
+                    structure, ore, hasPushChance, tntRevival, reachDigit, drawnMode, countedForRate,
+                    MiningPachinkoSpec.SuddenEvent.NONE);
+        }
+
         public ReserveEntry(
                 boolean jackpot,
                 boolean reach,
@@ -81,13 +104,15 @@ public final class MiningPachinkoStaging {
                 MiningPachinkoSpec.Mode drawnMode
         ) {
             this(jackpot, reach, bonusType, color, sakibare, pseudoCount, pickaxe, triggerBiome,
-                    structure, ore, hasPushChance, tntRevival, reachDigit, drawnMode, false);
+                    structure, ore, hasPushChance, tntRevival, reachDigit, drawnMode, false,
+                    MiningPachinkoSpec.SuddenEvent.NONE);
         }
 
         public ReserveEntry withCountedForRate(boolean counted) {
             return new ReserveEntry(
                     jackpot, reach, bonusType, color, sakibare, pseudoCount, pickaxe, triggerBiome,
-                    structure, ore, hasPushChance, tntRevival, reachDigit, drawnMode, counted
+                    structure, ore, hasPushChance, tntRevival, reachDigit, drawnMode, counted,
+                    suddenEvent != null ? suddenEvent : MiningPachinkoSpec.SuddenEvent.NONE
             );
         }
     }
@@ -262,8 +287,38 @@ public final class MiningPachinkoStaging {
         boolean hasPushChance = (reach || sakibare) && (jackpot || rng.nextInt(100) < 55);
         boolean tntRevival = jackpot && rng.nextInt(100) < (mode == MiningPachinkoSpec.Mode.NETHER_LT ? 10 : 12);
 
-        // 9. Reach digit (7 for Diamond/Nether LT, odd for Rush, even for normal 4R)
-        int reachDigit = pickReachDigit(rng, jackpot, bonus);
+        // 9. Sudden blackout / surprise event (~18% of jackpots; Warden Darkness & Torch Blackout also have rare misses)
+        MiningPachinkoSpec.SuddenEvent suddenEvent = MiningPachinkoSpec.SuddenEvent.NONE;
+        if (jackpot && !tntRevival) {
+            int sr = rng.nextInt(100);
+            if (sr < 3) {
+                suddenEvent = MiningPachinkoSpec.SuddenEvent.BLACKOUT;
+                pseudoCount = 0;
+            } else if (sr < 7) {
+                suddenEvent = MiningPachinkoSpec.SuddenEvent.SUDDEN_DROP;
+                pseudoCount = 0;
+            } else if (sr < 13) {
+                suddenEvent = MiningPachinkoSpec.SuddenEvent.WARDEN_DARKNESS;
+                pseudoCount = 0;
+            } else if (sr < 18) {
+                suddenEvent = MiningPachinkoSpec.SuddenEvent.TORCH_BLACKOUT;
+                pseudoCount = 0;
+            }
+        } else if (!jackpot) {
+            int mr = rng.nextInt(1000);
+            if (mr < 9) {
+                suddenEvent = MiningPachinkoSpec.SuddenEvent.WARDEN_DARKNESS;
+                pseudoCount = 0;
+            } else if (mr < 22) {
+                suddenEvent = MiningPachinkoSpec.SuddenEvent.TORCH_BLACKOUT;
+                pseudoCount = 0;
+            }
+        }
+
+        // 10. Reach digit (7 for Diamond/Nether LT/Blackout, odd for Rush, even for normal 4R)
+        int reachDigit = suddenEvent == MiningPachinkoSpec.SuddenEvent.BLACKOUT
+                ? 7
+                : pickReachDigit(rng, jackpot, bonus);
 
         return new ReserveEntry(
                 jackpot,
@@ -279,7 +334,9 @@ public final class MiningPachinkoStaging {
                 hasPushChance,
                 tntRevival,
                 reachDigit,
-                mode
+                mode,
+                false,
+                suddenEvent
         );
     }
 

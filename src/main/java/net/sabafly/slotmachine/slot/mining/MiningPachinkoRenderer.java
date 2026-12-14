@@ -341,7 +341,8 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
         // 3x3 3-line scrolling digital reels (cross-fades back in as the giant digit fades out!)
         if (s.phase != MiningPachinkoState.Phase.PUSH_CHANCE
                 && s.phase != MiningPachinkoState.Phase.LT_PROMOTE
-                && s.phase != MiningPachinkoState.Phase.BONUS_JUDGE) {
+                && s.phase != MiningPachinkoState.Phase.BONUS_JUDGE
+                && s.phase != MiningPachinkoState.Phase.SUDDEN_EVENT) {
             if (s.phase == MiningPachinkoState.Phase.REACH_REVEAL) {
                 if (reachFadeReturn > 0.01f) {
                     Composite prevComp = g.getComposite();
@@ -354,8 +355,15 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
             }
         }
 
-        // Top-of-LCD compact depth Y & biome/stage strip
-        drawDepthHudStrip(g, s);
+        // Sudden blackout / darkness / drop / torch-out full-LCD choreography
+        if (s.phase == MiningPachinkoState.Phase.SUDDEN_EVENT) {
+            drawSuddenEventOverlay(g, s, tick);
+        }
+
+        // Top-of-LCD compact depth Y strip (hidden during sudden blackout/darkness)
+        if (s.phase != MiningPachinkoState.Phase.SUDDEN_EVENT) {
+            drawDepthHudStrip(g, s);
+        }
 
         // Left-shoot warning border
         if (s.leftShootWarningTicks > 0 && ((tick / 3) % 2 == 0)) {
@@ -697,7 +705,6 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
         int cy = LCD_Y + 37;
         boolean pulse = ((tick / 2) % 2 == 0);
         int crackStage = Math.max(0, Math.min(4, (s.phaseTicks * 5) / Math.max(1, dur)));
-        String stageCaption;
 
         switch (s.currentStructure) {
             case MINESHAFT -> {
@@ -706,7 +713,6 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
                     g.setColor(new Color(0x92, 0x40, 0x0E, 180));
                     g.drawLine(cx - 18, LCD_Y + LCD_H - 6, cx - 6, cy + 4);
                     g.drawLine(cx + 18, LCD_Y + LCD_H - 6, cx + 6, cy + 4);
-                    stageCaption = "STEP1 廃坑侵入";
                 } else if (stageIdx == 1) {
                     // Stage 2: Breaking wooden plank barricade & cobwebs
                     g.setColor(new Color(0x78, 0x35, 0x0F));
@@ -716,7 +722,6 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
                     g.drawLine(cx - 16, cy - 12, cx + 16, cy + 10);
                     g.drawLine(cx + 16, cy - 12, cx - 16, cy + 10);
                     drawGlowingCracks(g, s, cx - 16, cy - 12, 32, Math.min(4, crackStage + 1), tick);
-                    stageCaption = "STEP2 木柵突破!";
                 } else {
                     // Stage 3: Cracking the Minecart Chest / Gold Ore treasure!
                     g.setColor(new Color(0x47, 0x55, 0x69));
@@ -727,7 +732,6 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
                     g.drawRect(cx - 11, cy - 12, 22, 16);
                     g.fillRect(cx - 2, cy - 5, 4, 4);
                     drawGlowingCracks(g, s, cx - 12, cy - 12, 24, 4, tick);
-                    stageCaption = "FINAL お宝採掘!!";
                 }
             }
             case RUINED_PORTAL -> {
@@ -740,7 +744,6 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
                     // Stage 1: Approaching cold obsidian frame
                     g.setColor(new Color(0x09, 0x09, 0x0E));
                     g.fillRect(cx - 11, cy - 12, 22, 24);
-                    stageCaption = "STEP1 ゲート接近";
                 } else if (stageIdx == 1) {
                     // Stage 2: Crying obsidian sparks charging the portal
                     g.setColor(new Color(0x3B, 0x07, 0x64, 180));
@@ -748,7 +751,6 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
                     g.setColor(pulse ? new Color(0xE8, 0x79, 0xF9) : new Color(0xA8, 0x55, 0xF7));
                     g.drawRect(cx - 11, cy - 12, 22, 24);
                     drawGlowingCracks(g, s, cx - 12, cy - 12, 24, Math.min(4, crackStage + 1), tick);
-                    stageCaption = "STEP2 起動チャージ!";
                 } else {
                     // Stage 3: Ignited purple swirling vortex!
                     g.setColor(new Color(0x93, 0x33, 0xEA, 220));
@@ -756,7 +758,6 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
                     int r = 4 + (int) ((tick * 2) % 10);
                     g.setColor(pulse ? Color.WHITE : new Color(0xF0, 0xAB, 0xFC));
                     g.drawOval(cx - r, cy - r, r * 2, r * 2);
-                    stageCaption = "FINAL ゲート起動!!";
                 }
             }
             case ANCIENT_CITY -> {
@@ -764,7 +765,6 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
                     // Stage 1: Entering sculk depths
                     g.setColor(new Color(0x06, 0xB6, 0xD4, 140));
                     g.drawOval(cx - 12, cy - 12, 24, 24);
-                    stageCaption = "STEP1 深部侵入";
                 } else if (stageIdx == 1) {
                     // Stage 2: Enduring expanding sculk sonic shockwaves
                     int r = 8 + (int) ((tick * 3) % 24);
@@ -772,7 +772,6 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
                     g.setStroke(new BasicStroke(2f));
                     g.drawOval(cx - r, cy - r, r * 2, r * 2);
                     g.setStroke(new BasicStroke(1f));
-                    stageCaption = "STEP2 衝撃波突破!";
                 } else {
                     // Stage 3: Breaching the reinforced deepslate & ancient treasure core!
                     g.setColor(new Color(0x0F, 0x17, 0x2A));
@@ -784,21 +783,22 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
                         g.drawImage(dia, cx - 11, cy - 11, 22, 22, null);
                     }
                     drawGlowingCracks(g, s, cx - 12, cy - 12, 24, 4, tick);
-                    stageCaption = "FINAL 最奥攻略!!";
                 }
             }
-            default -> stageCaption = s.currentStructure.label();
+            default -> {
+            }
         }
 
-        // Bottom stage caption + 3-step indicator dots
-        g.setColor(new Color(0, 0, 0, 175));
-        g.fillRect(LCD_X, LCD_Y + LCD_H - 11, LCD_W, 11);
-        g.setFont(TINY_FONT);
-        g.setColor(new Color(s.currentStructure.accentRgb()));
-        g.drawString(stageCaption, LCD_X + 3, LCD_Y + LCD_H - 3);
+        // Centered 3-step progress dots (zero text caption)
+        int dotsW = 24;
+        int dotsX = LCD_X + (LCD_W - dotsW) / 2;
+        int dotsY = LCD_Y + LCD_H - 9;
+        g.setColor(new Color(0, 0, 0, 155));
+        g.fillRoundRect(dotsX - 4, dotsY - 2, dotsW + 8, 8, 4, 4);
+        Color activeDot = new Color(s.currentStructure.accentRgb());
         for (int i = 0; i < 3; i++) {
-            g.setColor(i <= stageIdx ? GOLD_COLOR : new Color(0x47, 0x55, 0x69));
-            g.fillOval(LCD_X + LCD_W - 21 + i * 6, LCD_Y + LCD_H - 8, 4, 4);
+            g.setColor(i <= stageIdx ? (i == 2 ? GOLD_COLOR : activeDot) : new Color(0x47, 0x55, 0x69));
+            g.fillOval(dotsX + i * 9, dotsY, 4, 4);
         }
     }
 
@@ -897,11 +897,11 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
 
     private void drawPseudoOverlay(Graphics2D g, MiningPachinkoState s) {
         g.setColor(new Color(0, 0, 0, 145));
-        g.fillRect(LCD_X + 6, LCD_Y + 25, LCD_W - 12, 18);
+        g.fillRect(LCD_X + 20, LCD_Y + 25, LCD_W - 40, 18);
         g.setColor(s.pseudoStep >= 3 ? new Color(0xFA, 0xCC, 0x15) : new Color(0x38, 0xBD, 0xF8));
-        g.drawRect(LCD_X + 6, LCD_Y + 25, LCD_W - 12, 18);
+        g.drawRect(LCD_X + 20, LCD_Y + 25, LCD_W - 40, 18);
         g.setFont(BANNER_FONT);
-        g.drawString("NEXT x" + s.pseudoStep + "!", LCD_X + 18, LCD_Y + 37);
+        g.drawString("x" + s.pseudoStep, LCD_X + 33, LCD_Y + 37);
     }
 
     private void drawTntRevivalOverlay(Graphics2D g, MiningPachinkoState s) {
@@ -930,14 +930,16 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
         boolean isDiamond = s.jackpotBonusType == MiningPachinkoSpec.BonusType.DIAMOND_RUSH_10R;
         boolean flashGold = revealed ? !isDiamond : ((tick / 2) % 2 == 0);
         Color c = flashGold ? new Color(0xFA, 0xCC, 0x15) : new Color(0x38, 0xBD, 0xF8);
-        g.setColor(new Color(0, 0, 0, 165));
-        g.fillRect(LCD_X + 4, LCD_Y + 18, LCD_W - 8, 34);
+        g.setColor(new Color(0, 0, 0, 170));
+        g.fillRect(LCD_X + 8, LCD_Y + 18, LCD_W - 16, 34);
         g.setColor(c);
-        g.drawRect(LCD_X + 4, LCD_Y + 18, LCD_W - 8, 34);
+        g.drawRect(LCD_X + 8, LCD_Y + 18, LCD_W - 16, 34);
+        BufferedImage ore = oreSpriteFor(s.mode, flashGold ? MiningPachinkoSpec.OreResult.GOLD : MiningPachinkoSpec.OreResult.DIAMOND);
+        if (ore != null) {
+            g.drawImage(ore, LCD_X + 14, LCD_Y + 25, 20, 20, null);
+        }
         g.setFont(BANNER_FONT);
-        g.drawString(flashGold ? "GOLD RUSH" : "DIAMOND!", LCD_X + 12, LCD_Y + 34);
-        g.setFont(TINY_FONT);
-        g.drawString(flashGold ? "6R CONTINUE" : "10R + NETHER LT", LCD_X + 9, LCD_Y + 46);
+        g.drawString(flashGold ? "6R" : "10R", LCD_X + 42, LCD_Y + 39);
     }
 
     private void drawLtPromoteOverlay(Graphics2D g, long tick) {
@@ -948,7 +950,7 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
         g.drawOval(LCD_X + LCD_W / 2 - r, LCD_Y + LCD_H / 2 - r, r * 2, r * 2);
         g.setFont(BANNER_FONT);
         g.setColor(((tick / 2) % 2 == 0) ? new Color(0xFA, 0xCC, 0x15) : Color.WHITE);
-        g.drawString("NETHER LT!!", LCD_X + 12, LCD_Y + 38);
+        g.drawString("LT", LCD_X + 33, LCD_Y + 38);
     }
 
     private void drawPushButtonOverlay(Graphics2D g, long tick) {
@@ -959,7 +961,109 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
         g.setColor(pulse ? Color.YELLOW : Color.WHITE);
         g.drawRoundRect(b.x, b.y, b.width - 1, b.height - 1, 6, 6);
         g.setFont(BANNER_FONT);
-        g.drawString("PUSH!", b.x + 9, b.y + 14);
+        g.drawString("PUSH", b.x + 10, b.y + 14);
+    }
+
+    private void drawSuddenEventOverlay(Graphics2D g, MiningPachinkoState s, long tick) {
+        int cx = LCD_X + LCD_W / 2;
+        int cy = LCD_Y + LCD_H / 2;
+        switch (s.currentSuddenEvent) {
+            case BLACKOUT -> {
+                if (s.phaseTicks < MiningPachinkoEngine.BLACKOUT_SILENCE_TICKS) {
+                    g.setColor(Color.BLACK);
+                    g.fillRect(LCD_X, LCD_Y, LCD_W, LCD_H);
+                    if (s.phaseTicks >= MiningPachinkoEngine.BLACKOUT_SILENCE_TICKS - 6) {
+                        int slitW = 8 + (s.phaseTicks - (MiningPachinkoEngine.BLACKOUT_SILENCE_TICKS - 6)) * 12;
+                        g.setColor(new Color(0x38, 0xBD, 0xF8, 220));
+                        g.fillRect(cx - slitW / 2, cy - 1, slitW, 2);
+                        g.setColor(Color.WHITE);
+                        g.fillRect(cx - slitW / 3, cy, (slitW * 2) / 3, 1);
+                    }
+                } else {
+                    int elapsed = s.phaseTicks - MiningPachinkoEngine.BLACKOUT_SILENCE_TICKS;
+                    g.setColor(new Color(0x09, 0x09, 0x14, 210));
+                    g.fillRect(LCD_X, LCD_Y, LCD_W, LCD_H);
+                    int r = 6 + elapsed * 3;
+                    Color burst = ((tick / 2) % 2 == 0) ? new Color(0xFA, 0xCC, 0x15, 190) : new Color(0x38, 0xBD, 0xF8, 190);
+                    g.setColor(burst);
+                    g.drawOval(cx - r, cy - r, r * 2, r * 2);
+                    drawScrolling3x3Reels(g, s, tick);
+                }
+            }
+            case SUDDEN_DROP -> {
+                if (s.phaseTicks < MiningPachinkoEngine.SUDDEN_DROP_FLASH_TICKS) {
+                    g.setColor(Color.BLACK);
+                    g.fillRect(LCD_X, LCD_Y, LCD_W, LCD_H);
+                } else {
+                    int elapsed = s.phaseTicks - MiningPachinkoEngine.SUDDEN_DROP_FLASH_TICKS;
+                    int r = 8 + elapsed * 4;
+                    g.setColor(new Color(0xFA, 0xCC, 0x15, Math.max(40, 220 - elapsed * 9)));
+                    g.setStroke(new BasicStroke(2f));
+                    g.drawOval(cx - r, cy - r, r * 2, r * 2);
+                    g.setStroke(new BasicStroke(1f));
+                    drawScrolling3x3Reels(g, s, tick);
+                }
+            }
+            case WARDEN_DARKNESS -> {
+                int peak = MiningPachinkoEngine.WARDEN_DARKNESS_PEAK_TICK;
+                if (s.phaseTicks < peak) {
+                    double p = (double) s.phaseTicks / peak;
+                    double pulse = 0.85 + 0.15 * Math.sin(s.phaseTicks * 0.65);
+                    int alpha = Math.min(235, (int) Math.round(220 * p * pulse));
+                    g.setColor(new Color(0x02, 0x06, 0x12, alpha));
+                    g.fillRect(LCD_X, LCD_Y, LCD_W, LCD_H);
+                    int ringR = 28 - (int) Math.round(18 * p);
+                    g.setColor(new Color(0x06, 0xB6, 0xD4, 150));
+                    g.drawOval(cx - ringR, cy - ringR, ringR * 2, ringR * 2);
+                } else if (s.currentSpinJackpot) {
+                    int elapsed = s.phaseTicks - peak;
+                    g.setColor(new Color(0x02, 0x84, 0xC7, Math.max(40, 190 - elapsed * 10)));
+                    g.fillRect(LCD_X, LCD_Y, LCD_W, LCD_H);
+                    drawScrolling3x3Reels(g, s, tick);
+                } else {
+                    int rem = Math.max(0, MiningPachinkoEngine.WARDEN_DARKNESS_TOTAL_TICKS - s.phaseTicks);
+                    int alpha = Math.min(180, rem * 11);
+                    drawScrolling3x3Reels(g, s, tick);
+                    g.setColor(new Color(0x02, 0x06, 0x12, alpha));
+                    g.fillRect(LCD_X, LCD_Y, LCD_W, LCD_H);
+                }
+            }
+            case TORCH_BLACKOUT -> {
+                if (s.phaseTicks < MiningPachinkoEngine.TORCH_SHAKE_END_TICK) {
+                    int sx = ((s.phaseTicks % 2) == 0 ? 2 : -2);
+                    int sy = ((s.phaseTicks % 3) == 0 ? 1 : -1);
+                    g.translate(sx, sy);
+                    drawScrolling3x3Reels(g, s, tick);
+                    g.setColor(new Color(0x44, 0x40, 0x3C, 210));
+                    for (int i = 0; i < 6; i++) {
+                        int px = LCD_X + 8 + ((i * 13 + s.phaseTicks * 5) % (LCD_W - 16));
+                        int py = LCD_Y + ((s.phaseTicks * 7 + i * 9) % LCD_H);
+                        g.fillRect(px, py, 4, 4);
+                    }
+                    g.translate(-sx, -sy);
+                } else if (s.phaseTicks < MiningPachinkoEngine.TORCH_RELIGHT_TICK) {
+                    g.setColor(new Color(0x05, 0x04, 0x04, 245));
+                    g.fillRect(LCD_X, LCD_Y, LCD_W, LCD_H);
+                } else {
+                    int elapsed = s.phaseTicks - MiningPachinkoEngine.TORCH_RELIGHT_TICK;
+                    if (s.currentSpinJackpot) {
+                        BufferedImage ore = oreSpriteFor(s.mode, s.mode == MiningPachinkoSpec.Mode.NETHER_LT
+                                ? MiningPachinkoSpec.OreResult.ANCIENT_DEBRIS
+                                : MiningPachinkoSpec.OreResult.DIAMOND);
+                        if (ore != null) {
+                            g.drawImage(ore, cx - 16, cy - 16, 32, 32, null);
+                        }
+                    }
+                    drawScrolling3x3Reels(g, s, tick);
+                    int warmAlpha = Math.max(0, 140 - elapsed * 10);
+                    if (warmAlpha > 0) {
+                        g.setColor(new Color(0xFB, 0x92, 0x3C, warmAlpha));
+                        g.fillRect(LCD_X, LCD_Y, LCD_W, LCD_H);
+                    }
+                }
+            }
+            case NONE -> drawScrolling3x3Reels(g, s, tick);
+        }
     }
 
     /**
@@ -1093,11 +1197,8 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
         g.fillRect(LCD_X, LCD_Y, LCD_W, HUD_STRIP_H);
         g.setFont(TINY_FONT);
         String label = switch (s.mode) {
-            case NETHER_LT -> "NETHER LT";
-            case DEEPSLATE_RUSH -> "Y:" + s.depthY + " DEEP";
-            case OVERWORLD_NORMAL -> s.activeBiome != MiningPachinkoSpec.CaveBiome.NONE
-                    ? "Y:" + s.depthY + " " + s.activeBiome.label().substring(0, Math.min(6, s.activeBiome.label().length()))
-                    : "Y:" + s.depthY + " STONE";
+            case NETHER_LT -> "LT";
+            case DEEPSLATE_RUSH, OVERWORLD_NORMAL -> "Y:" + s.depthY;
         };
         g.setColor(s.mode == MiningPachinkoSpec.Mode.NETHER_LT
                 ? new Color(0xF8, 0x71, 0x71)

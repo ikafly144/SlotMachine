@@ -258,11 +258,12 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
 
     private void drawRightShootBoardCue(Graphics2D g, PachinkoState st, long tick) {
         boolean needRight = (isJackpotVisualPhase(st) || st.mode == PachinkoState.Mode.ST)
+                && st.phase != PachinkoState.Phase.JACKPOT_END
                 && st.phase != PachinkoState.Phase.ST_RESULT;
         if (!needRight) {
             return;
         }
-        boolean promptNow = st.shootLane == PachinkoState.ShootLane.LEFT || st.rightShootGuideTicks > 0;
+        boolean promptNow = st.shootLane == PachinkoState.ShootLane.LEFT;
         if (!promptNow || (tick / 3) % 2 != 0) {
             return;
         }

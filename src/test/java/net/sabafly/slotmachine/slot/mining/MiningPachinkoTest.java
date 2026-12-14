@@ -756,8 +756,10 @@ class MiningPachinkoTest {
                 .filter(l -> l.id().equals("callout") && l.text() != null)
                 .map(l -> plain.serialize(l.text()))
                 .findFirst().orElse("");
-        assertTrue(miningCallout.contains("右打ちしてください"),
-                "Mining RUSH while shooting LEFT should prompt right-shoot: " + miningCallout);
+        assertTrue(miningCallout.contains(">>>"),
+                "Mining RUSH while shooting LEFT should show symbolic right-shoot cue: " + miningCallout);
+        assertFalse(miningCallout.contains("右打ちしてください"),
+                "Mining RUSH right-shoot cue should not contain explanatory prose: " + miningCallout);
 
         PachinkoState witherSt = new PachinkoState();
         witherSt.mode = PachinkoState.Mode.ST;
@@ -770,8 +772,10 @@ class MiningPachinkoTest {
                 .filter(l -> l.id().equals("callout") && l.text() != null)
                 .map(l -> plain.serialize(l.text()))
                 .findFirst().orElse("");
-        assertTrue(witherCallout.contains("右打ちしてください"),
-                "Wither ST while shooting LEFT should prompt right-shoot: " + witherCallout);
+        assertTrue(witherCallout.contains(">>>"),
+                "Wither ST while shooting LEFT should show symbolic right-shoot cue: " + witherCallout);
+        assertFalse(witherCallout.contains("右打ちしてください"),
+                "Wither ST right-shoot cue should not contain explanatory prose: " + witherCallout);
     }
 
     @Test
@@ -1143,5 +1147,226 @@ class MiningPachinkoTest {
         assertEquals(1L, rateEngine.getStatsSnapshot().totalGameCount);
         assertEquals(0L, rateEngine.getStatsSnapshot().normalGameCount,
                 "Reserve with countedForRate=false must not increment normalGameCount");
+    }
+
+    @Test
+    void minimalTextUiAcrossBothPachinkoMachinesPreservesBottomHud() {
+        PlainTextComponentSerializer plain = PlainTextComponentSerializer.plainText();
+        String[] forbiddenProse = {
+                "右打ちしてください", "左打ちに戻してください", "RUSH終了", "YOU DIED",
+                "TNT 着火", "回転:", "右打ち中", "廃坑侵入", "最深部"
+        };
+
+        // Mining Pachinko checks across phases
+        MiningPachinkoState mState = new MiningPachinkoState();
+        mState.seated = true;
+        mState.coin = 500;
+        mState.mode = MiningPachinkoSpec.Mode.DEEPSLATE_RUSH;
+        mState.stRemaining = 12;
+        mState.rushStreak = 3;
+        mState.rushTotalPayout = 4500;
+        mState.shootLane = MiningPachinkoState.ShootLane.LEFT;
+        MiningPachinkoEngine mEngine = new MiningPachinkoEngine(
+                MiningPachinkoMachineType.ID, 3, mState, new SlotStats(), () -> 5
+        );
+
+        for (MiningPachinkoState.Phase ph : new MiningPachinkoState.Phase[]{
+                MiningPachinkoState.Phase.IDLE,
+                MiningPachinkoState.Phase.PUSH_CHANCE,
+                MiningPachinkoState.Phase.TNT_REVIVAL,
+                MiningPachinkoState.Phase.JACKPOT_INTRO,
+                MiningPachinkoState.Phase.JACKPOT_ROUND,
+                MiningPachinkoState.Phase.RUSH_RESULT,
+                MiningPachinkoState.Phase.SUDDEN_EVENT
+        }) {
+            mState.phase = ph;
+            mState.currentSuddenEvent = (ph == MiningPachinkoState.Phase.SUDDEN_EVENT)
+                    ? MiningPachinkoSpec.SuddenEvent.BLACKOUT
+                    : MiningPachinkoSpec.SuddenEvent.NONE;
+            var lines = mEngine.getOverlayLines(10L);
+            for (var line : lines) {
+                if (line.text() == null) continue;
+                String text = plain.serialize(line.text());
+                if (line.id().equals("header") || line.id().equals("callout")) {
+                    for (String bad : forbiddenProse) {
+                        assertFalse(text.contains(bad),
+                                "Mining " + ph + " " + line.id() + " must not contain '" + bad + "': " + text);
+                    }
+                }
+            }
+            if (ph == MiningPachinkoState.Phase.SUDDEN_EVENT) {
+                assertTrue(lines.stream().filter(l -> l.id().equals("header") || l.id().equals("callout"))
+                        .allMatch(l -> l.text() == null), "SUDDEN_EVENT must hide header and callout text");
+            }
+            String hud = lines.stream().filter(l -> l.id().equals("hud") && l.text() != null)
+                    .map(l -> plain.serialize(l.text())).findFirst().orElse("");
+            assertTrue(hud.contains("玉:"), "Mining bottom status HUD must be preserved: " + hud);
+            assertTrue(hud.contains("[A/D]") && hud.contains("[SPACE]"), "Mining seated control hint must be preserved: " + hud);
+        }
+
+        // Left-shoot warning uses symbolic "<<<"
+        mState.phase = MiningPachinkoState.Phase.IDLE;
+        mState.mode = MiningPachinkoSpec.Mode.OVERWORLD_NORMAL;
+        mState.shootLane = MiningPachinkoState.ShootLane.RIGHT;
+        mState.leftShootWarningTicks = 20;
+        String mLeftWarn = mEngine.getOverlayLines(10L).stream()
+                .filter(l -> l.id().equals("callout") && l.text() != null)
+                .map(l -> plain.serialize(l.text())).findFirst().orElse("");
+        assertTrue(mLeftWarn.contains("<<<"), "Mining left-shoot warning must show <<<: " + mLeftWarn);
+
+        // Wither Pachinko checks
+        PachinkoState wState = new PachinkoState();
+        wState.seated = false;
+        wState.coin = 300;
+        wState.mode = PachinkoState.Mode.NORMAL;
+        wState.leftShootWarningTicks = 20;
+        wState.rushStreak = 2;
+        wState.rushTotalPayout = 2100;
+        PachinkoEngine wEngine = new PachinkoEngine(
+                net.sabafly.slotmachine.slot.pachinko.PachinkoMachineType.ID, 3, wState, new SlotStats(), () -> 5
+        );
+        String wLeftWarn = wEngine.getOverlayLines(10L).stream()
+                .filter(l -> l.id().equals("callout") && l.text() != null)
+                .map(l -> plain.serialize(l.text())).findFirst().orElse("");
+        assertTrue(wLeftWarn.contains("<<<"), "Wither left-shoot warning must show <<<: " + wLeftWarn);
+        for (String bad : forbiddenProse) {
+            assertFalse(wLeftWarn.contains(bad), "Wither callout must not contain '" + bad + "': " + wLeftWarn);
+        }
+        String wHud = wEngine.getOverlayLines(10L).stream()
+                .filter(l -> l.id().equals("hud") && l.text() != null)
+                .map(l -> plain.serialize(l.text())).findFirst().orElse("");
+        assertTrue(wHud.contains("玉:") && wHud.contains("右クリックで着席"),
+                "Wither unseated bottom HUD must be preserved: " + wHud);
+
+        wState.leftShootWarningTicks = 0;
+        wState.phase = PachinkoState.Phase.ST_RESULT;
+        String wRes = wEngine.getOverlayLines(10L).stream()
+                .filter(l -> l.id().equals("callout") && l.text() != null)
+                .map(l -> plain.serialize(l.text())).findFirst().orElse("");
+        assertTrue(wRes.contains("2連"), "Wither RESULT should show compact chain count: " + wRes);
+        assertFalse(wRes.contains("RUSH終了"), "Wither RESULT must not contain RUSH終了: " + wRes);
+    }
+
+    @Test
+    void suddenEventsDebugFlagsMissPathsAndRendererWork() {
+        Random rng = new Random(2027L);
+
+        // 1. All 4 new DebugForce flags work with debug==false and transition cleanly to jackpot
+        record FlagExpectation(
+                MiningPachinkoEngine.DebugForce flag,
+                MiningPachinkoSpec.SuddenEvent event,
+                SlotSound expectedSound
+        ) {}
+        List<FlagExpectation> expectations = List.of(
+                new FlagExpectation(MiningPachinkoEngine.DebugForce.BLACKOUT_HIT,
+                        MiningPachinkoSpec.SuddenEvent.BLACKOUT, SlotSound.MINING_BLACKOUT_REVEAL),
+                new FlagExpectation(MiningPachinkoEngine.DebugForce.SUDDEN_DROP_HIT,
+                        MiningPachinkoSpec.SuddenEvent.SUDDEN_DROP, SlotSound.MINING_PICKAXE_DROP),
+                new FlagExpectation(MiningPachinkoEngine.DebugForce.WARDEN_DARKNESS_HIT,
+                        MiningPachinkoSpec.SuddenEvent.WARDEN_DARKNESS, SlotSound.MINING_WARDEN_DARKNESS),
+                new FlagExpectation(MiningPachinkoEngine.DebugForce.TORCH_BLACKOUT_HIT,
+                        MiningPachinkoSpec.SuddenEvent.TORCH_BLACKOUT, SlotSound.MINING_TORCH_RELIGHT)
+        );
+
+        for (FlagExpectation exp : expectations) {
+            MiningPachinkoState st = new MiningPachinkoState();
+            st.coin = 500;
+            st.lockedBallsPerMedal = 5;
+            st.shootLane = MiningPachinkoState.ShootLane.LEFT;
+            st.shooting = true;
+            MiningPachinkoEngine eng = new MiningPachinkoEngine(
+                    MiningPachinkoMachineType.ID, 3, st, new SlotStats(), () -> 5
+            );
+            eng.setDebugForce(exp.flag());
+            RecordingContext ctx = new RecordingContext();
+            boolean sawSudden = false;
+            boolean sawExpectedEvent = false;
+            boolean reachedJackpot = false;
+
+            for (long t = 0; t < 1200; t++) {
+                eng.tickWithRandom(t, rng, ctx);
+                MiningPachinkoState snap = eng.getStateSnapshot();
+                if (snap.phase == MiningPachinkoState.Phase.SUDDEN_EVENT) {
+                    sawSudden = true;
+                    if (snap.currentSuddenEvent == exp.event()) {
+                        sawExpectedEvent = true;
+                    }
+                }
+                if (snap.phase == MiningPachinkoState.Phase.BONUS_JUDGE
+                        || snap.phase == MiningPachinkoState.Phase.JACKPOT_INTRO
+                        || snap.phase == MiningPachinkoState.Phase.JACKPOT_ROUND) {
+                    reachedJackpot = true;
+                    break;
+                }
+            }
+            assertTrue(sawSudden, exp.flag() + " must enter SUDDEN_EVENT");
+            assertTrue(sawExpectedEvent, exp.flag() + " must set currentSuddenEvent=" + exp.event());
+            assertTrue(reachedJackpot, exp.flag() + " must transition to jackpot");
+            assertTrue(ctx.playedSounds.contains(exp.expectedSound()),
+                    exp.flag() + " must play " + exp.expectedSound() + ", got " + ctx.playedSounds);
+        }
+
+        // 2. Miss (gase) paths for WARDEN_DARKNESS and TORCH_BLACKOUT finish cleanly via MISS_DWELL -> IDLE
+        for (MiningPachinkoSpec.SuddenEvent missEvent : new MiningPachinkoSpec.SuddenEvent[]{
+                MiningPachinkoSpec.SuddenEvent.WARDEN_DARKNESS,
+                MiningPachinkoSpec.SuddenEvent.TORCH_BLACKOUT
+        }) {
+            MiningPachinkoState st = new MiningPachinkoState();
+            st.hesoReserves.add(new MiningPachinkoStaging.ReserveEntry(
+                    false, false, MiningPachinkoSpec.BonusType.NONE,
+                    MiningPachinkoStaging.ReserveColor.BLUE, false, 0,
+                    MiningPachinkoSpec.PickaxeTier.IRON, MiningPachinkoSpec.CaveBiome.NONE,
+                    MiningPachinkoSpec.StructureReach.NONE, MiningPachinkoSpec.OreResult.STONE,
+                    false, false, 3, MiningPachinkoSpec.Mode.OVERWORLD_NORMAL, true, missEvent
+            ));
+            MiningPachinkoEngine eng = new MiningPachinkoEngine(
+                    MiningPachinkoMachineType.ID, 3, st, new SlotStats(), () -> 5
+            );
+            RecordingContext ctx = new RecordingContext();
+            boolean sawSudden = false;
+            boolean sawMissDwell = false;
+            boolean returnedIdle = false;
+            for (long t = 0; t < 200; t++) {
+                eng.tickWithRandom(t, rng, ctx);
+                MiningPachinkoState snap = eng.getStateSnapshot();
+                if (snap.phase == MiningPachinkoState.Phase.SUDDEN_EVENT) {
+                    sawSudden = true;
+                }
+                if (snap.phase == MiningPachinkoState.Phase.MISS_DWELL) {
+                    sawMissDwell = true;
+                }
+                if (sawMissDwell && snap.phase == MiningPachinkoState.Phase.IDLE) {
+                    returnedIdle = true;
+                    break;
+                }
+            }
+            assertTrue(sawSudden, missEvent + " miss must enter SUDDEN_EVENT");
+            assertTrue(sawMissDwell, missEvent + " miss must transition to MISS_DWELL");
+            assertTrue(returnedIdle, missEvent + " miss must return cleanly to IDLE");
+            assertEquals(0L, eng.getStatsSnapshot().totalBigBonusCount, missEvent + " miss must not award jackpot");
+        }
+
+        // 3. Renderer produces valid 128x128 frames for all 4 SuddenEvent types (pre-reveal and post-reveal)
+        for (MiningPachinkoSpec.SuddenEvent ev : new MiningPachinkoSpec.SuddenEvent[]{
+                MiningPachinkoSpec.SuddenEvent.BLACKOUT,
+                MiningPachinkoSpec.SuddenEvent.SUDDEN_DROP,
+                MiningPachinkoSpec.SuddenEvent.WARDEN_DARKNESS,
+                MiningPachinkoSpec.SuddenEvent.TORCH_BLACKOUT
+        }) {
+            for (int tick : new int[]{4, 16, 28}) {
+                MiningPachinkoState st = new MiningPachinkoState();
+                st.phase = MiningPachinkoState.Phase.SUDDEN_EVENT;
+                st.currentSuddenEvent = ev;
+                st.currentSpinJackpot = true;
+                st.currentOre = MiningPachinkoSpec.OreResult.DIAMOND;
+                st.phaseTicks = tick;
+                MiningPachinkoEngine rEng = new MiningPachinkoEngine(
+                        MiningPachinkoMachineType.ID, 3, st, new SlotStats(), () -> 5
+                );
+                byte[] frame = new MiningPachinkoRenderer().render(rEng, tick, 128, 128);
+                assertNotNull(frame, "Rendered frame must not be null for " + ev);
+                assertEquals(128 * 128, frame.length, "Rendered frame must be 128x128 bytes for " + ev);
+            }
+        }
     }
 }
