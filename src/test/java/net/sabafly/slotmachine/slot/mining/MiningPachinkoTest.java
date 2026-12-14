@@ -1369,4 +1369,140 @@ class MiningPachinkoTest {
             }
         }
     }
+
+    @Test
+    void miningBonusExplosionSoundAndPocketReservePromotionWork() {
+        Random rng = new Random(31415L);
+
+        // 1. ReserveColor.promote upgrades cleanly and respects cap
+        assertEquals(MiningPachinkoStaging.ReserveColor.RED,
+                MiningPachinkoStaging.ReserveColor.BLUE.promote(2, MiningPachinkoStaging.ReserveColor.GOLD));
+        assertEquals(MiningPachinkoStaging.ReserveColor.GREEN,
+                MiningPachinkoStaging.ReserveColor.BLUE.promote(2, MiningPachinkoStaging.ReserveColor.GREEN));
+
+        // 2. RESERVE_PROMOTE_HIT triggers pocket-entry explosion sound, promotes reserve color, and plays MINING_BONUS_EXPLODE on bonus entry
+        MiningPachinkoState st = new MiningPachinkoState();
+        st.coin = 500;
+        st.lockedBallsPerMedal = 5;
+        st.shootLane = MiningPachinkoState.ShootLane.LEFT;
+        st.shooting = true;
+        MiningPachinkoEngine eng = new MiningPachinkoEngine(
+                MiningPachinkoMachineType.ID, 3, st, new SlotStats(), () -> 5
+        );
+        eng.setDebugForce(MiningPachinkoEngine.DebugForce.RESERVE_PROMOTE_HIT);
+
+        RecordingContext ctx = new RecordingContext();
+        boolean sawPromotedHotReserve = false;
+        boolean reachedBonus = false;
+        for (long t = 0; t < 1500; t++) {
+            eng.tickWithRandom(t, rng, ctx);
+            MiningPachinkoState snap = eng.getStateSnapshot();
+            if (!snap.hesoReserves.isEmpty() && snap.hesoReserves.getLast().color().ordinal() >= MiningPachinkoStaging.ReserveColor.RED.ordinal()) {
+                sawPromotedHotReserve = true;
+            }
+            if (snap.phase == MiningPachinkoState.Phase.BONUS_JUDGE
+                    || snap.phase == MiningPachinkoState.Phase.JACKPOT_INTRO
+                    || snap.phase == MiningPachinkoState.Phase.JACKPOT_ROUND) {
+                reachedBonus = true;
+                break;
+            }
+        }
+        assertTrue(ctx.playedSounds.contains(SlotSound.MINING_RESERVE_PROMOTE_EXPLODE),
+                "Pocket-entry reserve promotion must play MINING_RESERVE_PROMOTE_EXPLODE");
+        assertTrue(sawPromotedHotReserve || ctx.playedSounds.contains(SlotSound.PACHINKO_RESERVE_HOT),
+                "Forced reserve promotion must upgrade BLUE reserve to hot tier");
+        assertTrue(reachedBonus, "RESERVE_PROMOTE_HIT must reach bonus");
+        assertTrue(ctx.playedSounds.contains(SlotSound.MINING_BONUS_EXPLODE),
+                "Bonus entry must play MINING_BONUS_EXPLODE");
+    }
+
+    @Test
+    void witherRenameAliasAndClientJarEntitySpritesWork(@TempDir Path tempDir) throws Exception {
+        // 1. Wither ID, display name, and legacy alias
+        var witherType = new net.sabafly.slotmachine.slot.pachinko.PachinkoMachineType(() -> 5);
+        assertEquals("slotmachine:wither_pachinko", witherType.id().asString());
+        assertEquals("P WITHER BATTLE", witherType.displayName());
+        var registry = new net.sabafly.slotmachine.slot.SlotMachineRegistry();
+        registry.register(witherType);
+        registry.registerAlias(net.sabafly.slotmachine.slot.pachinko.PachinkoMachineType.LEGACY_ID, witherType.id());
+        assertSame(witherType, registry.find("wither_pachinko"));
+        assertSame(witherType, registry.find("pachinko"));
+
+        // 2. Mock client.jar with block + entity textures populates Wither & Cut-in portraits
+        MinecraftAssetCache.resetForTest();
+        try {
+            Path mockJar = tempDir.resolve("mock-wither-client.jar");
+            String[] blockEntries = {
+                    "stone", "deepslate", "netherrack",
+                    "coal_ore", "iron_ore", "lapis_ore", "redstone_ore", "gold_ore", "diamond_ore", "ancient_debris_side",
+                    "deepslate_coal_ore", "deepslate_iron_ore", "deepslate_lapis_ore",
+                    "deepslate_redstone_ore", "deepslate_gold_ore", "deepslate_diamond_ore", "nether_gold_ore"
+            };
+            String[][] entityEntries = {
+                    {"wither/wither", "64", "64"},
+                    {"wither/wither_invulnerable", "64", "64"},
+                    {"player/wide/steve", "64", "64"},
+                    {"axolotl/axolotl_lucy", "64", "64"},
+                    {"bee/bee", "64", "64"},
+                    {"wolf/wolf", "64", "32"},
+                    {"iron_golem/iron_golem", "128", "128"}
+            };
+            try (ZipOutputStream zos = new ZipOutputStream(java.nio.file.Files.newOutputStream(mockJar))) {
+                for (int i = 0; i < blockEntries.length; i++) {
+                    BufferedImage tex = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+                    Graphics2D g = tex.createGraphics();
+                    g.setColor(new Color((i * 41) % 255, (i * 67) % 255, (i * 97) % 255, 255));
+                    g.fillRect(0, 0, 16, 16);
+                    g.dispose();
+                    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                    ImageIO.write(tex, "png", baos);
+                    zos.putNextEntry(new ZipEntry("assets/minecraft/textures/block/" + blockEntries[i] + ".png"));
+                    zos.write(baos.toByteArray());
+                    zos.closeEntry();
+                }
+                for (int i = 0; i < entityEntries.length; i++) {
+                    int w = Integer.parseInt(entityEntries[i][1]);
+                    int h = Integer.parseInt(entityEntries[i][2]);
+                    BufferedImage tex = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+                    Graphics2D g = tex.createGraphics();
+                    g.setColor(new Color(40 + i * 25, 60 + i * 20, 90 + i * 15, 255));
+                    g.fillRect(0, 0, w, h);
+                    g.dispose();
+                    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                    ImageIO.write(tex, "png", baos);
+                    zos.putNextEntry(new ZipEntry("assets/minecraft/textures/entity/" + entityEntries[i][0] + ".png"));
+                    zos.write(baos.toByteArray());
+                    zos.closeEntry();
+                }
+            }
+
+            Path cacheDir = tempDir.resolve("cache/mc-assets/1.21.4");
+            assertTrue(MinecraftAssetCache.populateFromClientJar(mockJar, cacheDir));
+            assertTrue(MinecraftAssetCache.hasWitherAssets());
+            assertNotNull(MinecraftAssetCache.getWitherBoss(false));
+            assertNotNull(MinecraftAssetCache.getWitherBoss(true));
+            for (var ally : net.sabafly.slotmachine.slot.pachinko.PachinkoStaging.AllyType.values()) {
+                assertNotNull(MinecraftAssetCache.getCutInPortrait(ally), "Missing cut-in portrait for " + ally);
+            }
+
+            // Reload from disk cache and render Wither & Cut-in scenes cleanly
+            MinecraftAssetCache.resetForTest();
+            assertTrue(MinecraftAssetCache.loadFromCacheDir(cacheDir));
+            assertTrue(MinecraftAssetCache.hasWitherAssets());
+
+            var renderer = new net.sabafly.slotmachine.slot.pachinko.PachinkoScreenRenderer();
+            PachinkoState wst = new PachinkoState();
+            wst.phase = PachinkoState.Phase.BATTLE_CLASH;
+            wst.witherHp = 40;
+            PachinkoEngine weng = new PachinkoEngine(witherType.id(), 3, wst, new SlotStats(), () -> 5);
+            assertEquals(128 * 128, renderer.render(weng, 10L, -1, -1).length);
+
+            wst.phase = PachinkoState.Phase.CUT_IN;
+            wst.allyJoined = true;
+            wst.currentAlly = net.sabafly.slotmachine.slot.pachinko.PachinkoStaging.AllyType.AXOLOTL;
+            assertEquals(128 * 128, renderer.render(weng, 12L, -1, -1).length);
+        } finally {
+            MinecraftAssetCache.resetForTest();
+        }
+    }
 }

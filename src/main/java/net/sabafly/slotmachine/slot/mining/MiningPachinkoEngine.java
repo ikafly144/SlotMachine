@@ -93,6 +93,7 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
     private int settingId;
     private boolean debug = false;
     private @Nullable DebugForce debugForce = null;
+    private boolean pendingForcedReservePromote = false;
     private long lastLaunchTick = -LAUNCH_INTERVAL_TICKS;
     private long lastLeftWarnSoundTick = -40;
 
@@ -112,7 +113,8 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
         BLACKOUT_HIT,
         SUDDEN_DROP_HIT,
         WARDEN_DARKNESS_HIT,
-        TORCH_BLACKOUT_HIT
+        TORCH_BLACKOUT_HIT,
+        RESERVE_PROMOTE_HIT
     }
 
     public record RenderSnapshot(
@@ -909,6 +911,7 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
                     state.hesoReserves.add(entry);
                     context.playSound(entry.color().isHot() ? SlotSound.PACHINKO_RESERVE_HOT : SlotSound.PACHINKO_POCKET);
                     triggerSakibareIfPresent(entry, context);
+                    maybeTriggerExplosionReservePromote(state.hesoReserves, rng, context);
                 } else {
                     context.playSound(SlotSound.PACHINKO_POCKET);
                 }
@@ -920,6 +923,7 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
                     state.denchuReserves.add(entry);
                     context.playSound(entry.color().isHot() ? SlotSound.PACHINKO_RESERVE_HOT : SlotSound.PACHINKO_POCKET);
                     triggerSakibareIfPresent(entry, context);
+                    maybeTriggerExplosionReservePromote(state.denchuReserves, rng, context);
                 } else {
                     context.playSound(SlotSound.PACHINKO_POCKET);
                 }
@@ -956,6 +960,65 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
         spawnEdgeParticle(context, "electric_spark", 12, 0.14, 0.04);
         spawnEdgeParticle(context, "crit", 12, 0.14, 0.04);
         spawnEdgeParticle(context, "campfire_cosy_smoke", 6, 0.10, 0.02);
+    }
+
+    private void maybeTriggerExplosionReservePromote(
+            List<MiningPachinkoStaging.ReserveEntry> reserves,
+            RandomGenerator rng,
+            MachineContext context
+    ) {
+        if (reserves.isEmpty()) {
+            pendingForcedReservePromote = false;
+            return;
+        }
+        int idx = reserves.size() - 1;
+        MiningPachinkoStaging.ReserveEntry entry = reserves.get(idx);
+        boolean forced = pendingForcedReservePromote;
+        pendingForcedReservePromote = false;
+
+        if (!forced && entry.sakibare()) {
+            return;
+        }
+
+        boolean trigger;
+        if (forced) {
+            trigger = true;
+        } else if (entry.jackpot()) {
+            trigger = rng.nextDouble() < 0.22;
+        } else {
+            trigger = rng.nextDouble() < 0.035;
+        }
+        if (!trigger) {
+            return;
+        }
+
+        // Explosion sound + flash signals a reserve-promotion chance (may promote 1-2 tiers or gase on miss)
+        state.tntExplosionFlashTicks = Math.max(state.tntExplosionFlashTicks, 10);
+        context.playSound(SlotSound.MINING_RESERVE_PROMOTE_EXPLODE);
+        spawnEdgeParticle(context, "explosion", 4, 0.14, 0.02);
+        spawnEdgeParticle(context, "flame", 10, 0.12, 0.03);
+
+        MiningPachinkoStaging.ReserveColor promoted = entry.color();
+        if (forced || entry.jackpot()) {
+            int steps = (forced || rng.nextDouble() < 0.55) ? 2 : 1;
+            MiningPachinkoStaging.ReserveColor cap = entry.bonusType() == MiningPachinkoSpec.BonusType.NETHER_LT_10R
+                    ? MiningPachinkoStaging.ReserveColor.RAINBOW
+                    : MiningPachinkoStaging.ReserveColor.GOLD;
+            promoted = entry.color().promote(steps, cap);
+        } else if (rng.nextDouble() < 0.55) {
+            // Miss promotion: 55% upgrades 1 step (capped at GREEN, rare RED), 45% gase (no color change)
+            MiningPachinkoStaging.ReserveColor cap = rng.nextDouble() < 0.15
+                    ? MiningPachinkoStaging.ReserveColor.RED
+                    : MiningPachinkoStaging.ReserveColor.GREEN;
+            promoted = entry.color().promote(1, cap);
+        }
+
+        if (promoted != entry.color()) {
+            reserves.set(idx, entry.withColor(promoted));
+            if (promoted.isHot()) {
+                context.playSound(SlotSound.PACHINKO_RESERVE_HOT);
+            }
+        }
     }
 
     private MiningPachinkoStaging.ReserveEntry drawAndStageReserve(RandomGenerator rng, MiningPachinkoSpec.Mode drawMode) {
@@ -1076,6 +1139,20 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
                     MiningPachinkoSpec.StructureReach.NONE, MiningPachinkoSpec.OreResult.DIAMOND,
                     false, false, 7, drawMode, false, MiningPachinkoSpec.SuddenEvent.TORCH_BLACKOUT
             );
+            case RESERVE_PROMOTE_HIT -> {
+                pendingForcedReservePromote = true;
+                yield new MiningPachinkoStaging.ReserveEntry(
+                        true, true, drawMode == MiningPachinkoSpec.Mode.NETHER_LT
+                                ? MiningPachinkoSpec.BonusType.NETHER_LT_10R
+                                : (drawMode == MiningPachinkoSpec.Mode.DEEPSLATE_RUSH
+                                ? MiningPachinkoSpec.BonusType.DIAMOND_RUSH_10R
+                                : MiningPachinkoSpec.BonusType.RUSH_ENTRY_3R),
+                        MiningPachinkoStaging.ReserveColor.BLUE, false, 0,
+                        MiningPachinkoSpec.PickaxeTier.DIAMOND, MiningPachinkoSpec.CaveBiome.NONE,
+                        MiningPachinkoSpec.StructureReach.MINESHAFT, MiningPachinkoSpec.OreResult.GOLD,
+                        false, false, 7, drawMode, false, MiningPachinkoSpec.SuddenEvent.NONE
+                );
+            }
         };
     }
 
@@ -1832,6 +1909,11 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
             state.rushStreak = 1;
             state.rushTotalPayout = 0;
         }
+
+        // Explosive fanfare impact on bonus entry
+        state.tntExplosionFlashTicks = Math.max(state.tntExplosionFlashTicks, 12);
+        context.playSound(SlotSound.MINING_BONUS_EXPLODE);
+        spawnEdgeParticle(context, "explosion", 5, 0.16, 0.02);
 
         // Gold Rush vs Diamond Rush judge staging during Deepslate RUSH
         if (bonus == MiningPachinkoSpec.BonusType.GOLD_RUSH_6R

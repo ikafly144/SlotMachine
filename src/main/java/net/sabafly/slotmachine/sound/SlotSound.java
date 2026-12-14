@@ -387,6 +387,15 @@ public class SlotSound {
             new Note(NOTE_BELL, 2.0f, 2, 1.3f)
     ));
 
+    public static final SlotSound MINING_BONUS_EXPLODE = new SlotSound(List.of(
+            new Note(GENERIC_EXPLODE, 0.90f, 0, 1.15f),
+            new Note(FIREWORK_BLAST, 1.15f, 2, 1.0f)
+    ));
+
+    public static final SlotSound MINING_RESERVE_PROMOTE_EXPLODE = new SlotSound(List.of(
+            new Note(GENERIC_EXPLODE, 1.12f, 0, 1.0f)
+    ));
+
     public static final SlotSound MINING_GOLD_WIN = ScoreBuilder.create()
             .note(0, NOTE_PLING, "D4", 1.1f).note(0, NOTE_BASS, "D2", 1.0f)
             .note(2, NOTE_PLING, "F#4", 1.1f)

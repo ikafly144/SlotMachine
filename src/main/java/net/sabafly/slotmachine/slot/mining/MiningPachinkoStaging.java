@@ -39,6 +39,12 @@ public final class MiningPachinkoStaging {
         public boolean isHot() {
             return this == RED || this == GOLD || this == RAINBOW;
         }
+
+        public ReserveColor promote(int steps, ReserveColor maxColor) {
+            ReserveColor[] vals = values();
+            int target = Math.min(maxColor.ordinal(), Math.min(vals.length - 1, ordinal() + Math.max(0, steps)));
+            return vals[Math.max(ordinal(), target)];
+        }
     }
 
     public enum PayLine {
@@ -112,6 +118,14 @@ public final class MiningPachinkoStaging {
             return new ReserveEntry(
                     jackpot, reach, bonusType, color, sakibare, pseudoCount, pickaxe, triggerBiome,
                     structure, ore, hasPushChance, tntRevival, reachDigit, drawnMode, counted,
+                    suddenEvent != null ? suddenEvent : MiningPachinkoSpec.SuddenEvent.NONE
+            );
+        }
+
+        public ReserveEntry withColor(ReserveColor newColor) {
+            return new ReserveEntry(
+                    jackpot, reach, bonusType, newColor, sakibare, pseudoCount, pickaxe, triggerBiome,
+                    structure, ore, hasPushChance, tntRevival, reachDigit, drawnMode, countedForRate,
                     suddenEvent != null ? suddenEvent : MiningPachinkoSpec.SuddenEvent.NONE
             );
         }

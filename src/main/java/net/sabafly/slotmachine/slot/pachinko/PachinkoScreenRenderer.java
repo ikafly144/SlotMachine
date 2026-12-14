@@ -3,6 +3,7 @@ package net.sabafly.slotmachine.slot.pachinko;
 import net.sabafly.slotmachine.packet.MapCanvas;
 import net.sabafly.slotmachine.slot.SlotMachineEngine;
 import net.sabafly.slotmachine.slot.SlotMachineRenderer;
+import net.sabafly.slotmachine.slot.mining.MinecraftAssetCache;
 import org.jetbrains.annotations.Nullable;
 
 import java.awt.BasicStroke;
@@ -676,6 +677,18 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
         g.drawRect(x - 2, y - 2, 27, 27);
         x += 2;
         y += 2;
+        BufferedImage officialPortrait = MinecraftAssetCache.getCutInPortrait(ally);
+        if (officialPortrait != null) {
+            Object prevHint = g.getRenderingHint(RenderingHints.KEY_INTERPOLATION);
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+            g.drawImage(officialPortrait, x, y, 20, 20, null);
+            if (prevHint != null) {
+                g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, prevHint);
+            }
+            g.setColor(Color.WHITE);
+            g.drawRect(x - 1, y - 1, 21, 21);
+            return;
+        }
         switch (ally) {
             case AXOLOTL -> {
                 g.setColor(new Color(0xF9, 0xA8, 0xD4));
@@ -1033,6 +1046,16 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
         if (armor) {
             g.setColor(new Color(56, 189, 248, ((tick / 2) % 2 == 0) ? 140 : 85));
             g.fillOval(cx - 21, cy - 11, 42, 30);
+        }
+        BufferedImage officialWither = MinecraftAssetCache.getWitherBoss(armor);
+        if (officialWither != null) {
+            Object prevHint = g.getRenderingHint(RenderingHints.KEY_INTERPOLATION);
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+            g.drawImage(officialWither, cx - 18, cy - 12, 36, 28, null);
+            if (prevHint != null) {
+                g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, prevHint);
+            }
+            return;
         }
         g.setColor(new Color(0x18, 0x18, 0x1B));
         g.fillRect(cx - 14, cy - 2, 28, 4);

@@ -99,6 +99,7 @@ public final class SlotMachine extends JavaPlugin {
         this.machineRegistry.registerAlias(net.kyori.adventure.key.Key.key("slotmachine", "my_juggler_v"), IllusionVariant.MY_ILLUSION_V.typeId());
         this.machineRegistry.registerAlias(net.kyori.adventure.key.Key.key("slotmachine", "funky_juggler_2"), IllusionVariant.FUNKY_ILLUSION_2.typeId());
         this.machineRegistry.register(new PachinkoMachineType(() -> config.pachinko.ballsPerMedal));
+        this.machineRegistry.registerAlias(PachinkoMachineType.LEGACY_ID, PachinkoMachineType.ID);
         this.machineRegistry.register(new MiningPachinkoMachineType(() -> config.pachinko.ballsPerMedal));
         MinecraftAssetCache.initializeAsync(getDataFolder().toPath(), getServer().getMinecraftVersion(), getLogger());
         this.machineRegistry.register(new PrizeCounterMachineType(messageService));
