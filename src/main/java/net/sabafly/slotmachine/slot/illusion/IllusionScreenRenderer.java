@@ -33,57 +33,57 @@ public class IllusionScreenRenderer implements SlotMachineRenderer {
     private static final Color SEG_LED_ORANGE = new Color(0xFF, 0x58, 0x1E);
     private static final Color SEG_LED_ORANGE_CORE = new Color(0xFF, 0xBE, 0x80);
 
-    private static final BufferedImage BASE_IMG = loadImage("/assets/base.png");
-    private static final BufferedImage LIGHTING_IMG = loadImage("/assets/lighting.png");
-    private static final BufferedImage CHANCE_IMG = loadImage("/assets/chance.png");
-    private static final BufferedImage SHADOW_IMG = loadImage("/assets/shadow.png");
+    private static final BufferedImage BASE_IMG = loadImage("/assets/illusion/classic/base.png");
+    private static final BufferedImage LIGHTING_IMG = loadImage("/assets/illusion/classic/lighting.png");
+    private static final BufferedImage CHANCE_IMG = loadImage("/assets/illusion/classic/chance.png");
+    private static final BufferedImage SHADOW_IMG = loadImage("/assets/illusion/common/shadow.png");
 
     // Shared real-machine pixel-art indicators
-    private static final BufferedImage BET_HOUSING_IMG = loadImage("/assets/indicators/bet_housing.png");
+    private static final BufferedImage BET_HOUSING_IMG = loadImage("/assets/illusion/common/indicators/bet_housing.png");
     private static final BufferedImage[] BET_LAMP_OFF = {
-            loadImage("/assets/indicators/bet_lamp_1_off.png"),
-            loadImage("/assets/indicators/bet_lamp_2_off.png"),
-            loadImage("/assets/indicators/bet_lamp_3_off.png")
+            loadImage("/assets/illusion/common/indicators/bet_lamp_1_off.png"),
+            loadImage("/assets/illusion/common/indicators/bet_lamp_2_off.png"),
+            loadImage("/assets/illusion/common/indicators/bet_lamp_3_off.png")
     };
     private static final BufferedImage[] BET_LAMP_ON = {
-            loadImage("/assets/indicators/bet_lamp_1_on.png"),
-            loadImage("/assets/indicators/bet_lamp_2_on.png"),
-            loadImage("/assets/indicators/bet_lamp_3_on.png")
+            loadImage("/assets/illusion/common/indicators/bet_lamp_1_on.png"),
+            loadImage("/assets/illusion/common/indicators/bet_lamp_2_on.png"),
+            loadImage("/assets/illusion/common/indicators/bet_lamp_3_on.png")
     };
-    private static final BufferedImage REPLAY_OFF_IMG = loadImage("/assets/indicators/replay_off.png");
-    private static final BufferedImage REPLAY_ON_IMG = loadImage("/assets/indicators/replay_on.png");
-    private static final BufferedImage REPLAY_PULSE_IMG = loadImage("/assets/indicators/replay_pulse.png");
-    private static final BufferedImage BTN_1BET_OFF_IMG = loadImage("/assets/indicators/btn_1bet_off.png");
-    private static final BufferedImage BTN_1BET_ON_IMG = loadImage("/assets/indicators/btn_1bet_on.png");
-    private static final BufferedImage BTN_MAXBET_OFF_IMG = loadImage("/assets/indicators/btn_maxbet_off.png");
-    private static final BufferedImage BTN_MAXBET_ON_IMG = loadImage("/assets/indicators/btn_maxbet_on.png");
-    private static final BufferedImage COUNTER_BAR_IMG = loadImage("/assets/indicators/counter_bar.png");
+    private static final BufferedImage REPLAY_OFF_IMG = loadImage("/assets/illusion/common/indicators/replay_off.png");
+    private static final BufferedImage REPLAY_ON_IMG = loadImage("/assets/illusion/common/indicators/replay_on.png");
+    private static final BufferedImage REPLAY_PULSE_IMG = loadImage("/assets/illusion/common/indicators/replay_pulse.png");
+    private static final BufferedImage BTN_1BET_OFF_IMG = loadImage("/assets/illusion/common/indicators/btn_1bet_off.png");
+    private static final BufferedImage BTN_1BET_ON_IMG = loadImage("/assets/illusion/common/indicators/btn_1bet_on.png");
+    private static final BufferedImage BTN_MAXBET_OFF_IMG = loadImage("/assets/illusion/common/indicators/btn_maxbet_off.png");
+    private static final BufferedImage BTN_MAXBET_ON_IMG = loadImage("/assets/illusion/common/indicators/btn_maxbet_on.png");
+    private static final BufferedImage COUNTER_BAR_IMG = loadImage("/assets/illusion/common/indicators/counter_bar.png");
 
     // Dedicated pixel-art assets for My Illusion V
-    private static final BufferedImage MY_BASE_IMG = loadImage("/assets/my_illusion_v/base.png");
-    private static final BufferedImage MY_LIGHTING_IMG = loadImage("/assets/my_illusion_v/lighting.png");
-    private static final BufferedImage MY_CHANCE_IMG = loadImage("/assets/my_illusion_v/chance.png");
-    private static final BufferedImage MY_REPLAY_IMG = loadImage("/assets/my_illusion_v/replay_icon.png");
-    private static final BufferedImage MY_PAW_GLOW_IMG = loadImage("/assets/my_illusion_v/paw_glow.png");
+    private static final BufferedImage MY_BASE_IMG = loadImage("/assets/illusion/my_illusion_v/base.png");
+    private static final BufferedImage MY_LIGHTING_IMG = loadImage("/assets/illusion/my_illusion_v/lighting.png");
+    private static final BufferedImage MY_CHANCE_IMG = loadImage("/assets/illusion/my_illusion_v/chance.png");
+    private static final BufferedImage MY_REPLAY_IMG = loadImage("/assets/illusion/my_illusion_v/replay_icon.png");
+    private static final BufferedImage MY_PAW_GLOW_IMG = loadImage("/assets/illusion/my_illusion_v/paw_glow.png");
 
     // Dedicated pixel-art assets for Funky Illusion 2
-    private static final BufferedImage FUNKY_BASE_IMG = loadImage("/assets/funky_illusion_2/base.png");
-    private static final BufferedImage FUNKY_LIGHTING_IMG = loadImage("/assets/funky_illusion_2/lighting.png");
-    private static final BufferedImage FUNKY_CHANCE_IMG = loadImage("/assets/funky_illusion_2/chance.png");
-    private static final BufferedImage FUNKY_REPLAY_IMG = loadImage("/assets/funky_illusion_2/replay_icon.png");
-    private static final BufferedImage FUNKY_EMBLEM_OFF_IMG = loadImage("/assets/funky_illusion_2/emblem_off.png");
-    private static final BufferedImage FUNKY_EMBLEM_ON_IMG = loadImage("/assets/funky_illusion_2/emblem_on.png");
+    private static final BufferedImage FUNKY_BASE_IMG = loadImage("/assets/illusion/funky_illusion_2/base.png");
+    private static final BufferedImage FUNKY_LIGHTING_IMG = loadImage("/assets/illusion/funky_illusion_2/lighting.png");
+    private static final BufferedImage FUNKY_CHANCE_IMG = loadImage("/assets/illusion/funky_illusion_2/chance.png");
+    private static final BufferedImage FUNKY_REPLAY_IMG = loadImage("/assets/illusion/funky_illusion_2/replay_icon.png");
+    private static final BufferedImage FUNKY_EMBLEM_OFF_IMG = loadImage("/assets/illusion/funky_illusion_2/emblem_off.png");
+    private static final BufferedImage FUNKY_EMBLEM_ON_IMG = loadImage("/assets/illusion/funky_illusion_2/emblem_on.png");
 
     private static final EnumMap<WheelPattern, BufferedImage> PATTERN_IMAGES = new EnumMap<>(WheelPattern.class);
 
     static {
-        PATTERN_IMAGES.put(WheelPattern.SEVEN, loadImage("/assets/seven_icon.png"));
-        PATTERN_IMAGES.put(WheelPattern.CHERRY, loadImage("/assets/cherry_icon.png"));
-        PATTERN_IMAGES.put(WheelPattern.BELL, loadImage("/assets/bell_icon.png"));
-        PATTERN_IMAGES.put(WheelPattern.GRAPE, loadImage("/assets/grape_icon.png"));
-        PATTERN_IMAGES.put(WheelPattern.CLOWN, loadImage("/assets/clown_icon.png"));
-        PATTERN_IMAGES.put(WheelPattern.BAR, loadImage("/assets/bar_icon.png"));
-        PATTERN_IMAGES.put(WheelPattern.REPLAY, loadImage("/assets/replay_icon.png"));
+        PATTERN_IMAGES.put(WheelPattern.SEVEN, loadImage("/assets/illusion/common/reels/seven_icon.png"));
+        PATTERN_IMAGES.put(WheelPattern.CHERRY, loadImage("/assets/illusion/common/reels/cherry_icon.png"));
+        PATTERN_IMAGES.put(WheelPattern.BELL, loadImage("/assets/illusion/common/reels/bell_icon.png"));
+        PATTERN_IMAGES.put(WheelPattern.GRAPE, loadImage("/assets/illusion/common/reels/grape_icon.png"));
+        PATTERN_IMAGES.put(WheelPattern.CLOWN, loadImage("/assets/illusion/common/reels/clown_icon.png"));
+        PATTERN_IMAGES.put(WheelPattern.BAR, loadImage("/assets/illusion/common/reels/bar_icon.png"));
+        PATTERN_IMAGES.put(WheelPattern.REPLAY, loadImage("/assets/illusion/classic/replay_icon.png"));
     }
 
     // 7-segment bitmask: bit 0=a(top), 1=b(top-right), 2=c(bot-right), 3=d(bot), 4=e(bot-left), 5=f(top-left), 6=g(mid)
