@@ -641,6 +641,8 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
 
     @Override
     public synchronized void cancelPlay() {
+        boolean finishEndedRush = state.phase == MiningPachinkoState.Phase.RUSH_RESULT
+                || (state.mode.isRush() && state.stRemaining <= 0);
         state.shooting = false;
         state.pausedByCancel = true;
         state.currentSpinConsumesSt = false;
@@ -667,6 +669,13 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
         state.jackpotTotalRounds = 0;
         state.jackpotCurrentRound = 0;
         state.jackpotRoundBalls = 0;
+        if (finishEndedRush) {
+            state.mode = MiningPachinkoSpec.Mode.OVERWORLD_NORMAL;
+            state.stRemaining = 0;
+            state.rushStreak = 0;
+            state.rushTotalPayout = 0;
+            state.depthY = MiningPachinkoState.defaultDepthForMode(MiningPachinkoSpec.Mode.OVERWORLD_NORMAL);
+        }
     }
 
     @Override
@@ -743,7 +752,7 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
 
     @Override
     public synchronized boolean needsHighFrameRate() {
-        return true;
+        return false;
     }
 
     @Override
@@ -839,6 +848,7 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
                 if (state.phase == MiningPachinkoState.Phase.JACKPOT_ROUND) {
                     addBalls(MiningPachinkoSpec.ATTACKER_PAYOUT);
                     state.jackpotRoundBalls++;
+                    stats.totalBonusPayOut += MiningPachinkoSpec.ATTACKER_PAYOUT;
                     state.jackpotTotalPayout += MiningPachinkoSpec.ATTACKER_PAYOUT;
                     state.rushTotalPayout += MiningPachinkoSpec.ATTACKER_PAYOUT;
                     context.playSound(SlotSound.PACHINKO_ATTACKER);
@@ -866,7 +876,9 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
     private MiningPachinkoStaging.ReserveEntry drawAndStageReserve(RandomGenerator rng, MiningPachinkoSpec.Mode drawMode) {
         if (debug && debugForce != null) {
             DebugForce f = debugForce;
-            debugForce = null;
+            if (f != DebugForce.RESULT_TNT_REVIVAL) {
+                debugForce = null;
+            }
             return buildForcedReserve(f, drawMode);
         }
         MiningPachinkoSpec.SpinResult result = MiningPachinkoSpec.drawSpin(rng, drawMode);
@@ -970,6 +982,7 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
                     if (rem > 0) {
                         int payout = rem * MiningPachinkoSpec.ATTACKER_PAYOUT;
                         addBalls(payout);
+                        stats.totalBonusPayOut += payout;
                         state.jackpotTotalPayout += payout;
                         state.rushTotalPayout += payout;
                         state.jackpotRoundBalls = MiningPachinkoSpec.ATTACKER_BALLS_PER_ROUND;
@@ -1006,7 +1019,7 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
             consumesSt = state.mode.isRush() && state.stRemaining > 0;
         } else if (!state.hesoReserves.isEmpty()) {
             next = state.hesoReserves.removeFirst();
-            consumesSt = state.mode.isRush() && state.stRemaining > 0;
+            consumesSt = false;
         }
         if (next == null) {
             return;
@@ -1019,13 +1032,21 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
         state.digestingReserveColor = next.color();
         state.currentSpinJackpot = next.jackpot();
         state.currentSpinReach = next.reach();
-        state.currentSpinBonus = next.bonusType();
+        MiningPachinkoSpec.BonusType resolvedBonus = next.bonusType();
+        MiningPachinkoSpec.OreResult resolvedOre = next.ore();
+        int resolvedReachDigit = next.reachDigit();
+        if (state.mode == MiningPachinkoSpec.Mode.NETHER_LT && next.jackpot()) {
+            resolvedBonus = MiningPachinkoSpec.BonusType.NETHER_LT_10R;
+            resolvedOre = MiningPachinkoSpec.OreResult.ANCIENT_DEBRIS;
+            resolvedReachDigit = 7;
+        }
+        state.currentSpinBonus = resolvedBonus;
         state.currentSpinSakibare = next.sakibare();
         state.currentSpinTntRevival = next.tntRevival();
         state.currentSpinHasPush = next.hasPushChance();
-        state.currentReachDigit = next.reachDigit();
+        state.currentReachDigit = resolvedReachDigit;
         state.currentStructure = next.structure();
-        state.currentOre = next.ore();
+        state.currentOre = resolvedOre;
         state.pseudoStep = 0;
         state.pseudoTarget = next.pseudoCount();
         state.currentPickaxe = next.pseudoCount() >= 2
@@ -1466,7 +1487,10 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
     }
 
     public synchronized boolean isDenchuOpen() {
-        return state.mode.isRush() && !isJackpotPhase() && state.phase != MiningPachinkoState.Phase.RUSH_RESULT;
+        return state.mode.isRush()
+                && !isJackpotPhase()
+                && state.phase != MiningPachinkoState.Phase.BONUS_JUDGE
+                && state.phase != MiningPachinkoState.Phase.RUSH_RESULT;
     }
 
     public synchronized boolean isAttackerOpen() {
@@ -1496,7 +1520,7 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
     public synchronized MachineSnapshot snapshot() {
         return new MachineSnapshot(
                 settingId,
-                state.coin,
+                state.coin + animator.activeBallCount(),
                 state.tray,
                 state.payOut,
                 state.gameCount,

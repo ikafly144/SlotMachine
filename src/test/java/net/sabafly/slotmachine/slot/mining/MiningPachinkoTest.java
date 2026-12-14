@@ -377,4 +377,104 @@ class MiningPachinkoTest {
         assertEquals(10, MiningPachinkoSpec.ATTACKER_BALLS_PER_ROUND);
         assertEquals(3, MiningPachinkoSpec.NORMAL_ROUNDS);
     }
+
+    @Test
+    void reviewFixesProtectLtDemotionStConsumptionStatsAndSnapshot() {
+        // 1. Old Deepslate Gold Rush reserve digested inside NETHER_LT upgrades to NETHER_LT_10R (no demotion)
+        MiningPachinkoState ltState = new MiningPachinkoState();
+        ltState.coin = 250;
+        ltState.lockedBallsPerMedal = 5;
+        ltState.mode = MiningPachinkoSpec.Mode.NETHER_LT;
+        ltState.stRemaining = 10;
+        ltState.denchuReserves.add(new MiningPachinkoStaging.ReserveEntry(
+                true, true, MiningPachinkoSpec.BonusType.GOLD_RUSH_6R,
+                MiningPachinkoStaging.ReserveColor.GOLD, false, 1,
+                MiningPachinkoSpec.PickaxeTier.GOLDEN, MiningPachinkoSpec.CaveBiome.NONE,
+                MiningPachinkoSpec.StructureReach.MINESHAFT, MiningPachinkoSpec.OreResult.GOLD,
+                false, false, 5, MiningPachinkoSpec.Mode.DEEPSLATE_RUSH
+        ));
+        MiningPachinkoEngine ltEngine = new MiningPachinkoEngine(
+                MiningPachinkoMachineType.ID, 3, ltState, new SlotStats(), () -> 5
+        );
+        RecordingContext ctx = new RecordingContext();
+        Random rng = new Random(101L);
+        for (long t = 0; t < 2500; t++) {
+            ltEngine.tickWithRandom(t, rng, ctx);
+            MiningPachinkoState cur = ltEngine.getStateSnapshot();
+            if (cur.phase == MiningPachinkoState.Phase.IDLE && cur.denchuReserves.isEmpty()) {
+                break;
+            }
+        }
+        assertEquals(MiningPachinkoSpec.Mode.NETHER_LT, ltEngine.getStateSnapshot().mode,
+                "Old Gold Rush reserve should not demote NETHER_LT");
+        assertTrue(ltEngine.getStatsSnapshot().totalBonusPayOut > 0,
+                "Jackpot round payout should increment stats.totalBonusPayOut");
+
+        // 2. Heso miss reserve does not consume ST remaining spins
+        MiningPachinkoState hesoStState = new MiningPachinkoState();
+        hesoStState.coin = 250;
+        hesoStState.lockedBallsPerMedal = 5;
+        hesoStState.mode = MiningPachinkoSpec.Mode.NETHER_LT;
+        hesoStState.stRemaining = 1;
+        hesoStState.hesoReserves.add(new MiningPachinkoStaging.ReserveEntry(
+                false, false, MiningPachinkoSpec.BonusType.NONE,
+                MiningPachinkoStaging.ReserveColor.WHITE, false, 0,
+                MiningPachinkoSpec.PickaxeTier.STONE, MiningPachinkoSpec.CaveBiome.NONE,
+                MiningPachinkoSpec.StructureReach.NONE, MiningPachinkoSpec.OreResult.STONE,
+                false, false, 3, MiningPachinkoSpec.Mode.OVERWORLD_NORMAL
+        ));
+        MiningPachinkoEngine hesoEngine = new MiningPachinkoEngine(
+                MiningPachinkoMachineType.ID, 3, hesoStState, new SlotStats(), () -> 5
+        );
+        for (long t = 0; t < 300; t++) {
+            hesoEngine.tickWithRandom(t, rng, ctx);
+        }
+        assertEquals(MiningPachinkoSpec.Mode.NETHER_LT, hesoEngine.getStateSnapshot().mode);
+        assertEquals(1, hesoEngine.getStateSnapshot().stRemaining,
+                "Heso miss should not consume ST spins");
+
+        // 3. cancelPlay during RUSH_RESULT finishes ended RUSH cleanly
+        MiningPachinkoState resState = new MiningPachinkoState();
+        resState.mode = MiningPachinkoSpec.Mode.DEEPSLATE_RUSH;
+        resState.stRemaining = 0;
+        resState.rushStreak = 3;
+        resState.phase = MiningPachinkoState.Phase.RUSH_RESULT;
+        MiningPachinkoEngine resEngine = new MiningPachinkoEngine(
+                MiningPachinkoMachineType.ID, 3, resState, new SlotStats(), () -> 5
+        );
+        resEngine.cancelPlay();
+        assertEquals(MiningPachinkoSpec.Mode.OVERWORLD_NORMAL, resEngine.getStateSnapshot().mode);
+        assertEquals(0, resEngine.getStateSnapshot().rushStreak);
+
+        // 4. snapshot() preserves in-flight balls without mutating active coin; needsHighFrameRate is false
+        MiningPachinkoEngine flightEngine = newEngine();
+        assertFalse(flightEngine.needsHighFrameRate());
+        flightEngine.handleSeatInput(false, false, true, ctx);
+        flightEngine.tickWithRandom(0L, rng, ctx); // launches 1 ball (coin: 250 -> 249, 1 ball in flight)
+        assertEquals(249L, flightEngine.getCredit());
+        assertEquals(250L, flightEngine.snapshot().coin(), "Snapshot coin should include active in-flight balls");
+
+        // 5. RESULT_TNT_REVIVAL debug flag survives reserve generation on final ST spin
+        MiningPachinkoState flagState = new MiningPachinkoState();
+        flagState.coin = 250;
+        flagState.lockedBallsPerMedal = 5;
+        flagState.mode = MiningPachinkoSpec.Mode.DEEPSLATE_RUSH;
+        flagState.stRemaining = 1;
+        flagState.shootLane = MiningPachinkoState.ShootLane.RIGHT;
+        MiningPachinkoEngine flagEngine = new MiningPachinkoEngine(
+                MiningPachinkoMachineType.ID, 6, flagState, new SlotStats(), () -> 5
+        );
+        flagEngine.setDebug(true);
+        flagEngine.setDebugForce(MiningPachinkoEngine.DebugForce.RESULT_TNT_REVIVAL);
+        flagEngine.handleSeatInput(false, false, true, ctx);
+        boolean sawRevival = false;
+        for (long t = 0; t < 1500; t++) {
+            flagEngine.tickWithRandom(t, rng, ctx);
+            if (flagEngine.getStateSnapshot().phase == MiningPachinkoState.Phase.TNT_REVIVAL) {
+                sawRevival = true;
+                break;
+            }
+        }
+        assertTrue(sawRevival, "RESULT_TNT_REVIVAL should survive reserve generation and trigger on RUSH_RESULT");
+    }
 }

@@ -63,7 +63,10 @@ public class MachineService {
         private final AtomicLong lastActiveMs = new AtomicLong(System.currentTimeMillis());
         private volatile int lastClickX = -1;
         private volatile int lastClickY = -1;
+        private record PendingBgm(SlotSound loopSound, int barDelayTicks, BooleanSupplier shouldContinue, @Nullable SlotSound endSound) {}
         private volatile boolean bgmActive = false;
+        private volatile @Nullable SlotSound activeBgmSound = null;
+        private volatile @Nullable PendingBgm pendingBgm = null;
         private volatile @Nullable VirtualScreen topScreen;
         private volatile boolean tallMode = false;
         private volatile int chartPage = 0;
@@ -1264,8 +1267,15 @@ public class MachineService {
             BooleanSupplier shouldContinue,
             @Nullable SlotSound endSound
     ) {
-        if (machine.bgmActive) return;
+        if (machine.bgmActive) {
+            if (machine.activeBgmSound != loopSound && shouldContinue.getAsBoolean()) {
+                machine.pendingBgm = new ManagedMachine.PendingBgm(loopSound, barDelayTicks, shouldContinue, endSound);
+            }
+            return;
+        }
         machine.bgmActive = true;
+        machine.activeBgmSound = loopSound;
+        machine.pendingBgm = null;
         scheduleNextBgmBar(machine, loopSound, barDelayTicks, shouldContinue, endSound);
     }
 
@@ -1279,6 +1289,8 @@ public class MachineService {
         Location loc = machine.screen().getBukkitLocation();
         if (loc == null || machine.destroyed || !machines.containsKey(machine.id())) {
             machine.bgmActive = false;
+            machine.activeBgmSound = null;
+            machine.pendingBgm = null;
             return;
         }
         if (shouldContinue.getAsBoolean()) {
@@ -1287,8 +1299,14 @@ public class MachineService {
                     scheduleNextBgmBar(machine, loopSound, barDelayTicks, shouldContinue, endSound));
         } else {
             machine.bgmActive = false;
+            machine.activeBgmSound = null;
             if (endSound != null) {
                 endSound.playAt(plugin, loc, barDelayTicks, null);
+            }
+            ManagedMachine.PendingBgm next = machine.pendingBgm;
+            machine.pendingBgm = null;
+            if (next != null && next.shouldContinue().getAsBoolean()) {
+                startBgmLoop(machine, next.loopSound(), next.barDelayTicks(), next.shouldContinue(), next.endSound());
             }
         }
     }
