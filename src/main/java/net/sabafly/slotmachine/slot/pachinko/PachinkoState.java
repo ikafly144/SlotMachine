@@ -109,6 +109,7 @@ public class PachinkoState {
     public boolean doubleReach = false;
     public int pushFlashTicks = 0;
     public int leftShootWarningTicks = 0;
+    public int rightShootGuideTicks = 0;
 
     public int playerHp = MAX_PLAYER_HP;
     public int witherHp = MAX_WITHER_HP;
@@ -187,6 +188,7 @@ public class PachinkoState {
         c.doubleReach = doubleReach;
         c.pushFlashTicks = pushFlashTicks;
         c.leftShootWarningTicks = leftShootWarningTicks;
+        c.rightShootGuideTicks = rightShootGuideTicks;
         c.playerHp = playerHp;
         c.witherHp = witherHp;
         c.witherEffectTicks = witherEffectTicks;
@@ -298,6 +300,7 @@ public class PachinkoState {
         if (witherEffectTicks < 0) witherEffectTicks = 0;
         if (damageFlashTicks < 0) damageFlashTicks = 0;
         if (leftShootWarningTicks < 0) leftShootWarningTicks = 0;
+        if (rightShootGuideTicks < 0) rightShootGuideTicks = 0;
         if (coin < 0) coin = 0;
         if (tray < 0) tray = 0;
         if (payOut < 0) payOut = 0;
@@ -330,7 +333,7 @@ public class PachinkoState {
         return new PachinkoStaging.ReserveEntry(
                 e.jackpot(), e.reach(), e.rounds(), e.enterSt(),
                 col, skulls, wp, atk, ally, e.hasPushChance(), e.revival(), e.ruleBreak(),
-                digit, line, cutIn, e.blackout(), e.promoteTo10R(), e.stDrawn()
+                digit, line, cutIn, e.blackout(), e.promoteTo10R(), e.stDrawn(), e.countedForRate()
         );
     }
 }

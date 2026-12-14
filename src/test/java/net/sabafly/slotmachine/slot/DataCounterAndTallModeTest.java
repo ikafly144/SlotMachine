@@ -174,7 +174,7 @@ class DataCounterAndTallModeTest {
 
         pachinko.resetStats();
         assertEquals(0L, pachinko.getNetProfitMedals());
-        assertEquals(5L, pachinko.getStatsSnapshot().baselineMedals);
+        assertEquals(25L, pachinko.getStatsSnapshot().baselineMedals);
 
         pachinko.resetRam();
         assertEquals(0L, pachinko.getGamesSinceLastBonus());
@@ -213,5 +213,168 @@ class DataCounterAndTallModeTest {
         engine.resetStats();
         assertEquals(0L, engine.getStatsSnapshot().totalGameCount);
         assertTrue(engine.getStatsSnapshot().slumpHistory.isEmpty());
+    }
+
+    @Test
+    void pachinkoDataCounterRendersThreeDistinctPagesAndPersistsHitHistory() {
+        PachinkoMachineType pType = new PachinkoMachineType(() -> 5);
+        SlotStats stats = new SlotStats();
+        stats.totalPayIn = 2500L;
+        stats.totalPayOut = 6250L;
+        stats.totalGameCount = 310L;
+        stats.totalBonusCount = 4;
+        stats.totalBigBonusCount = 3;
+        stats.normalGameCount = 190L;
+        stats.normalBallsSpent = 2500L;
+        stats.recordHit(145L, true, false);
+        stats.recordHit(18L, true, true);
+        stats.recordHit(22L, true, true);
+        stats.recordHit(95L, false, false);
+        stats.recordSlumpPoint(0L, 0L, true);
+        stats.recordSlumpPoint(145L, -2200L, true);
+        stats.recordSlumpPoint(310L, 3750L, true);
+        stats.statsVersion = SlotStats.STATS_VERSION_BALL_UNITS;
+
+        String json = stats.serializeHistoryJson();
+        SlotStats restored = new SlotStats();
+        restored.loadHistoryJson(json);
+        assertEquals(4, restored.hitHistory.size());
+        assertEquals(3, restored.maxChainCount);
+        assertEquals(1, restored.currentChainCount);
+        assertEquals(19.0, restored.getRotationRatePer250Balls(), 0.01);
+
+        PachinkoEngine engine = (PachinkoEngine) pType.createEngine(3, 120L, 0L, 0L, 30L, null, restored);
+        assertTrue(engine.isBallCurrency());
+        assertEquals(3, engine.getDataCounterPageCount());
+
+        DataCounterRenderer renderer = new DataCounterRenderer();
+        byte[] p0 = renderer.render(pType, engine, 10L, 0);
+        byte[] p1 = renderer.render(pType, engine, 10L, 1);
+        byte[] p2 = renderer.render(pType, engine, 10L, 2);
+
+        assertEquals(128 * 128, p0.length);
+        assertEquals(128 * 128, p1.length);
+        assertEquals(128 * 128, p2.length);
+        assertFalse(Arrays.equals(p0, p1));
+        assertFalse(Arrays.equals(p1, p2));
+        assertFalse(Arrays.equals(p0, p2));
+
+        // Empty hit history still renders page 2 cleanly
+        engine.resetStats();
+        byte[] emptyP2 = renderer.render(pType, engine, 10L, 2);
+        assertEquals(128 * 128, emptyP2.length);
+        assertFalse(Arrays.equals(p2, emptyP2));
+    }
+
+    @Test
+    void legacyPachinkoStatsAutoResetOnMigrationAndPersistBallUnitVersion() {
+        PachinkoMachineType pType = new PachinkoMachineType(() -> 5);
+
+        SlotStats legacyStats = new SlotStats();
+        legacyStats.totalPayIn = 500L;
+        legacyStats.totalGameCount = 200L;
+        legacyStats.baselineMedals = 100L;
+        legacyStats.recordSlumpPoint(200L, -300L, true);
+        assertEquals(0, legacyStats.statsVersion);
+
+        PachinkoEngine migrated = (PachinkoEngine) pType.createEngine(3, 125L, 25L, 0L, 10L, null, legacyStats);
+        SlotStats afterMigration = migrated.getStatsSnapshot();
+        assertEquals(SlotStats.STATS_VERSION_BALL_UNITS, afterMigration.statsVersion);
+        assertEquals(0L, afterMigration.totalPayIn);
+        assertEquals(0L, afterMigration.totalGameCount);
+        assertEquals(150L, afterMigration.baselineMedals);
+        assertTrue(afterMigration.slumpHistory.isEmpty());
+
+        // Subsequent save/reload with v=1 preserves ball-unit stats
+        migrated.addPayInStat(250L);
+        String savedJson = migrated.getStatsSnapshot().serializeHistoryJson();
+        SlotStats reloadedStats = new SlotStats();
+        reloadedStats.totalPayIn = 250L;
+        reloadedStats.loadHistoryJson(savedJson);
+        assertEquals(SlotStats.STATS_VERSION_BALL_UNITS, reloadedStats.statsVersion);
+
+        PachinkoEngine reloaded = (PachinkoEngine) pType.createEngine(3, 125L, 25L, 0L, 10L, null, reloadedStats);
+        assertEquals(250L, reloaded.getStatsSnapshot().totalPayIn);
+        assertEquals(150L, reloaded.getStatsSnapshot().baselineMedals);
+    }
+
+    @Test
+    void compactDataCounterIsAtMost64PxTallAndTopHeaderClickTogglesExpandCollapse() {
+        assertTrue(DataCounterRenderer.COMPACT_HEIGHT <= 64,
+                "Compact data counter height must be <= 64px, got " + DataCounterRenderer.COMPACT_HEIGHT);
+
+        DataCounterRenderer renderer = new DataCounterRenderer();
+
+        // 1. Slot compact rendering: y=0..(COMPACT_TOP_Y-1) transparent (0), y=COMPACT_TOP_Y..127 opaque
+        IllusionMachineType slotType = new IllusionMachineType();
+        SlotMachineEngine slotEngine = slotType.createEngine(6, 50, 0, 0, 120, null, new SlotStats());
+        byte[] slotCompact = renderer.render(slotType, slotEngine, 10L, 0, false);
+        byte[] slotExpanded = renderer.render(slotType, slotEngine, 10L, 0, true);
+        assertFalse(Arrays.equals(slotCompact, slotExpanded));
+        for (int y = 0; y < DataCounterRenderer.COMPACT_TOP_Y; y++) {
+            for (int x = 0; x < 128; x++) {
+                assertEquals(0, slotCompact[y * 128 + x],
+                        "Slot compact upper transparent area must be 0 at (" + x + "," + y + ")");
+            }
+        }
+        boolean slotHasOpaqueBottom = false;
+        for (int y = DataCounterRenderer.COMPACT_TOP_Y; y < 128; y++) {
+            for (int x = 0; x < 128; x++) {
+                if (slotCompact[y * 128 + x] != 0) {
+                    slotHasOpaqueBottom = true;
+                    break;
+                }
+            }
+        }
+        assertTrue(slotHasOpaqueBottom, "Slot compact lower panel must render visible pixels");
+
+        // 2. Pachinko compact rendering: y=0..(COMPACT_TOP_Y-1) transparent (0), y=COMPACT_TOP_Y..127 opaque
+        PachinkoMachineType pType = new PachinkoMachineType(() -> 5);
+        SlotMachineEngine pEngine = pType.createEngine(3, 500, 0, 0, 80, null, new SlotStats());
+        byte[] pCompact = renderer.render(pType, pEngine, 10L, 0, false);
+        byte[] pExpanded = renderer.render(pType, pEngine, 10L, 0, true);
+        assertFalse(Arrays.equals(pCompact, pExpanded));
+        for (int y = 0; y < DataCounterRenderer.COMPACT_TOP_Y; y++) {
+            for (int x = 0; x < 128; x++) {
+                assertEquals(0, pCompact[y * 128 + x],
+                        "Pachinko compact upper transparent area must be 0 at (" + x + "," + y + ")");
+            }
+        }
+        boolean pHasOpaqueBottom = false;
+        for (int y = DataCounterRenderer.COMPACT_TOP_Y; y < 128; y++) {
+            for (int x = 0; x < 128; x++) {
+                if (pCompact[y * 128 + x] != 0) {
+                    pHasOpaqueBottom = true;
+                    break;
+                }
+            }
+        }
+        assertTrue(pHasOpaqueBottom, "Pachinko compact lower panel must render visible pixels");
+
+        // 3. Click resolution: compact expands only on panel area; expanded collapses on top header and flips pages below
+        assertEquals(DataCounterRenderer.TopClickAction.NONE,
+                DataCounterRenderer.resolveClick(false, DataCounterRenderer.COMPACT_TOP_Y - 1));
+        assertEquals(DataCounterRenderer.TopClickAction.EXPAND,
+                DataCounterRenderer.resolveClick(false, DataCounterRenderer.COMPACT_TOP_Y));
+        assertEquals(DataCounterRenderer.TopClickAction.EXPAND,
+                DataCounterRenderer.resolveClick(false, 120));
+
+        assertEquals(DataCounterRenderer.TopClickAction.COLLAPSE,
+                DataCounterRenderer.resolveClick(true, 5));
+        assertEquals(DataCounterRenderer.TopClickAction.COLLAPSE,
+                DataCounterRenderer.resolveClick(true, DataCounterRenderer.HEADER_BOTTOM_Y - 1));
+        assertEquals(DataCounterRenderer.TopClickAction.NEXT_PAGE,
+                DataCounterRenderer.resolveClick(true, DataCounterRenderer.HEADER_BOTTOM_Y));
+        assertEquals(DataCounterRenderer.TopClickAction.NEXT_PAGE,
+                DataCounterRenderer.resolveClick(true, 100));
+
+        // 4. Pixel-width title fitting preserves full "P WITHER BATTLE" & "P MINING RUSH" in expanded header
+        int expandedMaxW = 123 - org.bukkit.map.MinecraftFont.Font.getWidth("1/3 -") - 8;
+        assertEquals("P WITHER BATTLE", DataCounterRenderer.fitHeaderTitle("P WITHER BATTLE", expandedMaxW));
+        assertEquals("P MINING RUSH", DataCounterRenderer.fitHeaderTitle("P MINING RUSH", expandedMaxW));
+        String trimmed = DataCounterRenderer.fitHeaderTitle("VERY LONG MACHINE DISPLAY NAME 12345", expandedMaxW);
+        assertTrue(org.bukkit.map.MinecraftFont.Font.getWidth(trimmed) <= expandedMaxW,
+                "Trimmed title must fit within pixel budget: " + trimmed);
+        assertTrue(trimmed.length() < "VERY LONG MACHINE DISPLAY NAME 12345".length());
     }
 }

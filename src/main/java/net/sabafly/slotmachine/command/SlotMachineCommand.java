@@ -15,10 +15,12 @@ import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.sabafly.slotmachine.Permissions;
 import net.sabafly.slotmachine.SlotMachine;
 import net.sabafly.slotmachine.config.MessageService;
+import net.sabafly.slotmachine.database.BallRepository;
 import net.sabafly.slotmachine.database.MedalRepository;
 import net.sabafly.slotmachine.menu.ExchangeMenu;
 import net.sabafly.slotmachine.menu.PrizeMenu;
 import net.sabafly.slotmachine.service.AdminItemService;
+import net.sabafly.slotmachine.service.BallService;
 import net.sabafly.slotmachine.service.EconomyService;
 import net.sabafly.slotmachine.service.MachineService;
 import net.sabafly.slotmachine.service.MedalService;
@@ -35,11 +37,13 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.function.IntSupplier;
 import java.util.logging.Level;
 
 public class SlotMachineCommand {
     private final SlotMachine plugin;
     private final MedalService medalService;
+    private final BallService ballService;
     private final MachineService machineService;
     private final PrizeService prizeService;
     private final TicketService ticketService;
@@ -47,20 +51,24 @@ public class SlotMachineCommand {
     private final MessageService messages;
     private final AdminItemService adminItemService;
     private final SlotMachineRegistry machineRegistry;
+    private final IntSupplier ballsPerMedalSupplier;
 
     public SlotMachineCommand(
             SlotMachine plugin,
             MedalService medalService,
+            BallService ballService,
             MachineService machineService,
             PrizeService prizeService,
             TicketService ticketService,
             EconomyService economy,
             MessageService messages,
             AdminItemService adminItemService,
-            SlotMachineRegistry machineRegistry
+            SlotMachineRegistry machineRegistry,
+            IntSupplier ballsPerMedalSupplier
     ) {
         this.plugin = plugin;
         this.medalService = medalService;
+        this.ballService = ballService;
         this.machineService = machineService;
         this.prizeService = prizeService;
         this.ticketService = ticketService;
@@ -68,6 +76,7 @@ public class SlotMachineCommand {
         this.messages = messages;
         this.adminItemService = adminItemService;
         this.machineRegistry = machineRegistry;
+        this.ballsPerMedalSupplier = ballsPerMedalSupplier;
     }
 
     public LiteralCommandNode<CommandSourceStack> buildNode() {
@@ -216,6 +225,56 @@ public class SlotMachineCommand {
                                         })
                                         .then(Commands.argument("amount", LongArgumentType.longArg(0))
                                                 .executes(ctx -> executeMedalModify(ctx, MedalOp.SET))))))
+                .then(Commands.literal("ball")
+                        .requires(src -> Permissions.hasAnyBallPermission(src.getSender()))
+                        .then(Commands.literal("list")
+                                .requires(src -> src.getSender().hasPermission(Permissions.BALL_LIST))
+                                .executes(ctx -> {
+                                    CommandSender sender = ctx.getSource().getSender();
+                                    sender.sendMessage(messages.get(sender, "command.ball-list-header"));
+                                    for (BallRepository.BallAccount acc : ballService.listAll()) {
+                                        String name = acc.playerName() != null ? acc.playerName() : acc.playerUuid().toString();
+                                        sender.sendMessage(messages.get(sender, "command.ball-list-entry",
+                                                Placeholder.unparsed("player", name),
+                                                Placeholder.unparsed("amount", String.valueOf(acc.balance()))));
+                                    }
+                                    return 1;
+                                }))
+                        .then(Commands.literal("get")
+                                .requires(src -> src.getSender().hasPermission(Permissions.BALL_GET))
+                                .then(Commands.argument("player", StringArgumentType.word())
+                                        .suggests((ctx, builder) -> {
+                                            Bukkit.getOnlinePlayers().forEach(p -> builder.suggest(p.getName()));
+                                            return builder.buildFuture();
+                                        })
+                                        .executes(this::executeBallGet)))
+                        .then(Commands.literal("add")
+                                .requires(src -> src.getSender().hasPermission(Permissions.BALL_ADD))
+                                .then(Commands.argument("player", StringArgumentType.word())
+                                        .suggests((ctx, builder) -> {
+                                            Bukkit.getOnlinePlayers().forEach(p -> builder.suggest(p.getName()));
+                                            return builder.buildFuture();
+                                        })
+                                        .then(Commands.argument("amount", LongArgumentType.longArg(1))
+                                                .executes(ctx -> executeBallModify(ctx, MedalOp.ADD)))))
+                        .then(Commands.literal("remove")
+                                .requires(src -> src.getSender().hasPermission(Permissions.BALL_REMOVE))
+                                .then(Commands.argument("player", StringArgumentType.word())
+                                        .suggests((ctx, builder) -> {
+                                            Bukkit.getOnlinePlayers().forEach(p -> builder.suggest(p.getName()));
+                                            return builder.buildFuture();
+                                        })
+                                        .then(Commands.argument("amount", LongArgumentType.longArg(1))
+                                                .executes(ctx -> executeBallModify(ctx, MedalOp.REMOVE)))))
+                        .then(Commands.literal("set")
+                                .requires(src -> src.getSender().hasPermission(Permissions.BALL_SET))
+                                .then(Commands.argument("player", StringArgumentType.word())
+                                        .suggests((ctx, builder) -> {
+                                            Bukkit.getOnlinePlayers().forEach(p -> builder.suggest(p.getName()));
+                                            return builder.buildFuture();
+                                        })
+                                        .then(Commands.argument("amount", LongArgumentType.longArg(0))
+                                                .executes(ctx -> executeBallModify(ctx, MedalOp.SET))))))
                 .then(Commands.literal("machine")
                         .requires(src -> Permissions.hasAnyMachinePermission(src.getSender()))
                         .then(Commands.literal("list")
@@ -357,7 +416,7 @@ public class SlotMachineCommand {
 
     private void openPrizeMenu(Player player) {
         player.getScheduler().run(plugin, task -> {
-            PrizeMenu menu = new PrizeMenu(plugin, player, 1, medalService, prizeService, ticketService, messages);
+            PrizeMenu menu = new PrizeMenu(plugin, player, 1, medalService, ballService, prizeService, ticketService, messages, ballsPerMedalSupplier.getAsInt());
             player.openInventory(menu.getInventory());
         }, null);
     }
@@ -420,6 +479,55 @@ public class SlotMachineCommand {
         return 1;
     }
 
+    private int executeBallGet(CommandContext<CommandSourceStack> ctx) {
+        CommandSender sender = ctx.getSource().getSender();
+        String targetName = StringArgumentType.getString(ctx, "player");
+        ResolvedPlayer target = resolvePlayer(targetName);
+        if (target == null) {
+            sender.sendMessage(messages.get(sender, "command.player-not-found", Placeholder.unparsed("player", targetName)));
+            return 0;
+        }
+        long balance = ballService.getBalance(target.uuid());
+        sender.sendMessage(messages.get(sender, "command.ball-get",
+                Placeholder.unparsed("player", target.name()),
+                Placeholder.unparsed("amount", String.valueOf(balance))));
+        return 1;
+    }
+
+    private int executeBallModify(CommandContext<CommandSourceStack> ctx, MedalOp op) {
+        CommandSender sender = ctx.getSource().getSender();
+        String targetName = StringArgumentType.getString(ctx, "player");
+        long amount = LongArgumentType.getLong(ctx, "amount");
+        ResolvedPlayer target = resolvePlayer(targetName);
+        if (target == null) {
+            sender.sendMessage(messages.get(sender, "command.player-not-found", Placeholder.unparsed("player", targetName)));
+            return 0;
+        }
+        switch (op) {
+            case ADD -> {
+                long next = ballService.addBall(target.uuid(), target.name(), amount);
+                sender.sendMessage(messages.get(sender, "command.ball-added",
+                        Placeholder.unparsed("player", target.name()),
+                        Placeholder.unparsed("amount", String.valueOf(amount)),
+                        Placeholder.unparsed("balance", String.valueOf(next))));
+            }
+            case REMOVE -> {
+                long next = ballService.removeBall(target.uuid(), target.name(), amount);
+                sender.sendMessage(messages.get(sender, "command.ball-removed",
+                        Placeholder.unparsed("player", target.name()),
+                        Placeholder.unparsed("amount", String.valueOf(amount)),
+                        Placeholder.unparsed("balance", String.valueOf(next))));
+            }
+            case SET -> {
+                ballService.setBall(target.uuid(), target.name(), amount);
+                sender.sendMessage(messages.get(sender, "command.ball-set",
+                        Placeholder.unparsed("player", target.name()),
+                        Placeholder.unparsed("amount", String.valueOf(amount))));
+            }
+        }
+        return 1;
+    }
+
     private ResolvedPlayer resolvePlayer(String nameOrUuid) {
         Player online = Bukkit.getPlayerExact(nameOrUuid);
         if (online != null) {
@@ -428,6 +536,10 @@ public class SlotMachineCommand {
         var cached = medalService.findByName(nameOrUuid);
         if (cached.isPresent()) {
             return new ResolvedPlayer(cached.get().playerUuid(), cached.get().playerName() != null ? cached.get().playerName() : nameOrUuid);
+        }
+        var cachedBall = ballService.findByName(nameOrUuid);
+        if (cachedBall.isPresent()) {
+            return new ResolvedPlayer(cachedBall.get().playerUuid(), cachedBall.get().playerName() != null ? cachedBall.get().playerName() : nameOrUuid);
         }
         try {
             UUID uuid = UUID.fromString(nameOrUuid);

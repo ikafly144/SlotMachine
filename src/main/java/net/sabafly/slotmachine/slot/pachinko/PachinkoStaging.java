@@ -195,8 +195,33 @@ public final class PachinkoStaging {
             CutInColor cutIn,
             boolean blackout,
             boolean promoteTo10R,
-            boolean stDrawn
+            boolean stDrawn,
+            boolean countedForRate
     ) {
+        public ReserveEntry(
+                boolean jackpot,
+                boolean reach,
+                int rounds,
+                boolean enterSt,
+                ReserveColor color,
+                int skullCount,
+                WeaponTier weapon,
+                WitherAttack witherAttack,
+                AllyType ally,
+                boolean hasPushChance,
+                boolean revival,
+                boolean ruleBreak,
+                int reachDigit,
+                PayLine payLine,
+                CutInColor cutIn,
+                boolean blackout,
+                boolean promoteTo10R,
+                boolean stDrawn
+        ) {
+            this(jackpot, reach, rounds, enterSt, color, skullCount, weapon, witherAttack, ally,
+                    hasPushChance, revival, ruleBreak, reachDigit, payLine, cutIn, blackout, promoteTo10R, stDrawn, false);
+        }
+
         public ReserveEntry(
                 boolean jackpot,
                 boolean reach,
@@ -217,7 +242,14 @@ public final class PachinkoStaging {
                 boolean promoteTo10R
         ) {
             this(jackpot, reach, rounds, enterSt, color, skullCount, weapon, witherAttack, ally,
-                    hasPushChance, revival, ruleBreak, reachDigit, payLine, cutIn, blackout, promoteTo10R, false);
+                    hasPushChance, revival, ruleBreak, reachDigit, payLine, cutIn, blackout, promoteTo10R, false, false);
+        }
+
+        public ReserveEntry withCountedForRate(boolean counted) {
+            return new ReserveEntry(
+                    jackpot, reach, rounds, enterSt, color, skullCount, weapon, witherAttack, ally,
+                    hasPushChance, revival, ruleBreak, reachDigit, payLine, cutIn, blackout, promoteTo10R, stDrawn, counted
+            );
         }
     }
 

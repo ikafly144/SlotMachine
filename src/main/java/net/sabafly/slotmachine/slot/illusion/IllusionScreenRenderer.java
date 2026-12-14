@@ -521,7 +521,9 @@ public class IllusionScreenRenderer implements SlotMachineRenderer {
         long nowMs = System.currentTimeMillis();
         Flag highlightFlag = engine.getHighlightFlag();
         PayLine highlightLine = engine.getHighlightLine();
-        boolean drawShadow = (tick / 5) % 2 == 0 && highlightFlag != null && highlightLine != null;
+        boolean highlightActive = highlightFlag != null && highlightLine != null;
+        boolean waiting = engine.getStatus() == SlotStatus.WAITING;
+        boolean winningBlinkDim = (tick / 5) % 2 == 1;
 
         for (ReelPosition pos : ReelPosition.values()) {
             Reel reel = engine.getReel(pos);
@@ -536,11 +538,19 @@ public class IllusionScreenRenderer implements SlotMachineRenderer {
             for (int i = 0; i < 3; i++) {
                 int y = i * REEL_STRIDE + pixelOffset;
                 g.drawImage(patternImageFor(variant, reel.getPattern(2 - i)), drawX, y, null);
-                if (!reel.isRunning()
-                        && drawShadow
-                        && highlightLine.get(pos) == 2 - i
-                        && highlightFlag.getWheelPatterns().size() > pos.getIndex()) {
-                    g.drawImage(SHADOW_IMG, drawX, y, null);
+                if (!reel.isRunning() && (highlightActive || waiting)) {
+                    boolean isWinningCell = highlightActive
+                            && highlightLine.get(pos) == 2 - i
+                            && highlightFlag.getWheelPatterns().size() > pos.getIndex();
+                    if (waiting) {
+                        // During WAIT: dim every non-winning cell (all cells on a miss), keep winning cells steadily lit
+                        if (!isWinningCell) {
+                            g.drawImage(SHADOW_IMG, drawX, y, null);
+                        }
+                    } else if (!isWinningCell || winningBlinkDim) {
+                        // During IDLE highlight: dim non-winning cells steadily and blink winning cells
+                        g.drawImage(SHADOW_IMG, drawX, y, null);
+                    }
                 }
             }
             if (pixelOffset < 0) {

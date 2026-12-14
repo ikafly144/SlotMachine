@@ -108,6 +108,12 @@ public class PachinkoEngine implements SlotMachineEngine {
         if ((state.coin > 0 || state.tray > 0 || state.payOut > 0) && state.lockedBallsPerMedal <= 0) {
             state.lockedBallsPerMedal = Math.max(1, ballsPerMedalSupplier.getAsInt());
         }
+        if (stats.statsVersion < SlotStats.STATS_VERSION_BALL_UNITS) {
+            if (stats.hasLegacyData()) {
+                resetStats();
+            }
+            stats.statsVersion = SlotStats.STATS_VERSION_BALL_UNITS;
+        }
     }
 
     public synchronized int getBallsPerMedal() {
@@ -238,41 +244,35 @@ public class PachinkoEngine implements SlotMachineEngine {
             return lines;
         }
 
-        // 1. Minimal top status banner
+        // 1. Minimal top status banner (numeric/symbolic only)
         Component headerText;
         int headerBg;
         boolean isJackpot = isJackpotPhase();
         if (state.phase == PachinkoState.Phase.ST_RESULT) {
-            boolean runout = state.rushStreak <= 1;
-            headerText = Component.text(runout ? "RUSH RESULT" : "★ RUSH RESULT ★",
-                    runout ? NamedTextColor.GRAY : NamedTextColor.GOLD, TextDecoration.BOLD);
-            headerBg = runout ? 0xAA1F1B2E : 0xAA581C87;
+            headerText = null;
+            headerBg = 0x00000000;
         } else if (isJackpot) {
             boolean isBig = state.jackpotTotalRounds >= PachinkoSpec.BIG_ROUNDS;
-            String title = isBig ? "10R BIG" : "4R BONUS";
-            headerText = Component.text("★ " + title + " R" + state.jackpotCurrentRound + "/"
-                    + state.jackpotTotalRounds + " +" + state.jackpotTotalPayout + " ★",
+            headerText = Component.text("R" + state.jackpotCurrentRound + "/"
+                    + state.jackpotTotalRounds + "  +" + state.jackpotTotalPayout,
                     isBig ? NamedTextColor.AQUA : NamedTextColor.GOLD, TextDecoration.BOLD);
             headerBg = isBig ? 0xAA4C1D95 : 0xAA7F1D1D;
         } else if (state.mode == PachinkoState.Mode.ST) {
             String streak = state.rushStreak > 0 ? " [" + state.rushStreak + "連]" : "";
             if (state.stRemaining > 0 && state.stRemaining <= PachinkoSpec.ST_LAST_TENSION_SPINS) {
                 boolean flash = ((tick / 3) % 2 == 0);
-                String lastLabel = (state.stRemaining == 1)
-                        ? "⚠ FINAL CHANCE!!" + streak + " ⚠"
-                        : "⚠ LAST " + state.stRemaining + streak + " ⚠";
-                headerText = Component.text(lastLabel,
+                headerText = Component.text("⚠ " + state.stRemaining + streak,
                         flash ? NamedTextColor.RED : NamedTextColor.GOLD, TextDecoration.BOLD);
                 headerBg = flash ? 0xCC7F1D1D : 0xCC450A0A;
             } else {
-                headerText = Component.text("★ RUSH 残" + state.stRemaining + streak + " >> ★",
+                headerText = Component.text("残" + state.stRemaining + streak,
                         NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD);
                 headerBg = 0xAA3B0764;
             }
         } else {
-            headerText = Component.text("回転: " + state.gameCount,
-                    NamedTextColor.WHITE, TextDecoration.BOLD);
-            headerBg = 0x7712091A;
+            // Normal mode top header is omitted (covered by the data counter above the machine)
+            headerText = null;
+            headerBg = 0x00000000;
         }
         lines.add(new OverlayLine("header", -0.05, 0.44, 0.035, 0.21f, headerBg, true, headerText));
 
@@ -284,31 +284,25 @@ public class PachinkoEngine implements SlotMachineEngine {
 
         if (state.leftShootWarningTicks > 0 && !isJackpot && state.mode == PachinkoState.Mode.NORMAL) {
             NamedTextColor warnCol = ((tick / 4) % 2 == 0) ? NamedTextColor.YELLOW : NamedTextColor.RED;
-            calloutText = Component.text("⚠ 左打ちに戻してください ⚠", warnCol, TextDecoration.BOLD);
+            calloutText = Component.text("<<<", warnCol, TextDecoration.BOLD);
             calloutBg = 0xDD7F1D1D;
-            calloutScale = 0.28f;
+            calloutScale = 0.36f;
             calloutUp = 0.04;
         } else {
             switch (state.phase) {
                 case PUSH_CHANCE -> {
                     NamedTextColor col = ((tick / 4) % 2 == 0) ? NamedTextColor.YELLOW : NamedTextColor.WHITE;
-                    calloutText = Component.text("▶ PUSH! ◀", col, TextDecoration.BOLD);
+                    calloutText = Component.text("PUSH", col, TextDecoration.BOLD);
                     calloutBg = 0xDDDC2626;
                     calloutScale = 0.34f;
                     calloutUp = -0.10;
-                }
-                case BATTLE_DEFEAT -> {
-                    calloutText = Component.text("YOU DIED!", NamedTextColor.RED, TextDecoration.BOLD);
-                    calloutBg = 0xCC450A0A;
-                    calloutScale = 0.38f;
-                    calloutUp = 0.02;
                 }
                 case STREAK_CUTIN -> {
                     boolean highStreak = state.rushStreak >= 5;
                     NamedTextColor col = highStreak
                             ? (((tick / 2) % 2 == 0) ? NamedTextColor.AQUA : NamedTextColor.GOLD)
                             : NamedTextColor.GOLD;
-                    calloutText = Component.text("★ " + state.rushStreak + "連!! ★", col, TextDecoration.BOLD);
+                    calloutText = Component.text(state.rushStreak + "連", col, TextDecoration.BOLD);
                     calloutBg = highStreak ? 0xDD4C1D95 : 0xDD92400E;
                     calloutScale = 0.40f;
                     calloutUp = -0.14;
@@ -317,36 +311,26 @@ public class PachinkoEngine implements SlotMachineEngine {
                     int streak = Math.max(1, state.rushStreak);
                     boolean runout = streak <= 1;
                     String payoutStr = String.format("%,d", state.rushTotalPayout);
-                    if (runout) {
-                        calloutText = Component.text("RUSH終了", NamedTextColor.GRAY, TextDecoration.BOLD)
-                                .append(Component.newline())
-                                .append(Component.text("1連  +" + payoutStr + "玉", NamedTextColor.WHITE, TextDecoration.BOLD));
-                        calloutBg = 0xCC18181B;
-                        calloutScale = 0.30f;
-                        calloutUp = 0.02;
-                    } else {
-                        calloutText = Component.text("★ " + streak + "連達成!! ★", NamedTextColor.GOLD, TextDecoration.BOLD)
-                                .append(Component.newline())
-                                .append(Component.text("+" + payoutStr + "玉", NamedTextColor.YELLOW, TextDecoration.BOLD));
-                        calloutBg = 0xCC4C1D95;
-                        calloutScale = 0.32f;
-                        calloutUp = 0.02;
-                    }
+                    calloutText = Component.text(streak + "連", runout ? NamedTextColor.GRAY : NamedTextColor.GOLD, TextDecoration.BOLD)
+                            .append(Component.newline())
+                            .append(Component.text("+" + payoutStr, runout ? NamedTextColor.WHITE : NamedTextColor.YELLOW, TextDecoration.BOLD));
+                    calloutBg = runout ? 0xCC18181B : 0xCC4C1D95;
+                    calloutScale = 0.32f;
+                    calloutUp = 0.02;
                 }
                 case JACKPOT_INTRO -> {
                     boolean isBig = state.jackpotTotalRounds >= PachinkoSpec.BIG_ROUNDS;
-                    String tag = isBig ? "★ 10R BIG >> ★" : "★ 4R BONUS >> ★";
-                    calloutText = Component.text(tag, isBig ? NamedTextColor.AQUA : NamedTextColor.GOLD, TextDecoration.BOLD);
+                    calloutText = Component.text(isBig ? "10R" : "4R", isBig ? NamedTextColor.AQUA : NamedTextColor.GOLD, TextDecoration.BOLD);
                     calloutBg = isBig ? 0xCC4C1D95 : 0xCCB45309;
-                    calloutScale = 0.34f;
+                    calloutScale = 0.36f;
                     calloutUp = -0.12;
                 }
                 case ROUND_PROMOTE -> {
                     if (state.phaseTicks >= 16) {
                         NamedTextColor col = ((tick / 3) % 2 == 0) ? NamedTextColor.GOLD : NamedTextColor.AQUA;
-                        calloutText = Component.text("★ 10R BIG!! ★", col, TextDecoration.BOLD);
+                        calloutText = Component.text("10R", col, TextDecoration.BOLD);
                         calloutBg = 0xDD581C87;
-                        calloutScale = 0.38f;
+                        calloutScale = 0.40f;
                         calloutUp = -0.06;
                     }
                 }
@@ -355,14 +339,24 @@ public class PachinkoEngine implements SlotMachineEngine {
                 }
             }
         }
+        boolean needRightShoot = (isJackpot || state.mode == PachinkoState.Mode.ST)
+                && state.phase != PachinkoState.Phase.JACKPOT_END
+                && state.phase != PachinkoState.Phase.ST_RESULT;
+        if (calloutText == null && needRightShoot
+                && state.shootLane == PachinkoState.ShootLane.LEFT) {
+            NamedTextColor col = ((tick / 3) % 2 == 0) ? NamedTextColor.YELLOW : NamedTextColor.GOLD;
+            calloutText = Component.text(">>>", col, TextDecoration.BOLD);
+            calloutBg = 0xDD991B1B;
+            calloutScale = 0.36f;
+            calloutUp = 0.10;
+        }
         lines.add(new OverlayLine("callout", -0.05, calloutUp, 0.055, calloutScale, calloutBg, true, calloutText));
 
         // 3. Compact bottom HUD (2 lanes: LEFT / RIGHT)
         String laneLabel = state.shootLane == PachinkoState.ShootLane.RIGHT ? "右" : "左";
         NamedTextColor laneColor = state.shootLane == PachinkoState.ShootLane.RIGHT
                 ? NamedTextColor.RED : NamedTextColor.AQUA;
-        long totalBalls = state.coin + state.tray;
-        Component hudLine1 = Component.text("玉:" + totalBalls + " ", NamedTextColor.WHITE, TextDecoration.BOLD)
+        Component hudLine1 = Component.text("玉:" + state.coin + " ", NamedTextColor.WHITE, TextDecoration.BOLD)
                 .append(Component.text("[" + laneLabel + "]", laneColor, TextDecoration.BOLD))
                 .append(state.shooting
                         ? Component.text(" ●", NamedTextColor.GREEN, TextDecoration.BOLD)
@@ -634,9 +628,17 @@ public class PachinkoEngine implements SlotMachineEngine {
     }
 
     private long currentHeldMedals() {
-        long rate = Math.max(1L, getBallsPerMedal());
-        long currentBalls = state.coin + state.tray + state.payOut + animator.activeBallCount();
-        return currentBalls / rate;
+        return state.coin + state.tray + state.payOut + animator.activeBallCount();
+    }
+
+    @Override
+    public boolean isBallCurrency() {
+        return true;
+    }
+
+    @Override
+    public int getDataCounterPageCount() {
+        return 3;
     }
 
     @Override
@@ -705,40 +707,27 @@ public class PachinkoEngine implements SlotMachineEngine {
             state.coin += active;
         }
 
-        long rate = getBallsPerMedal();
         long totalBalls = state.coin + state.tray;
-        long wholeMedals = totalBalls / rate;
-        long ballsToDeduct = wholeMedals * rate;
+        long trayDeducted = state.tray;
+        long creditDeducted = state.coin;
 
-        long trayDeducted = Math.min(state.tray, ballsToDeduct);
-        long remainingToDeduct = ballsToDeduct - trayDeducted;
-        long creditDeducted = Math.min(state.coin, remainingToDeduct);
-
-        state.tray -= trayDeducted;
-        state.coin -= creditDeducted;
-        if (!hasAnyBallBalance()) {
-            state.lockedBallsPerMedal = 0;
+        state.tray = 0;
+        state.coin = 0;
+        state.lockedBallsPerMedal = 0;
+        if (totalBalls > 0) {
+            stats.totalPayOut += totalBalls;
         }
-        if (wholeMedals > 0) {
-            stats.totalPayOut += wholeMedals;
-        }
-        return new CashoutResult(wholeMedals, creditDeducted, trayDeducted, state.gameCount);
+        return new CashoutResult(totalBalls, creditDeducted, trayDeducted, state.gameCount);
     }
 
     @Override
     public synchronized void restoreCashedOutCoins(long creditAmount, long trayAmount) {
-        long rate = getBallsPerMedal();
         long restoredBalls = Math.max(0L, creditAmount) + Math.max(0L, trayAmount);
-        restoreCashedOutCoins(creditAmount, trayAmount, restoredBalls / rate);
+        restoreCashedOutCoins(creditAmount, trayAmount, restoredBalls);
     }
 
     @Override
     public synchronized void restoreCashedOutCoins(long creditAmount, long trayAmount, long cashedOutMedals) {
-        long restoredBalls = Math.max(0L, creditAmount) + Math.max(0L, trayAmount);
-        if (restoredBalls > 0 && state.lockedBallsPerMedal <= 0) {
-            long inferredRate = cashedOutMedals > 0 ? Math.max(1L, restoredBalls / cashedOutMedals) : getBallsPerMedal();
-            state.lockedBallsPerMedal = (int) Math.min(Integer.MAX_VALUE, inferredRate);
-        }
         if (creditAmount > 0) {
             state.coin += creditAmount;
         }
@@ -892,6 +881,7 @@ public class PachinkoEngine implements SlotMachineEngine {
         if (state.damageFlashTicks > 0) state.damageFlashTicks--;
         if (state.witherEffectTicks > 0) state.witherEffectTicks--;
         if (state.leftShootWarningTicks > 0) state.leftShootWarningTicks--;
+        if (state.rightShootGuideTicks > 0) state.rightShootGuideTicks--;
 
         if (state.payOut > 0) {
             long transfer = Math.min(state.payOut, 4L);
@@ -908,7 +898,11 @@ public class PachinkoEngine implements SlotMachineEngine {
         boolean attackerOpen = isAttackerOpen();
         if (state.shooting && (tick - lastLaunchTick) >= LAUNCH_INTERVAL_TICKS) {
             if (consumeOneBall()) {
-                if (animator.launchBall(state.shootLane, settingId, denchuOpen, attackerOpen, rng)) {
+                boolean launchedInNormal = state.mode == PachinkoState.Mode.NORMAL && !isJackpotPhase();
+                if (animator.launchBall(state.shootLane, settingId, denchuOpen, attackerOpen, rng, launchedInNormal)) {
+                    if (launchedInNormal) {
+                        stats.normalBallsSpent++;
+                    }
                     lastLaunchTick = tick;
                     context.playSound(SlotSound.PACHINKO_LAUNCH);
                     // Left-shoot warning when shooting right during normal mode!
@@ -929,8 +923,8 @@ public class PachinkoEngine implements SlotMachineEngine {
             }
         }
 
-        List<PachinkoBallAnimator.HitType> hits = animator.stepTick();
-        for (PachinkoBallAnimator.HitType hit : hits) {
+        List<PachinkoBallAnimator.BallHit> hits = animator.stepTickHits();
+        for (PachinkoBallAnimator.BallHit hit : hits) {
             handleBallHit(hit, rng, context);
         }
 
@@ -996,13 +990,14 @@ public class PachinkoEngine implements SlotMachineEngine {
         return true;
     }
 
-    private void handleBallHit(PachinkoBallAnimator.HitType hit, RandomGenerator rng, MachineContext context) {
-        switch (hit) {
+    private void handleBallHit(PachinkoBallAnimator.BallHit hit, RandomGenerator rng, MachineContext context) {
+        switch (hit.type()) {
             case HESO -> {
                 state.pausedByCancel = false;
                 state.payOut += PachinkoSpec.HESO_PAYOUT;
                 if (state.hesoReserves.size() < PachinkoSpec.MAX_RESERVES) {
-                    PachinkoStaging.ReserveEntry entry = createReserveEntry(rng, state.mode == PachinkoState.Mode.ST);
+                    PachinkoStaging.ReserveEntry entry = createReserveEntry(rng, state.mode == PachinkoState.Mode.ST)
+                            .withCountedForRate(hit.launchedInNormal());
                     state.hesoReserves.add(entry);
                     context.playSound(entry.color().isHot() ? SlotSound.PACHINKO_RESERVE_HOT : SlotSound.PACHINKO_POCKET);
                     if (entry.color() == PachinkoStaging.ReserveColor.RAINBOW) {
@@ -1456,6 +1451,7 @@ public class PachinkoEngine implements SlotMachineEngine {
                     if (state.jackpotEnterSt) {
                         state.mode = PachinkoState.Mode.ST;
                         state.stRemaining = PachinkoSpec.ST_SPINS;
+                        state.rightShootGuideTicks = 60;
                         context.startBgmLoop(SlotSound.PACHINKO_RUSH_BGM, 2, this::isRushOrJackpot, null);
                     } else {
                         state.mode = PachinkoState.Mode.NORMAL;
@@ -1546,13 +1542,18 @@ public class PachinkoEngine implements SlotMachineEngine {
         state.currentSpinBlackout = false;
         state.witherEffectTicks = 0;
         state.leftShootWarningTicks = 0;
+        state.rightShootGuideTicks = 60;
 
+        long hitGames = state.gamesSinceLastBonus;
+        boolean isRushHit = state.currentSpinRounds >= PachinkoSpec.BIG_ROUNDS || state.currentSpinEnterSt;
+        boolean continuesChain = state.rushStreak >= 1;
         state.gamesSinceLastBonus = 0;
         stats.totalBonusCount++;
-        stats.recordSlumpPoint(stats.totalGameCount, getNetProfitMedals(), true);
-        if (state.currentSpinRounds >= PachinkoSpec.BIG_ROUNDS) {
+        if (isRushHit) {
             stats.totalBigBonusCount++;
         }
+        stats.recordHit(hitGames, isRushHit, continuesChain);
+        stats.recordSlumpPoint(stats.totalGameCount, getNetProfitMedals(), true);
         state.rushStreak++;
         boolean promote = state.currentSpinPromote && state.currentSpinRounds >= PachinkoSpec.BIG_ROUNDS;
         state.jackpotTotalRounds = promote ? PachinkoSpec.SMALL_ROUNDS : state.currentSpinRounds;
@@ -1698,6 +1699,9 @@ public class PachinkoEngine implements SlotMachineEngine {
         state.gameCount++;
         state.gamesSinceLastBonus++;
         stats.totalGameCount++;
+        if (!consumesSt && entry.countedForRate()) {
+            stats.normalGameCount++;
+        }
         stats.recordSlumpPoint(stats.totalGameCount, getNetProfitMedals(), false);
         state.currentSpinConsumesSt = consumesSt;
 

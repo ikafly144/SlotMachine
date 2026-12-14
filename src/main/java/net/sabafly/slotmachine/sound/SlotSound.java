@@ -329,6 +329,140 @@ public class SlotSound {
             new Note(Key.key("minecraft:entity.warden.heartbeat"), 1.15f, 6, 0.80f)
     ));
 
+    // === P MINING RUSH Dedicated SE & BGM ===
+    private static final Key STONE_HIT = Key.key("block.stone.hit");
+    private static final Key STONE_BREAK = Key.key("block.stone.break");
+    private static final Key AMETHYST_CHIME = Key.key("block.amethyst_block.chime");
+    private static final Key PORTAL_TRIGGER = Key.key("block.portal.trigger");
+    private static final Key TNT_PRIMED = Key.key("entity.tnt.primed");
+    private static final Key GENERIC_EXPLODE = Key.key("entity.generic.explode");
+    private static final Key XP_PICKUP = Key.key("entity.experience_orb.pickup");
+    private static final Key ANVIL_LAND = Key.key("block.anvil.land");
+
+    public static final SlotSound MINING_SAKIBARE = new SlotSound(List.of(
+            new Note(ANVIL_LAND, 0.72f, 0, 1.25f),
+            new Note(NOTE_BELL, 1.781797f, 1, 1.35f),
+            new Note(AMETHYST_CHIME, 1.50f, 2, 1.35f),
+            new Note(NOTE_BELL, 2.0f, 3, 1.45f)
+    ));
+
+    public static final SlotSound MINING_DIG_HIT = new SlotSound(List.of(
+            new Note(STONE_HIT, 1.05f, 0, 0.75f)
+    ));
+
+    public static final SlotSound MINING_BLOCK_BREAK = new SlotSound(List.of(
+            new Note(STONE_BREAK, 1.0f, 0, 0.9f),
+            new Note(XP_PICKUP, 1.2f, 1, 0.7f)
+    ));
+
+    public static final SlotSound MINING_PSEUDO_NEXT = new SlotSound(List.of(
+            new Note(STONE_BREAK, 0.9f, 0, 1.0f),
+            new Note(NOTE_PLING, 1.189207f, 1, 1.1f),
+            new Note(NOTE_PLING, 1.498307f, 2, 1.15f),
+            new Note(NOTE_BELL, 1.781797f, 2, 1.2f)
+    ));
+
+    public static final SlotSound MINING_BIOME_CHANGE = new SlotSound(List.of(
+            new Note(AMETHYST_CHIME, 1.0f, 0, 1.1f),
+            new Note(NOTE_CHIME, 1.414214f, 2, 1.0f),
+            new Note(AMETHYST_CHIME, 1.35f, 3, 1.1f)
+    ));
+
+    public static final SlotSound MINING_PICKAXE_DROP = new SlotSound(List.of(
+            new Note(ANVIL_LAND, 1.15f, 0, 0.85f),
+            new Note(NOTE_BELL, 1.498307f, 1, 1.2f),
+            new Note(NOTE_BELL, 2.0f, 2, 1.3f),
+            new Note(FIREWORK_BLAST, 1.1f, 1, 0.9f)
+    ));
+
+    public static final SlotSound MINING_TNT_PRIMED = new SlotSound(List.of(
+            new Note(TNT_PRIMED, 1.0f, 0, 1.2f)
+    ));
+
+    public static final SlotSound MINING_TNT_EXPLODE = new SlotSound(List.of(
+            new Note(GENERIC_EXPLODE, 0.95f, 0, 1.1f),
+            new Note(FIREWORK_BLAST, 1.2f, 2, 1.0f),
+            new Note(NOTE_PLING, 1.414214f, 3, 1.2f),
+            new Note(NOTE_BELL, 1.781797f, 2, 1.25f),
+            new Note(NOTE_BELL, 2.0f, 2, 1.3f)
+    ));
+
+    public static final SlotSound MINING_BONUS_EXPLODE = new SlotSound(List.of(
+            new Note(GENERIC_EXPLODE, 0.90f, 0, 1.15f),
+            new Note(FIREWORK_BLAST, 1.15f, 2, 1.0f)
+    ));
+
+    public static final SlotSound MINING_RESERVE_PROMOTE_EXPLODE = new SlotSound(List.of(
+            new Note(GENERIC_EXPLODE, 1.12f, 0, 1.0f)
+    ));
+
+    public static final SlotSound MINING_GOLD_WIN = ScoreBuilder.create()
+            .note(0, NOTE_PLING, "D4", 1.1f).note(0, NOTE_BASS, "D2", 1.0f)
+            .note(2, NOTE_PLING, "F#4", 1.1f)
+            .note(4, NOTE_PLING, "A4", 1.15f)
+            .note(6, NOTE_PLING, "D5", 1.2f).note(6, NOTE_BELL, "D6", 1.2f).note(6, NOTE_BASS, "D2", 1.1f)
+            .note(10, NOTE_BELL, "F#6", 1.25f)
+            .build(14);
+
+    public static final SlotSound MINING_DIAMOND_LT_PROMOTE = new SlotSound(List.of(
+            new Note(PORTAL_TRIGGER, 1.1f, 0, 0.95f),
+            new Note(BEACON_ACTIVATE, 1.2f, 2, 1.1f),
+            new Note(NOTE_BELL, 1.414214f, 4, 1.2f),
+            new Note(NOTE_BELL, 1.681793f, 3, 1.25f),
+            new Note(NOTE_BELL, 2.0f, 3, 1.35f),
+            new Note(FIREWORK_BLAST, 1.3f, 2, 1.0f)
+    ));
+
+    public static final SlotSound MINING_DEEPSLATE_RUSH_BGM = buildMiningDeepslateRushBgm();
+    public static final SlotSound MINING_NETHER_LT_BGM = buildMiningNetherLtBgm();
+
+    public static final SlotSound MINING_ITEM_PICKUP = new SlotSound(List.of(
+            new Note(Key.key("entity.item.pickup"), 1.15f, 0, 0.80f)
+    ));
+
+    public static final SlotSound MINING_XP_DROP = new SlotSound(List.of(
+            new Note(Key.key("entity.experience_orb.pickup"), 0.82f, 0, 0.65f),
+            new Note(Key.key("entity.experience_orb.pickup"), 1.08f, 2, 0.70f)
+    ));
+
+    public static final SlotSound MINING_XP_PICKUP = new SlotSound(List.of(
+            new Note(Key.key("entity.experience_orb.pickup"), 1.28f, 0, 0.80f)
+    ));
+
+    public static final SlotSound MINING_BLACKOUT_DROP = new SlotSound(List.of(
+            new Note(BEACON_POWER_DOWN, 0.55f, 0, 1.15f)
+    ));
+
+    public static final SlotSound MINING_BLACKOUT_REVEAL = new SlotSound(List.of(
+            new Note(ANVIL_LAND, 0.90f, 0, 1.10f),
+            new Note(BEACON_ACTIVATE, 1.25f, 1, 1.20f),
+            new Note(NOTE_BELL, 1.498307f, 2, 1.30f),
+            new Note(NOTE_BELL, 1.781797f, 2, 1.35f),
+            new Note(NOTE_BELL, 2.0f, 2, 1.45f),
+            new Note(FIREWORK_BLAST, 1.2f, 1, 1.05f)
+    ));
+
+    public static final SlotSound MINING_WARDEN_DARKNESS = new SlotSound(List.of(
+            new Note(Key.key("block.sculk_shrieker.shriek"), 0.85f, 0, 0.85f),
+            new Note(Key.key("entity.warden.heartbeat"), 0.95f, 6, 1.05f),
+            new Note(Key.key("entity.warden.heartbeat"), 1.10f, 8, 1.10f)
+    ));
+
+    public static final SlotSound MINING_TORCH_OUT = new SlotSound(List.of(
+            new Note(Key.key("block.gravel.break"), 0.80f, 0, 1.05f),
+            new Note(STONE_BREAK, 0.72f, 2, 0.95f),
+            new Note(Key.key("block.fire.extinguish"), 0.90f, 4, 1.05f)
+    ));
+
+    public static final SlotSound MINING_TORCH_RELIGHT = new SlotSound(List.of(
+            new Note(Key.key("item.flintandsteel.use"), 1.05f, 0, 1.10f)
+    ));
+
+    public static final SlotSound MINING_LEVEL_UP = new SlotSound(List.of(
+            new Note(Key.key("entity.player.levelup"), 1.05f, 0, 0.95f),
+            new Note(NOTE_CHIME, 1.587401f, 2, 0.75f)
+    ));
+
 
     // === My Illusion V Dedicated SE & BGM (Note-name multi-track NoteBlock scores) ===
     public static final SlotSound MY_ILLUSION_PREMIUM = ScoreBuilder.create()
@@ -1326,6 +1460,43 @@ public class SlotSound {
     private final List<Note> notes;
     private final int totalDurationTicks;
     private final boolean exactLoopDuration;
+
+    private static SlotSound buildMiningDeepslateRushBgm() {
+        ScoreBuilder sb = ScoreBuilder.create();
+        String[] mel = {"D4", "F4", "A4", "G4", "F4", "E4", "D4", "A3",
+                        "F4", "A4", "C5", "A4", "G4", "F4", "E4", "A4"};
+        String[] bass = {"D2", "D2", "A2", "A2", "F2", "F2", "G2", "A2"};
+        for (int i = 0; i < 16; i++) {
+            int t = i * 4;
+            sb.note(t, NOTE_BIT, mel[i], 0.85f);
+            if (i % 2 == 0) {
+                sb.note(t, NOTE_BASS, bass[i / 2], 0.8f);
+                sb.perc(t, NOTE_BASEDRUM, 0.8f, 0.65f);
+            } else {
+                sb.perc(t, NOTE_HAT, 1.25f, 0.45f);
+            }
+        }
+        return sb.build(64);
+    }
+
+    private static SlotSound buildMiningNetherLtBgm() {
+        ScoreBuilder sb = ScoreBuilder.create();
+        String[] mel = {"E4", "G4", "B4", "E5", "D5", "B4", "A4", "G4",
+                        "E4", "A4", "C5", "E5", "D#5", "B4", "C5", "E5"};
+        String[] bass = {"E2", "E2", "G2", "G2", "A2", "A2", "B2", "B2"};
+        for (int i = 0; i < 16; i++) {
+            int t = i * 3;
+            sb.note(t, NOTE_PLING, mel[i], 0.95f);
+            sb.note(t, NOTE_BIT, mel[i], 0.65f);
+            if (i % 2 == 0) {
+                sb.note(t, NOTE_BASS, bass[i / 2], 0.9f);
+                sb.perc(t, NOTE_BASEDRUM, 0.85f, 0.8f);
+            } else {
+                sb.perc(t, NOTE_SNARE, 1.15f, 0.55f);
+            }
+        }
+        return sb.build(48);
+    }
 
     public SlotSound(List<Note> notes) {
         this(notes, notes.stream().mapToInt(Note::delayTicks).sum(), false);

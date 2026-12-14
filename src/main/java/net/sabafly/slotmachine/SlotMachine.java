@@ -5,6 +5,7 @@ import net.sabafly.slotmachine.command.SlotMachineCommand;
 import net.sabafly.slotmachine.config.MessageService;
 import net.sabafly.slotmachine.config.PluginConfig;
 import net.sabafly.slotmachine.database.DatabaseManager;
+import net.sabafly.slotmachine.database.H2BallRepository;
 import net.sabafly.slotmachine.database.H2MachineRepository;
 import net.sabafly.slotmachine.database.H2MedalRepository;
 import net.sabafly.slotmachine.listener.AdminToolListener;
@@ -14,6 +15,7 @@ import net.sabafly.slotmachine.listener.SeatListener;
 import net.sabafly.slotmachine.menu.ConfigMenu;
 import net.sabafly.slotmachine.packet.VirtualScreenManager;
 import net.sabafly.slotmachine.service.AdminItemService;
+import net.sabafly.slotmachine.service.BallService;
 import net.sabafly.slotmachine.service.EconomyService;
 import net.sabafly.slotmachine.service.MachineService;
 import net.sabafly.slotmachine.service.MedalService;
@@ -27,6 +29,8 @@ import net.sabafly.slotmachine.slot.counter.PrizeCounterMachineType;
 import net.sabafly.slotmachine.slot.illusion.IllusionMachineType;
 import net.sabafly.slotmachine.slot.illusion.IllusionVariant;
 import net.sabafly.slotmachine.slot.pachinko.PachinkoMachineType;
+import net.sabafly.slotmachine.slot.mining.MinecraftAssetCache;
+import net.sabafly.slotmachine.slot.mining.MiningPachinkoMachineType;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurateException;
@@ -47,6 +51,7 @@ public final class SlotMachine extends JavaPlugin {
     private SlotMachineRegistry machineRegistry;
     private MachineService machineService;
     private MedalService medalService;
+    private BallService ballService;
     private PrizeService prizeService;
     private TicketService ticketService;
     private EconomyService economyService;
@@ -94,13 +99,18 @@ public final class SlotMachine extends JavaPlugin {
         this.machineRegistry.registerAlias(net.kyori.adventure.key.Key.key("slotmachine", "my_juggler_v"), IllusionVariant.MY_ILLUSION_V.typeId());
         this.machineRegistry.registerAlias(net.kyori.adventure.key.Key.key("slotmachine", "funky_juggler_2"), IllusionVariant.FUNKY_ILLUSION_2.typeId());
         this.machineRegistry.register(new PachinkoMachineType(() -> config.pachinko.ballsPerMedal));
+        this.machineRegistry.registerAlias(PachinkoMachineType.LEGACY_ID, PachinkoMachineType.ID);
+        this.machineRegistry.register(new MiningPachinkoMachineType(() -> config.pachinko.ballsPerMedal));
+        MinecraftAssetCache.initializeAsync(getDataFolder().toPath(), getServer().getMinecraftVersion(), getLogger());
         this.machineRegistry.register(new PrizeCounterMachineType(messageService));
         this.machineRegistry.register(new ExchangeBoothMachineType(messageService));
 
         var medalRepo = new H2MedalRepository(databaseManager);
+        var ballRepo = new H2BallRepository(databaseManager);
         var machineRepo = new H2MachineRepository(databaseManager);
 
         this.medalService = new MedalService(medalRepo, config);
+        this.ballService = new BallService(ballRepo, config);
         this.ticketService = new TicketService(this, messageService);
         this.prizeService = new PrizeService(this, config, messageService);
         this.adminItemService = new AdminItemService(this, messageService, machineRegistry);
@@ -118,6 +128,7 @@ public final class SlotMachine extends JavaPlugin {
                 machineRepo,
                 screenManager,
                 medalService,
+                ballService,
                 ticketService,
                 economyService,
                 adminItemService,
@@ -126,7 +137,7 @@ public final class SlotMachine extends JavaPlugin {
         this.machineService.setAdminInspectHandler((player, machine) ->
                 player.openInventory(new ConfigMenu(this, player, machine, messageService).getInventory()));
         this.machineService.setPrizeMenuOpener(player -> player.getScheduler().run(this, task -> {
-            PrizeMenu menu = new PrizeMenu(this, player, 1, medalService, prizeService, ticketService, messageService);
+            PrizeMenu menu = new PrizeMenu(this, player, 1, medalService, ballService, prizeService, ticketService, messageService, config.pachinko.ballsPerMedal);
             player.openInventory(menu.getInventory());
         }, null));
         this.machineService.setExchangeMenuOpener(player -> player.getScheduler().run(this, task -> {
@@ -138,7 +149,7 @@ public final class SlotMachine extends JavaPlugin {
         this.machineService.start();
 
         getServer().getPluginManager().registerEvents(
-                new MenuListener(this, machineService, medalService, prizeService, ticketService, messageService),
+                new MenuListener(this, machineService, medalService, ballService, prizeService, ticketService, messageService),
                 this
         );
         getServer().getPluginManager().registerEvents(
@@ -157,13 +168,15 @@ public final class SlotMachine extends JavaPlugin {
         SlotMachineCommand command = new SlotMachineCommand(
                 this,
                 medalService,
+                ballService,
                 machineService,
                 prizeService,
                 ticketService,
                 economyService,
                 messageService,
                 adminItemService,
-                machineRegistry
+                machineRegistry,
+                () -> config.pachinko.ballsPerMedal
         );
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event ->
                 event.registrar().register(command.buildNode(), "SlotMachine main command", command.aliases()));

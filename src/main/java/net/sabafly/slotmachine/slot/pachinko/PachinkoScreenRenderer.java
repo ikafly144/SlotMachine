@@ -3,8 +3,10 @@ package net.sabafly.slotmachine.slot.pachinko;
 import net.sabafly.slotmachine.packet.MapCanvas;
 import net.sabafly.slotmachine.slot.SlotMachineEngine;
 import net.sabafly.slotmachine.slot.SlotMachineRenderer;
+import net.sabafly.slotmachine.slot.mining.MinecraftAssetCache;
 import org.jetbrains.annotations.Nullable;
 
+import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
@@ -32,21 +34,7 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
     private static final Color BG_FRAME = new Color(0x0B, 0x09, 0x12);
     private static final Color FRAME_BEVEL = new Color(0x2E, 0x1A, 0x47);
     private static final Color FRAME_EDGE = new Color(0xA8, 0x55, 0xF7);
-    private static final Color WALL_COLOR = new Color(0x94, 0xA3, 0xB8, 150);
-    private static final Color NAIL_OUTER = new Color(0xC8, 0x9F, 0x30, 200);
-    private static final Color NAIL_INNER = new Color(0xFF, 0xFA, 0xD0, 235);
-    private static final Color INOCHI_OUTER = new Color(0xF5, 0x9E, 0x0B, 240);
-    private static final Color INOCHI_INNER = new Color(0xFF, 0xFF, 0xE0, 255);
 
-    private static final Color HESO_FILL = new Color(0xE1, 0x1D, 0x48, 185);
-    private static final Color DENCHU_CLOSED = new Color(0x33, 0x41, 0x55, 150);
-    private static final Color DENCHU_OPEN = new Color(0xA8, 0x55, 0xF7, 230);
-    private static final Color ATTACKER_CLOSED = new Color(0x3F, 0x3F, 0x46, 150);
-    private static final Color ATTACKER_OPEN = new Color(0xF5, 0x9E, 0x0B, 240);
-
-    private static final Color BALL_SHADOW = new Color(0x1E, 0x29, 0x3B);
-    private static final Color BALL_BODY = new Color(0xE2, 0xE8, 0xF0);
-    private static final Color BALL_SHINE = Color.WHITE;
     private static final Color GOLD_COLOR = new Color(0xFF, 0xE0, 0x42);
     private static final Color DEBUG_TEXT = new Color(0xFF, 0x00, 0xFF);
 
@@ -131,12 +119,6 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
         g.fillRect(54, 3, 4, 2);
         g.fillRect(64, 3, 3, 2);
 
-        // Shooter rail inner guide
-        g.setColor(WALL_COLOR);
-        g.setStroke(new BasicStroke(1f));
-        g.drawLine((int) PachinkoBallAnimator.SHOOTER_WALL_X, (int) PachinkoBallAnimator.SHOOTER_WALL_TOP_Y,
-                (int) PachinkoBallAnimator.SHOOTER_WALL_X, PachinkoBallAnimator.FIELD_BOTTOM - 4);
-
         // Out-hole drain strip at bottom
         g.setColor(new Color(0x09, 0x09, 0x0E));
         g.fillRect(12, PachinkoBallAnimator.FIELD_BOTTOM - 3, 88, 3);
@@ -190,19 +172,16 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
         // 4. Shoot lane indicator LEDs on lower-right side strip (2 lanes: LEFT / RIGHT)
         drawLaneIndicatorLed(g, st, tick);
 
-        // 5 & 6. Setting-adjusted nails, pockets, and front-glass balls (hidden during silent blackout!)
+        // 5 & 6. Translucent rails/stage/windmill, sprite pockets, 1x1 nails, and 2x2 balls (hidden during silent blackout!)
         if (st.phase != PachinkoState.Phase.BLACKOUT || st.phaseTicks >= 38) {
-            drawNailsAndPockets(g, snap);
-            for (PachinkoBall ball : snap.balls()) {
-                int bx = (int) Math.round(ball.x);
-                int by = (int) Math.round(ball.y);
-                g.setColor(BALL_SHADOW);
-                g.fillRect(bx - 1, by - 1, 3, 3);
-                g.setColor(BALL_BODY);
-                g.fillOval(bx - 1, by - 1, 3, 3);
-                g.setColor(BALL_SHINE);
-                g.fillRect(bx - 1, by - 1, 1, 1);
-            }
+            Shape prevBoardClip = g.getClip();
+            g.setClip(PLAYFIELD_CLIP);
+            PachinkoBoardArt.drawTranslucentRailsAndStage(g, REEL_VIEW_X, REEL_VIEW_Y, REEL_VIEW_W, REEL_VIEW_H, tick);
+            PachinkoBoardArt.drawPockets(g, snap.denchuOpen(), snap.attackerOpen(), tick);
+            PachinkoBoardArt.drawNails(g, snap.settingId());
+            PachinkoBoardArt.drawBalls(g, snap.balls());
+            drawRightShootBoardCue(g, st, tick);
+            g.setClip(prevBoardClip);
         }
 
         g.dispose();
@@ -277,6 +256,24 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
                 || st.phase == PachinkoState.Phase.ROUND_PROMOTE
                 || st.phase == PachinkoState.Phase.JACKPOT_ROUND
                 || st.phase == PachinkoState.Phase.JACKPOT_END;
+    }
+
+    private void drawRightShootBoardCue(Graphics2D g, PachinkoState st, long tick) {
+        boolean needRight = (isJackpotVisualPhase(st) || st.mode == PachinkoState.Mode.ST)
+                && st.phase != PachinkoState.Phase.JACKPOT_END
+                && st.phase != PachinkoState.Phase.ST_RESULT;
+        if (!needRight) {
+            return;
+        }
+        boolean promptNow = st.shootLane == PachinkoState.ShootLane.LEFT;
+        if (!promptNow || (tick / 3) % 2 != 0) {
+            return;
+        }
+        g.setColor(new Color(0xEF, 0x44, 0x44, 220));
+        g.fillRoundRect(94, 18, 13, 12, 3, 3);
+        g.setColor(GOLD_COLOR);
+        g.setFont(TINY_FONT);
+        g.drawString(">>", 96, 27);
     }
 
     private void drawWitherLcd(Graphics2D g, PachinkoState st, long tick) {
@@ -601,25 +598,47 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
             g.setColor(new Color(15, 118, 110, 120));
             g.fillOval(cx - 22, cy - 16, 44, 38);
 
-            // Wither Skeleton head, torso, ribcage, and stone sword
-            Color bone = (hit && (tick % 2 == 0)) ? new Color(0xEF, 0x44, 0x44) : new Color(0x27, 0x27, 0x2A);
-            Color outline = (hit && (tick % 2 == 0)) ? Color.WHITE : new Color(0x52, 0x52, 0x5B);
-            g.setColor(bone);
-            g.fillRect(cx - 6, cy - 12, 12, 11); // skull
-            g.fillRect(cx - 4, cy - 1, 8, 14);   // ribcage
-            g.fillRect(cx - 9, cy, 5, 11);       // left arm
-            g.fillRect(cx + 4, cy, 5, 11);       // right arm
-            g.setColor(outline);
-            g.drawRect(cx - 6, cy - 12, 11, 10);
-            // Glowing Wither Skeleton eyes
-            g.setColor(new Color(0xE2, 0xE8, 0xF0));
-            g.fillRect(cx - 4, cy - 8, 2, 2);
-            g.fillRect(cx + 2, cy - 8, 2, 2);
-            // Stone sword held in hand
-            g.setColor(new Color(0x94, 0xA3, 0xB8));
-            g.setStroke(new BasicStroke(2f));
-            g.drawLine(cx + 9, cy + 4, cx + 17, cy - 10);
-            g.setStroke(new BasicStroke(1f));
+            BufferedImage officialSkel = MinecraftAssetCache.getWitherSkeleton();
+            if (officialSkel != null) {
+                Object prevHint = g.getRenderingHint(RenderingHints.KEY_INTERPOLATION);
+                g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+                if (hit && (tick % 2 == 0)) {
+                    BufferedImage tinted = new BufferedImage(32, 34, BufferedImage.TYPE_INT_ARGB);
+                    Graphics2D tg = tinted.createGraphics();
+                    tg.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+                    tg.drawImage(officialSkel, 0, 0, 32, 34, null);
+                    tg.setComposite(AlphaComposite.SrcAtop);
+                    tg.setColor(new Color(0xEF, 0x44, 0x44, 155));
+                    tg.fillRect(0, 0, 32, 34);
+                    tg.dispose();
+                    g.drawImage(tinted, cx - 14, cy - 16, 32, 34, null);
+                } else {
+                    g.drawImage(officialSkel, cx - 14, cy - 16, 32, 34, null);
+                }
+                if (prevHint != null) {
+                    g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, prevHint);
+                }
+            } else {
+                // Procedural fallback: Wither Skeleton head, torso, ribcage, and stone sword
+                Color bone = (hit && (tick % 2 == 0)) ? new Color(0xEF, 0x44, 0x44) : new Color(0x27, 0x27, 0x2A);
+                Color outline = (hit && (tick % 2 == 0)) ? Color.WHITE : new Color(0x52, 0x52, 0x5B);
+                g.setColor(bone);
+                g.fillRect(cx - 6, cy - 12, 12, 11); // skull
+                g.fillRect(cx - 4, cy - 1, 8, 14);   // ribcage
+                g.fillRect(cx - 9, cy, 5, 11);       // left arm
+                g.fillRect(cx + 4, cy, 5, 11);       // right arm
+                g.setColor(outline);
+                g.drawRect(cx - 6, cy - 12, 11, 10);
+                // Glowing Wither Skeleton eyes
+                g.setColor(new Color(0xE2, 0xE8, 0xF0));
+                g.fillRect(cx - 4, cy - 8, 2, 2);
+                g.fillRect(cx + 2, cy - 8, 2, 2);
+                // Stone sword held in hand
+                g.setColor(new Color(0x94, 0xA3, 0xB8));
+                g.setStroke(new BasicStroke(2f));
+                g.drawLine(cx + 9, cy + 4, cx + 17, cy - 10);
+                g.setStroke(new BasicStroke(1f));
+            }
 
             // Player slash streaks on hit frames
             if (phaseTicks >= 19 && phaseTicks <= 24) {
@@ -681,6 +700,18 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
         g.drawRect(x - 2, y - 2, 27, 27);
         x += 2;
         y += 2;
+        BufferedImage officialPortrait = MinecraftAssetCache.getCutInPortrait(ally);
+        if (officialPortrait != null) {
+            Object prevHint = g.getRenderingHint(RenderingHints.KEY_INTERPOLATION);
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+            g.drawImage(officialPortrait, x, y, 20, 20, null);
+            if (prevHint != null) {
+                g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, prevHint);
+            }
+            g.setColor(Color.WHITE);
+            g.drawRect(x - 1, y - 1, 21, 21);
+            return;
+        }
         switch (ally) {
             case AXOLOTL -> {
                 g.setColor(new Color(0xF9, 0xA8, 0xD4));
@@ -1039,6 +1070,16 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
             g.setColor(new Color(56, 189, 248, ((tick / 2) % 2 == 0) ? 140 : 85));
             g.fillOval(cx - 21, cy - 11, 42, 30);
         }
+        BufferedImage officialWither = MinecraftAssetCache.getWitherBoss(armor);
+        if (officialWither != null) {
+            Object prevHint = g.getRenderingHint(RenderingHints.KEY_INTERPOLATION);
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+            g.drawImage(officialWither, cx - 18, cy - 12, 36, 28, null);
+            if (prevHint != null) {
+                g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, prevHint);
+            }
+            return;
+        }
         g.setColor(new Color(0x18, 0x18, 0x1B));
         g.fillRect(cx - 14, cy - 2, 28, 4);
         g.fillRect(cx - 3, cy + 2, 6, 15);
@@ -1234,34 +1275,4 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
         g.fillOval(x + 3, y + 17, 6, 6);
     }
 
-    private void drawNailsAndPockets(Graphics2D g, PachinkoEngine.RenderSnapshot snap) {
-        for (PachinkoBallAnimator.Nail nail : PachinkoBallAnimator.nailsForSetting(snap.settingId())) {
-            int nx = (int) Math.round(nail.x());
-            int ny = (int) Math.round(nail.y());
-            if (nail.isInochi()) {
-                g.setColor(INOCHI_OUTER);
-                g.fillOval(nx - 1, ny - 1, 3, 3);
-                g.setColor(INOCHI_INNER);
-                g.fillRect(nx, ny, 1, 1);
-            } else {
-                g.setColor(NAIL_OUTER);
-                g.fillRect(nx - 1, ny - 1, 2, 2);
-                g.setColor(NAIL_INNER);
-                g.fillRect(nx - 1, ny - 1, 1, 1);
-            }
-        }
-
-        drawPocket(g, PachinkoBallAnimator.HESO_POCKET, HESO_FILL, true);
-        drawPocket(g, PachinkoBallAnimator.DENCHU_POCKET,
-                snap.denchuOpen() ? DENCHU_OPEN : DENCHU_CLOSED, snap.denchuOpen());
-        drawPocket(g, PachinkoBallAnimator.ATTACKER_POCKET,
-                snap.attackerOpen() ? ATTACKER_OPEN : ATTACKER_CLOSED, snap.attackerOpen());
-    }
-
-    private void drawPocket(Graphics2D g, PachinkoBallAnimator.PocketRect rect, Color fill, boolean highlight) {
-        g.setColor(fill);
-        g.fillRect((int) rect.x(), (int) rect.y(), (int) rect.width(), (int) rect.height());
-        g.setColor(highlight ? Color.WHITE : WALL_COLOR);
-        g.drawRect((int) rect.x(), (int) rect.y(), (int) rect.width(), (int) rect.height());
-    }
 }

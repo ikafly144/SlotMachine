@@ -4,8 +4,11 @@ import net.sabafly.slotmachine.slot.MachineContext;
 import net.sabafly.slotmachine.slot.MachineSnapshot;
 import net.sabafly.slotmachine.slot.SlotMachineRegistry;
 import net.sabafly.slotmachine.slot.SlotStats;
+import net.sabafly.slotmachine.slot.SlotStatus;
 import net.sabafly.slotmachine.sound.SlotSound;
 import org.junit.jupiter.api.Test;
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -345,5 +348,167 @@ class IllusionVariantsTest {
         assertEquals(IllusionEngine.BetResult.ACCEPTED, classicEngine.betMax());
         spinUntilBigStartsViaClick(classicEngine, classicCtx);
         assertEquals(List.of(0), classicCtx.bgmBarDelays);
+    }
+
+    @Test
+    void classicBaseAndLightingMatchReelWindowDimensions() throws Exception {
+        int expectedW = IllusionScreenRenderer.REEL_ICON_WIDTH * 3 + 2;  // 95
+        int expectedH = IllusionScreenRenderer.REEL_ICON_HEIGHT * 3 + 2; // 44
+
+        BufferedImage base;
+        BufferedImage lighting;
+        try (var bs = IllusionScreenRenderer.class.getResourceAsStream("/assets/illusion/classic/base.png");
+             var ls = IllusionScreenRenderer.class.getResourceAsStream("/assets/illusion/classic/lighting.png")) {
+            assertNotNull(bs);
+            assertNotNull(ls);
+            base = ImageIO.read(bs);
+            lighting = ImageIO.read(ls);
+        }
+
+        // White reel window in classic/base.png must span exact y=16..59 (height 44) and x=16..110 (width 95)
+        int minY = 128, maxY = -1;
+        for (int y = 0; y < 128; y++) {
+            int rgb = base.getRGB(64, y) & 0xFFFFFF;
+            if (rgb == 0xF8F8F8) {
+                minY = Math.min(minY, y);
+                maxY = Math.max(maxY, y);
+            }
+        }
+        assertEquals(16, minY, "Classic base.png reel window top must start at y=16");
+        assertEquals(16 + expectedH - 1, maxY, "Classic base.png reel window height must match reels (44px)");
+
+        int minX = 128, maxX = -1;
+        for (int x = 0; x < 128; x++) {
+            int rgb = base.getRGB(x, 30) & 0xFFFFFF;
+            if (rgb == 0xF8F8F8) {
+                minX = Math.min(minX, x);
+                maxX = Math.max(maxX, x);
+            }
+        }
+        assertEquals(16, minX);
+        assertEquals(16 + expectedW - 1, maxX);
+
+        // classic/lighting.png non-transparent bounds must also match 95x44 at (16,16)
+        int lMinX = 128, lMaxX = -1, lMinY = 128, lMaxY = -1;
+        for (int y = 0; y < 128; y++) {
+            for (int x = 0; x < 128; x++) {
+                if (((lighting.getRGB(x, y) >>> 24) & 0xFF) > 0) {
+                    lMinX = Math.min(lMinX, x);
+                    lMaxX = Math.max(lMaxX, x);
+                    lMinY = Math.min(lMinY, y);
+                    lMaxY = Math.max(lMaxY, y);
+                }
+            }
+        }
+        assertEquals(16, lMinX);
+        assertEquals(16 + expectedW - 1, lMaxX);
+        assertEquals(16, lMinY);
+        assertEquals(16 + expectedH - 1, lMaxY);
+    }
+
+    @Test
+    void highlightKeepsNonWinningCellsDimmedAndBlinksWinningCells() {
+        IllusionScreenRenderer renderer = new IllusionScreenRenderer();
+        IllusionEngine engine = new IllusionEngine(IllusionVariant.CLASSIC, 6);
+        // Set highlight on CENTER line (row i=1, index=1) with 3-reel flag (e.g., GRAPE)
+        try {
+            var flagField = IllusionEngine.class.getDeclaredField("highlightFlag");
+            var lineField = IllusionEngine.class.getDeclaredField("highlightLine");
+            flagField.setAccessible(true);
+            lineField.setAccessible(true);
+            flagField.set(engine, Flag.F_GRAPE);
+            lineField.set(engine, PayLine.CENTER);
+        } catch (ReflectiveOperationException e) {
+            fail("Failed to set highlight fields: " + e.getMessage());
+        }
+
+        // tick=0 -> winning cells LIT, non-winning cells DIMMED
+        // tick=5 -> winning cells DIMMED (blinking), non-winning cells STILL DIMMED
+        byte[] litFrame = renderer.render(engine, 0L, -1, -1);
+        byte[] dimFrame = renderer.render(engine, 5L, -1, -1);
+
+        // Top row (i=0, y=16..29) is non-winning for PayLine.CENTER -> must be identical on both ticks
+        boolean topRowDiffers = false;
+        for (int y = 17; y <= 28; y++) {
+            for (int x = 18; x <= 44; x++) {
+                if (litFrame[y * 128 + x] != dimFrame[y * 128 + x]) {
+                    topRowDiffers = true;
+                    break;
+                }
+            }
+        }
+        assertFalse(topRowDiffers, "Non-winning cells must stay steadily dimmed across blink ticks");
+
+        // Center row (i=1, y=31..44) is winning for PayLine.CENTER -> must blink (differ between tick=0 and tick=5)
+        boolean centerRowDiffers = false;
+        for (int y = 32; y <= 43; y++) {
+            for (int x = 18; x <= 44; x++) {
+                if (litFrame[y * 128 + x] != dimFrame[y * 128 + x]) {
+                    centerRowDiffers = true;
+                    break;
+                }
+            }
+        }
+        assertTrue(centerRowDiffers, "Winning cells must blink between lit and dimmed frames");
+    }
+
+    @Test
+    void waitDimsAllNonWinningCellsAndKeepsWinningCellsSteadilyLit() {
+        IllusionScreenRenderer renderer = new IllusionScreenRenderer();
+        IllusionEngine engine = new IllusionEngine(IllusionVariant.CLASSIC, 6);
+
+        byte[] idleFrame = renderer.render(engine, 0L, -1, -1);
+        byte[] waitMissFrame;
+        byte[] waitWinTick0;
+        byte[] waitWinTick5;
+        try {
+            var statusField = IllusionEngine.class.getDeclaredField("status");
+            var flagField = IllusionEngine.class.getDeclaredField("highlightFlag");
+            var lineField = IllusionEngine.class.getDeclaredField("highlightLine");
+            statusField.setAccessible(true);
+            flagField.setAccessible(true);
+            lineField.setAccessible(true);
+
+            statusField.set(engine, SlotStatus.WAITING);
+            waitMissFrame = renderer.render(engine, 0L, -1, -1);
+
+            flagField.set(engine, Flag.F_GRAPE);
+            lineField.set(engine, PayLine.CENTER);
+            waitWinTick0 = renderer.render(engine, 0L, -1, -1);
+            waitWinTick5 = renderer.render(engine, 5L, -1, -1);
+        } catch (ReflectiveOperationException e) {
+            fail("Failed to configure IllusionEngine wait test state: " + e.getMessage());
+            return;
+        }
+
+        // 1. On WAIT after a miss, all cells (including center row) are dimmed compared to normal IDLE
+        boolean centerDimmedOnMissWait = false;
+        for (int y = 32; y <= 43; y++) {
+            for (int x = 18; x <= 44; x++) {
+                if (idleFrame[y * 128 + x] != waitMissFrame[y * 128 + x]) {
+                    centerDimmedOnMissWait = true;
+                    break;
+                }
+            }
+        }
+        assertTrue(centerDimmedOnMissWait, "WAIT after a miss must dim all reel cells");
+
+        // 2. On WAIT with winning line (CENTER), winning cells stay steadily lit (identical to normal IDLE and unchanging between tick 0 and tick 5)
+        for (int y = 32; y <= 43; y++) {
+            for (int x = 18; x <= 44; x++) {
+                assertEquals(idleFrame[y * 128 + x], waitWinTick0[y * 128 + x],
+                        "Winning cell must remain lit during WAIT");
+                assertEquals(waitWinTick0[y * 128 + x], waitWinTick5[y * 128 + x],
+                        "Winning cell must remain steadily lit (no blink) during WAIT");
+            }
+        }
+
+        // 3. On WAIT with winning line (CENTER), non-winning top row is dimmed (matches miss-WAIT dimmed top row)
+        for (int y = 17; y <= 28; y++) {
+            for (int x = 18; x <= 44; x++) {
+                assertEquals(waitMissFrame[y * 128 + x], waitWinTick0[y * 128 + x],
+                        "Non-winning cell must be dimmed during WAIT");
+            }
+        }
     }
 }

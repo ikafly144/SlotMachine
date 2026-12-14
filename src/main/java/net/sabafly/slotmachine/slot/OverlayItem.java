@@ -14,7 +14,20 @@ public record OverlayItem(
         double forwardOffset,
         float scale,
         float yawSpinRadians,
+        float rollRadians,
         @Nullable String itemKey,
         boolean glint
 ) {
+    public OverlayItem(
+            String id,
+            double rightOffset,
+            double upOffset,
+            double forwardOffset,
+            float scale,
+            float yawSpinRadians,
+            @Nullable String itemKey,
+            boolean glint
+    ) {
+        this(id, rightOffset, upOffset, forwardOffset, scale, yawSpinRadians, 0f, itemKey, glint);
+    }
 }

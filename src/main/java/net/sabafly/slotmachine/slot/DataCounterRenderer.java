@@ -15,6 +15,25 @@ import java.util.List;
  */
 public class DataCounterRenderer {
     public static final int PAGE_COUNT = 2;
+    public static final int COMPACT_TOP_Y = 70;
+    public static final int COMPACT_HEIGHT = 128 - COMPACT_TOP_Y; // 58px (<= 64px)
+    public static final int HEADER_BOTTOM_Y = 16;
+
+    public enum TopClickAction {
+        NONE,
+        EXPAND,
+        COLLAPSE,
+        NEXT_PAGE
+    }
+
+    public static TopClickAction resolveClick(boolean expanded, int py) {
+        if (!expanded) {
+            return py >= COMPACT_TOP_Y ? TopClickAction.EXPAND : TopClickAction.NONE;
+        }
+        return py < HEADER_BOTTOM_Y ? TopClickAction.COLLAPSE : TopClickAction.NEXT_PAGE;
+    }
+
+    private final PachinkoDataCounterRenderer pachinkoRenderer = new PachinkoDataCounterRenderer();
 
     private static final Color BG_OUTER = new Color(0x0E, 0x12, 0x1B);
     private static final Color BG_PANEL = new Color(0x16, 0x1C, 0x2A);
@@ -33,29 +52,38 @@ public class DataCounterRenderer {
     private static final Color ZERO_LINE = new Color(0x64, 0x74, 0x8B);
 
     public byte[] render(SlotMachineType type, SlotMachineEngine engine, long tick, int page) {
+        return render(type, engine, tick, page, true);
+    }
+
+    public byte[] render(SlotMachineType type, SlotMachineEngine engine, long tick, int page, boolean expanded) {
+        if (engine.isBallCurrency()) {
+            return pachinkoRenderer.render(type, engine, tick, page, expanded);
+        }
         MapCanvas canvas = new MapCanvas();
         SlotStats stats = engine.getStatsSnapshot();
-        int normalizedPage = Math.floorMod(page, PAGE_COUNT);
         boolean bonusActive = engine.isBonusActiveForChart();
+        Color frameColor = (bonusActive && (tick / 6) % 2 == 0) ? BORDER_GOLD : BORDER_STEEL;
+
+        if (!expanded) {
+            renderCompactSlot(canvas, type, engine, stats, bonusActive, frameColor);
+            return canvas.toMapBytes();
+        }
+
+        int normalizedPage = Math.floorMod(page, PAGE_COUNT);
 
         // Outer cabinet housing
         canvas.fillRect(0, 0, 128, 128, BG_OUTER);
-        Color frameColor = (bonusActive && (tick / 6) % 2 == 0) ? BORDER_GOLD : BORDER_STEEL;
         canvas.drawRect(0, 0, 127, 127, frameColor);
         canvas.drawRect(1, 1, 125, 125, new Color(0x22, 0x2A, 0x3A));
 
-        // Header bar
+        // Header bar (clickable to collapse back to compact view)
         canvas.fillRect(2, 2, 124, 13, HEADER_BG);
         canvas.fillRect(2, 15, 124, 1, frameColor);
 
-        String title = sanitizeAscii(type.displayName());
-        if (title.length() > 15) {
-            title = title.substring(0, 15);
-        }
-        canvas.drawText(5, 5, title, bonusActive ? BORDER_GOLD : TEXT_WHITE);
-
-        String pageBadge = (normalizedPage + 1) + "/" + PAGE_COUNT;
+        String pageBadge = (normalizedPage + 1) + "/" + PAGE_COUNT + " -";
         int badgeW = MinecraftFont.Font.getWidth(pageBadge);
+        String title = fitHeaderTitle(type.displayName(), 123 - badgeW - 8);
+        canvas.drawText(5, 5, title, bonusActive ? BORDER_GOLD : TEXT_WHITE);
         canvas.drawText(123 - badgeW, 5, pageBadge, TEXT_MUTED);
 
         if (normalizedPage == 0) {
@@ -75,6 +103,51 @@ public class DataCounterRenderer {
         canvas.drawText(123 - hintW, 118, hint, TEXT_CURRENT);
 
         return canvas.toMapBytes();
+    }
+
+
+    private void renderCompactSlot(
+            MapCanvas canvas,
+            SlotMachineType type,
+            SlotMachineEngine engine,
+            SlotStats stats,
+            boolean bonusActive,
+            Color frameColor
+    ) {
+        int top = COMPACT_TOP_Y; // 70..127 (58px tall; y=0..69 stays transparent)
+        canvas.fillRect(0, top, 128, COMPACT_HEIGHT, BG_OUTER);
+        canvas.drawRect(0, top, 127, COMPACT_HEIGHT - 1, frameColor);
+        canvas.drawRect(1, top + 1, 125, COMPACT_HEIGHT - 3, new Color(0x22, 0x2A, 0x3A));
+
+        // Compact header bar (y=72..84)
+        canvas.fillRect(2, top + 2, 124, 12, HEADER_BG);
+        canvas.fillRect(2, top + 14, 124, 1, frameColor);
+
+        int plusW = MinecraftFont.Font.getWidth("+");
+        String title = fitHeaderTitle(type.displayName(), 123 - plusW - 8);
+        canvas.drawText(5, top + 4, title, bonusActive ? BORDER_GOLD : TEXT_WHITE);
+        canvas.drawText(123 - plusW, top + 4, "+", TEXT_CURRENT);
+
+        // 3 counter boxes (y=87..111)
+        int bb = stats.totalBigBonusCount;
+        int rb = Math.max(0, stats.totalBonusCount - bb);
+        long currentG = engine.getGamesSinceLastBonus();
+        drawCounterBox(canvas, 4, top + 17, 38, 25, "BB", String.valueOf(bb), TEXT_BB);
+        drawCounterBox(canvas, 45, top + 17, 38, 25, "RB", String.valueOf(rb), TEXT_RB);
+        drawCounterBox(canvas, 86, top + 17, 38, 25, "NOW", String.valueOf(currentG), TEXT_CURRENT);
+
+        // 1-line summary bar (y=114..125)
+        canvas.fillRect(4, top + 44, 120, 11, BG_PANEL);
+        canvas.drawRect(4, top + 44, 119, 10, new Color(0x28, 0x32, 0x46));
+
+        String rateStr = formatRate(stats.totalGameCount, stats.totalBonusCount);
+        canvas.drawText(7, top + 46, rateStr, TEXT_WHITE);
+
+        long net = engine.getNetProfitMedals();
+        String netStr = (net >= 0 ? "+" : "") + net;
+        Color netColor = net > 0 ? LINE_PLUS : (net < 0 ? LINE_MINUS : TEXT_MUTED);
+        int netW = MinecraftFont.Font.getWidth(netStr);
+        canvas.drawText(121 - netW, top + 46, netStr, netColor);
     }
 
     private void renderMainPage(MapCanvas canvas, SlotMachineEngine engine, SlotStats stats) {
@@ -260,6 +333,18 @@ public class DataCounterRenderer {
         }
         long denom = Math.max(1L, Math.round((double) games / count));
         return "1/" + denom;
+    }
+
+    static String fitHeaderTitle(String raw, int maxWidthPx) {
+        String clean = sanitizeAscii(raw);
+        if (maxWidthPx <= 0 || MinecraftFont.Font.getWidth(clean) <= maxWidthPx) {
+            return clean;
+        }
+        int end = clean.length();
+        while (end > 1 && MinecraftFont.Font.getWidth(clean.substring(0, end)) > maxWidthPx) {
+            end--;
+        }
+        return clean.substring(0, end).trim();
     }
 
     private static String sanitizeAscii(String raw) {

@@ -26,6 +26,13 @@ public final class Permissions {
     public static final String MEDAL_REMOVE = "slotmachine.medal.remove";
     public static final String MEDAL_SET = "slotmachine.medal.set";
 
+    public static final String BALL = "slotmachine.ball";
+    public static final String BALL_LIST = "slotmachine.ball.list";
+    public static final String BALL_GET = "slotmachine.ball.get";
+    public static final String BALL_ADD = "slotmachine.ball.add";
+    public static final String BALL_REMOVE = "slotmachine.ball.remove";
+    public static final String BALL_SET = "slotmachine.ball.set";
+
     public static final String MACHINE = "slotmachine.machine";
     public static final String MACHINE_LIST = "slotmachine.machine.list";
     public static final String MACHINE_REMOVE = "slotmachine.machine.remove";
@@ -36,6 +43,14 @@ public final class Permissions {
                 || permissible.hasPermission(MEDAL_ADD)
                 || permissible.hasPermission(MEDAL_REMOVE)
                 || permissible.hasPermission(MEDAL_SET);
+    }
+
+    public static boolean hasAnyBallPermission(Permissible permissible) {
+        return permissible.hasPermission(BALL_LIST)
+                || permissible.hasPermission(BALL_GET)
+                || permissible.hasPermission(BALL_ADD)
+                || permissible.hasPermission(BALL_REMOVE)
+                || permissible.hasPermission(BALL_SET);
     }
 
     public static boolean hasAnyMachinePermission(Permissible permissible) {

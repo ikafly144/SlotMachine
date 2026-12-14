@@ -10,7 +10,8 @@ import org.jetbrains.annotations.Nullable;
 import java.util.function.IntSupplier;
 
 public class PachinkoMachineType implements SlotMachineType {
-    public static final Key ID = Key.key("slotmachine", "pachinko");
+    public static final Key ID = Key.key("slotmachine", "wither_pachinko");
+    public static final Key LEGACY_ID = Key.key("slotmachine", "pachinko");
 
     private final IntSupplier ballsPerMedalSupplier;
     private final PachinkoScreenRenderer renderer = new PachinkoScreenRenderer();
@@ -26,7 +27,7 @@ public class PachinkoMachineType implements SlotMachineType {
 
     @Override
     public String displayName() {
-        return "PACHINKO";
+        return "P WITHER BATTLE";
     }
 
     @Override

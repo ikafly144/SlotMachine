@@ -65,5 +65,8 @@ public class PluginConfig {
     @ConfigSerializable
     public static class Pachinko {
         public int ballsPerMedal = 5;
+        public int lendPrice = 100;
+        public long lendBalls = 250;
+        public long savedBallMaxUsePerDay = 2500;
     }
 }

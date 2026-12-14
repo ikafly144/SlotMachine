@@ -25,6 +25,7 @@ import net.sabafly.slotmachine.sound.SlotSound;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.Particle;
 import org.bukkit.World;
 import org.bukkit.block.BlockFace;
@@ -63,10 +64,15 @@ public class MachineService {
         private final AtomicLong lastActiveMs = new AtomicLong(System.currentTimeMillis());
         private volatile int lastClickX = -1;
         private volatile int lastClickY = -1;
+        private record PendingBgm(SlotSound loopSound, int barDelayTicks, BooleanSupplier shouldContinue, @Nullable SlotSound endSound) {}
+        private final Object bgmLock = new Object();
         private volatile boolean bgmActive = false;
+        private volatile @Nullable SlotSound activeBgmSound = null;
+        private volatile @Nullable PendingBgm pendingBgm = null;
         private volatile @Nullable VirtualScreen topScreen;
         private volatile boolean tallMode = false;
         private volatile int chartPage = 0;
+        private volatile boolean chartExpanded = false;
         private volatile boolean destroyed = false;
         private volatile boolean unloaded = false;
 
@@ -118,7 +124,16 @@ public class MachineService {
         }
 
         public void nextChartPage() {
-            this.chartPage = (this.chartPage + 1) % DataCounterRenderer.PAGE_COUNT;
+            int pages = Math.max(1, engine.getDataCounterPageCount());
+            this.chartPage = (this.chartPage + 1) % pages;
+        }
+
+        public boolean isChartExpanded() {
+            return chartExpanded;
+        }
+
+        public void setChartExpanded(boolean chartExpanded) {
+            this.chartExpanded = chartExpanded;
         }
 
         public void markActive(int px, int py) {
@@ -161,6 +176,7 @@ public class MachineService {
     private final MachineRepository repository;
     private final VirtualScreenManager screenManager;
     private final MedalService medalService;
+    private final BallService ballService;
     private final TicketService ticketService;
     private final EconomyService economy;
     private final AdminItemService adminItemService;
@@ -197,6 +213,7 @@ public class MachineService {
             MachineRepository repository,
             VirtualScreenManager screenManager,
             MedalService medalService,
+            BallService ballService,
             TicketService ticketService,
             EconomyService economy,
             AdminItemService adminItemService,
@@ -208,6 +225,7 @@ public class MachineService {
         this.repository = repository;
         this.screenManager = screenManager;
         this.medalService = medalService;
+        this.ballService = ballService;
         this.ticketService = ticketService;
         this.economy = economy;
         this.adminItemService = adminItemService;
@@ -972,7 +990,7 @@ public class MachineService {
                 Set<UUID> topViewers = screenManager.getViewingPlayers(topScreen, seatedPlayerId);
                 boolean topViewed = !topViewers.isEmpty();
                 if (recentlyActive || topViewed || tick % 20 == 0) {
-                    byte[] topBytes = dataCounterRenderer.render(machine.type(), engine, tick, machine.chartPage());
+                    byte[] topBytes = dataCounterRenderer.render(machine.type(), engine, tick, machine.chartPage(), machine.isChartExpanded());
                     topScreen.updateBytes(topBytes, topViewed ? topViewers : Collections.emptySet());
                 }
             }
@@ -1085,9 +1103,27 @@ public class MachineService {
 
         if (machine.isTopScreen(screen)) {
             if (!isAttack) {
-                machine.nextChartPage();
-                machine.markActive(px, py);
-                player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 0.7f, 1.3f));
+                DataCounterRenderer.TopClickAction action =
+                        DataCounterRenderer.resolveClick(machine.isChartExpanded(), py);
+                switch (action) {
+                    case EXPAND -> {
+                        machine.setChartExpanded(true);
+                        machine.touchActive();
+                        player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 0.7f, 1.45f));
+                    }
+                    case COLLAPSE -> {
+                        machine.setChartExpanded(false);
+                        machine.touchActive();
+                        player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 0.7f, 0.95f));
+                    }
+                    case NEXT_PAGE -> {
+                        machine.nextChartPage();
+                        machine.touchActive();
+                        player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 0.7f, 1.3f));
+                    }
+                    case NONE -> {
+                    }
+                }
             }
             return;
         }
@@ -1213,9 +1249,7 @@ public class MachineService {
                     double speed
             ) {
                 Location base = machine.screen().getBukkitLocation();
-                if (base == null || base.getWorld() == null) return;
-                Particle particle = resolveParticle(particleKey);
-                if (particle == null) return;
+                if (base == null || base.getWorld() == null || particleKey == null) return;
                 BlockFace face = machine.screen().getFacing();
                 double fx = face.getModX();
                 double fz = face.getModZ();
@@ -1229,6 +1263,19 @@ public class MachineService {
                         upOffset,
                         -fz * baseOffset + fz * forwardOffset + rz * rightOffset
                 );
+                if (particleKey.startsWith("block:")) {
+                    Material mat = Material.matchMaterial(particleKey.substring("block:".length()));
+                    if (mat == null || !mat.isBlock()) {
+                        mat = Material.STONE;
+                    }
+                    final var blockData = mat.createBlockData();
+                    Bukkit.getRegionScheduler().execute(plugin, target, () ->
+                            target.getWorld().spawnParticle(Particle.BLOCK, target, Math.max(1, count), spread, spread, spread, speed, blockData)
+                    );
+                    return;
+                }
+                Particle particle = resolveParticle(particleKey);
+                if (particle == null) return;
                 Bukkit.getRegionScheduler().execute(plugin, target, () ->
                         target.getWorld().spawnParticle(particle, target, Math.max(1, count), spread, spread, spread, speed)
                 );
@@ -1253,6 +1300,11 @@ public class MachineService {
             case "electric_spark" -> Particle.ELECTRIC_SPARK;
             case "explosion" -> Particle.EXPLOSION;
             case "happy_villager" -> Particle.HAPPY_VILLAGER;
+            case "campfire_cosy_smoke" -> Particle.CAMPFIRE_COSY_SMOKE;
+            case "portal" -> Particle.PORTAL;
+            case "sculk_soul" -> Particle.SCULK_SOUL;
+            case "explosion_emitter" -> Particle.EXPLOSION_EMITTER;
+            case "wax_on" -> Particle.WAX_ON;
             default -> null;
         };
     }
@@ -1264,8 +1316,18 @@ public class MachineService {
             BooleanSupplier shouldContinue,
             @Nullable SlotSound endSound
     ) {
-        if (machine.bgmActive) return;
-        machine.bgmActive = true;
+        boolean canContinue = shouldContinue.getAsBoolean();
+        synchronized (machine.bgmLock) {
+            if (machine.bgmActive) {
+                if (machine.activeBgmSound != loopSound && canContinue) {
+                    machine.pendingBgm = new ManagedMachine.PendingBgm(loopSound, barDelayTicks, shouldContinue, endSound);
+                }
+                return;
+            }
+            machine.bgmActive = true;
+            machine.activeBgmSound = loopSound;
+            machine.pendingBgm = null;
+        }
         scheduleNextBgmBar(machine, loopSound, barDelayTicks, shouldContinue, endSound);
     }
 
@@ -1277,33 +1339,64 @@ public class MachineService {
             @Nullable SlotSound endSound
     ) {
         Location loc = machine.screen().getBukkitLocation();
-        if (loc == null || machine.destroyed || !machines.containsKey(machine.id())) {
-            machine.bgmActive = false;
+        if (loc == null || machine.destroyed || machines.get(machine.id()) != machine) {
+            synchronized (machine.bgmLock) {
+                machine.bgmActive = false;
+                machine.activeBgmSound = null;
+                machine.pendingBgm = null;
+            }
             return;
         }
         if (shouldContinue.getAsBoolean()) {
-            BooleanSupplier activeGuard = () -> !machine.destroyed && machines.containsKey(machine.id()) && shouldContinue.getAsBoolean();
+            BooleanSupplier activeGuard = () -> !machine.destroyed && machines.get(machine.id()) == machine && shouldContinue.getAsBoolean();
             loopSound.playAt(plugin, loc, barDelayTicks, activeGuard, () ->
                     scheduleNextBgmBar(machine, loopSound, barDelayTicks, shouldContinue, endSound));
-        } else {
+            return;
+        }
+
+        ManagedMachine.PendingBgm next;
+        synchronized (machine.bgmLock) {
+            next = machine.pendingBgm;
+            machine.pendingBgm = null;
             machine.bgmActive = false;
-            if (endSound != null) {
-                endSound.playAt(plugin, loc, barDelayTicks, null);
-            }
+            machine.activeBgmSound = null;
+        }
+        if (endSound != null) {
+            endSound.playAt(plugin, loc, barDelayTicks, null);
+        }
+        if (next != null && next.shouldContinue().getAsBoolean()) {
+            startBgmLoop(
+                    machine,
+                    next.loopSound(),
+                    next.barDelayTicks(),
+                    next.shouldContinue(),
+                    next.endSound()
+            );
         }
     }
 
     private void handleLend(Player player, SlotMachineEngine engine) {
         if (!engine.canAcceptMedals()) return;
-        PluginConfig.Lend lend = config.lend;
-        EconomyResponse response = economy.withdraw(player, lend.price);
+        boolean isBall = engine.isBallCurrency();
+        int price = isBall ? config.pachinko.lendPrice : config.lend.price;
+        long count = isBall ? config.pachinko.lendBalls : config.lend.count;
+        if (count <= 0 || price < 0) return;
+        EconomyResponse response = economy.withdraw(player, price);
         if (response.transactionSuccess()) {
-            engine.addMedals(lend.count);
-            engine.addPayInStat(lend.count);
-            player.sendMessage(messages.get(player, "slot.lend-success",
-                    Placeholder.unparsed("count", String.valueOf(lend.count)),
+            if (isBall) {
+                engine.addPayout(count);
+            } else {
+                engine.addMedals(count);
+            }
+            engine.addPayInStat(count);
+            playLendSound(player);
+            player.sendMessage(messages.get(player, isBall ? "slot.lend-ball-success" : "slot.lend-success",
+                    Placeholder.unparsed("count", String.valueOf(count)),
                     Placeholder.unparsed("balance", economy.format(response.balance))));
         } else {
+            player.playSound(net.kyori.adventure.sound.Sound.sound(
+                    net.kyori.adventure.key.Key.key("block.note_block.didgeridoo"),
+                    net.kyori.adventure.sound.Sound.Source.MASTER, 0.85f, 0.9f));
             player.sendMessage(messages.get(player, "slot.lend-failed",
                     Placeholder.unparsed("balance", economy.format(response.balance))));
         }
@@ -1313,16 +1406,26 @@ public class MachineService {
         CashoutResult cashout = engine.tryCashOut();
         if (cashout == null) return;
 
+        boolean isBall = engine.isBallCurrency();
         long coins = cashout.coins();
         long games = cashout.games();
         if (coins > 0) {
-            ItemStack ticket = ticketService.createTicket(player, coins);
+            TicketService.TicketCurrency currency = isBall
+                    ? TicketService.TicketCurrency.BALL
+                    : TicketService.TicketCurrency.MEDAL;
+            ItemStack ticket = ticketService.createTicket(player, coins, currency);
             player.getScheduler().run(plugin, task -> {
                 var leftovers = player.getInventory().addItem(ticket);
                 leftovers.values().forEach(item -> player.getWorld().dropItemNaturally(player.getLocation(), item));
+                player.playSound(net.kyori.adventure.sound.Sound.sound(
+                        net.kyori.adventure.key.Key.key("entity.item.pickup"),
+                        net.kyori.adventure.sound.Sound.Source.MASTER, 0.9f, 1.15f));
+                player.playSound(net.kyori.adventure.sound.Sound.sound(
+                        net.kyori.adventure.key.Key.key("entity.experience_orb.pickup"),
+                        net.kyori.adventure.sound.Sound.Source.MASTER, 0.75f, 1.3f));
             }, () -> engine.restoreCashedOutCoins(cashout.creditCoins(), cashout.trayCoins(), coins));
         }
-        player.sendMessage(messages.get(player, "slot.cashout",
+        player.sendMessage(messages.get(player, isBall ? "slot.cashout-ball" : "slot.cashout",
                 Placeholder.unparsed("games", String.valueOf(games)),
                 Placeholder.unparsed("coins", String.valueOf(coins))));
     }
@@ -1330,30 +1433,68 @@ public class MachineService {
     private void handleWithdraw(Player player, ManagedMachine machine) {
         SlotMachineEngine engine = machine.engine();
         if (machine.destroyed || !engine.canAcceptMedals()) return;
-        long amount = config.lend.count;
+        boolean isBall = engine.isBallCurrency();
+        long amount = isBall ? config.pachinko.lendBalls : config.lend.count;
         UUID playerUuid = player.getUniqueId();
         String playerName = player.getName();
         Bukkit.getAsyncScheduler().runNow(plugin, task -> {
-            if (machine.destroyed || !machines.containsKey(machine.id())) {
+            if (machine.destroyed || machines.get(machine.id()) != machine) {
                 return;
             }
-            MedalService.WithdrawResult result = medalService.tryWithdrawDailyWithBalance(playerUuid, playerName, amount);
-            if (result.success()) {
+            boolean success;
+            long remaining;
+            java.time.LocalDate withdrawDate;
+            if (isBall) {
+                BallService.WithdrawResult result = ballService.tryWithdrawDailyWithBalance(playerUuid, playerName, amount);
+                success = result.success();
+                remaining = result.remainingBalance();
+                withdrawDate = result.withdrawDate();
+            } else {
+                MedalService.WithdrawResult result = medalService.tryWithdrawDailyWithBalance(playerUuid, playerName, amount);
+                success = result.success();
+                remaining = result.remainingBalance();
+                withdrawDate = result.withdrawDate();
+            }
+            if (success) {
                 synchronized (machine.dbLock) {
-                    if (machine.destroyed || !machines.containsKey(machine.id())) {
-                        medalService.refundDailyWithdraw(playerUuid, playerName, amount);
+                    if (machine.destroyed || machines.get(machine.id()) != machine) {
+                        if (isBall) {
+                            ballService.refundDailyWithdraw(playerUuid, playerName, amount, withdrawDate);
+                        } else {
+                            medalService.refundDailyWithdraw(playerUuid, playerName, amount, withdrawDate);
+                        }
                         return;
                     }
-                    engine.addMedals(amount);
+                    if (isBall) {
+                        engine.addPayout(amount);
+                    } else {
+                        engine.addMedals(amount);
+                    }
                     engine.addPayInStat(amount);
                 }
-                player.sendMessage(messages.get(player, "slot.withdraw-success",
+                playLendSound(player);
+                player.sendMessage(messages.get(player, isBall ? "slot.withdraw-ball-success" : "slot.withdraw-success",
                         Placeholder.unparsed("count", String.valueOf(amount)),
-                        Placeholder.unparsed("balance", String.valueOf(result.remainingBalance()))));
+                        Placeholder.unparsed("balance", String.valueOf(remaining))));
             } else {
-                player.sendMessage(messages.get(player, "slot.withdraw-failed",
-                        Placeholder.unparsed("balance", String.valueOf(result.remainingBalance()))));
+                player.playSound(net.kyori.adventure.sound.Sound.sound(
+                        net.kyori.adventure.key.Key.key("block.note_block.didgeridoo"),
+                        net.kyori.adventure.sound.Sound.Source.MASTER, 0.85f, 0.9f));
+                player.sendMessage(messages.get(player, isBall ? "slot.withdraw-ball-failed" : "slot.withdraw-failed",
+                        Placeholder.unparsed("balance", String.valueOf(remaining))));
             }
         });
+    }
+
+    private void playLendSound(Player player) {
+        player.playSound(net.kyori.adventure.sound.Sound.sound(
+                net.kyori.adventure.key.Key.key("block.chain.place"),
+                net.kyori.adventure.sound.Sound.Source.MASTER, 0.85f, 1.35f));
+        player.playSound(net.kyori.adventure.sound.Sound.sound(
+                net.kyori.adventure.key.Key.key("entity.experience_orb.pickup"),
+                net.kyori.adventure.sound.Sound.Source.MASTER, 0.80f, 1.15f));
+        player.getScheduler().runDelayed(plugin, task -> player.playSound(net.kyori.adventure.sound.Sound.sound(
+                net.kyori.adventure.key.Key.key("entity.experience_orb.pickup"),
+                net.kyori.adventure.sound.Sound.Source.MASTER, 0.80f, 1.45f)), null, 3L);
     }
 }
