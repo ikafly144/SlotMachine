@@ -4,6 +4,7 @@ import net.sabafly.slotmachine.slot.MachineContext;
 import net.sabafly.slotmachine.slot.MachineSnapshot;
 import net.sabafly.slotmachine.slot.SlotMachineRegistry;
 import net.sabafly.slotmachine.slot.SlotStats;
+import net.sabafly.slotmachine.slot.SlotStatus;
 import net.sabafly.slotmachine.sound.SlotSound;
 import org.junit.jupiter.api.Test;
 import javax.imageio.ImageIO;
@@ -449,5 +450,65 @@ class IllusionVariantsTest {
             }
         }
         assertTrue(centerRowDiffers, "Winning cells must blink between lit and dimmed frames");
+    }
+
+    @Test
+    void waitDimsAllNonWinningCellsAndKeepsWinningCellsSteadilyLit() {
+        IllusionScreenRenderer renderer = new IllusionScreenRenderer();
+        IllusionEngine engine = new IllusionEngine(IllusionVariant.CLASSIC, 6);
+
+        byte[] idleFrame = renderer.render(engine, 0L, -1, -1);
+        byte[] waitMissFrame;
+        byte[] waitWinTick0;
+        byte[] waitWinTick5;
+        try {
+            var statusField = IllusionEngine.class.getDeclaredField("status");
+            var flagField = IllusionEngine.class.getDeclaredField("highlightFlag");
+            var lineField = IllusionEngine.class.getDeclaredField("highlightLine");
+            statusField.setAccessible(true);
+            flagField.setAccessible(true);
+            lineField.setAccessible(true);
+
+            statusField.set(engine, SlotStatus.WAITING);
+            waitMissFrame = renderer.render(engine, 0L, -1, -1);
+
+            flagField.set(engine, Flag.F_GRAPE);
+            lineField.set(engine, PayLine.CENTER);
+            waitWinTick0 = renderer.render(engine, 0L, -1, -1);
+            waitWinTick5 = renderer.render(engine, 5L, -1, -1);
+        } catch (ReflectiveOperationException e) {
+            fail("Failed to configure IllusionEngine wait test state: " + e.getMessage());
+            return;
+        }
+
+        // 1. On WAIT after a miss, all cells (including center row) are dimmed compared to normal IDLE
+        boolean centerDimmedOnMissWait = false;
+        for (int y = 32; y <= 43; y++) {
+            for (int x = 18; x <= 44; x++) {
+                if (idleFrame[y * 128 + x] != waitMissFrame[y * 128 + x]) {
+                    centerDimmedOnMissWait = true;
+                    break;
+                }
+            }
+        }
+        assertTrue(centerDimmedOnMissWait, "WAIT after a miss must dim all reel cells");
+
+        // 2. On WAIT with winning line (CENTER), winning cells stay steadily lit (identical to normal IDLE and unchanging between tick 0 and tick 5)
+        for (int y = 32; y <= 43; y++) {
+            for (int x = 18; x <= 44; x++) {
+                assertEquals(idleFrame[y * 128 + x], waitWinTick0[y * 128 + x],
+                        "Winning cell must remain lit during WAIT");
+                assertEquals(waitWinTick0[y * 128 + x], waitWinTick5[y * 128 + x],
+                        "Winning cell must remain steadily lit (no blink) during WAIT");
+            }
+        }
+
+        // 3. On WAIT with winning line (CENTER), non-winning top row is dimmed (matches miss-WAIT dimmed top row)
+        for (int y = 17; y <= 28; y++) {
+            for (int x = 18; x <= 44; x++) {
+                assertEquals(waitMissFrame[y * 128 + x], waitWinTick0[y * 128 + x],
+                        "Non-winning cell must be dimmed during WAIT");
+            }
+        }
     }
 }

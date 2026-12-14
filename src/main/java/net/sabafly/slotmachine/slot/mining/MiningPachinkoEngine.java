@@ -301,10 +301,9 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
             );
             headerBg = tension && flash ? 0xCC7F1D1D : 0xAA0F172A;
         } else {
-            headerText = Component.text("Y:" + state.depthY + "  " + state.gameCount,
-                    state.activeBiome != MiningPachinkoSpec.CaveBiome.NONE ? NamedTextColor.LIGHT_PURPLE : NamedTextColor.WHITE,
-                    TextDecoration.BOLD);
-            headerBg = 0x88111827;
+            // Normal mode top header is omitted (covered by the data counter above the machine)
+            headerText = null;
+            headerBg = 0x00000000;
         }
         lines.add(new OverlayLine("header", -0.05, 0.44, 0.035, 0.20f, headerBg, true, headerText));
 
@@ -394,8 +393,7 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
         String laneLabel = state.shootLane == MiningPachinkoState.ShootLane.RIGHT ? "右" : "左";
         NamedTextColor laneColor = state.shootLane == MiningPachinkoState.ShootLane.RIGHT
                 ? NamedTextColor.RED : NamedTextColor.AQUA;
-        long totalBalls = state.coin + state.tray;
-        Component hudLine1 = Component.text("玉:" + totalBalls + " ", NamedTextColor.WHITE, TextDecoration.BOLD)
+        Component hudLine1 = Component.text("玉:" + state.coin + " ", NamedTextColor.WHITE, TextDecoration.BOLD)
                 .append(Component.text("[" + laneLabel + "]", laneColor, TextDecoration.BOLD))
                 .append(state.shooting
                         ? Component.text(" ●", NamedTextColor.GREEN, TextDecoration.BOLD)

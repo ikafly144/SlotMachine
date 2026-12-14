@@ -270,9 +270,9 @@ public class PachinkoEngine implements SlotMachineEngine {
                 headerBg = 0xAA3B0764;
             }
         } else {
-            headerText = Component.text(String.valueOf(state.gameCount),
-                    NamedTextColor.WHITE, TextDecoration.BOLD);
-            headerBg = 0x7712091A;
+            // Normal mode top header is omitted (covered by the data counter above the machine)
+            headerText = null;
+            headerBg = 0x00000000;
         }
         lines.add(new OverlayLine("header", -0.05, 0.44, 0.035, 0.21f, headerBg, true, headerText));
 
@@ -356,8 +356,7 @@ public class PachinkoEngine implements SlotMachineEngine {
         String laneLabel = state.shootLane == PachinkoState.ShootLane.RIGHT ? "右" : "左";
         NamedTextColor laneColor = state.shootLane == PachinkoState.ShootLane.RIGHT
                 ? NamedTextColor.RED : NamedTextColor.AQUA;
-        long totalBalls = state.coin + state.tray;
-        Component hudLine1 = Component.text("玉:" + totalBalls + " ", NamedTextColor.WHITE, TextDecoration.BOLD)
+        Component hudLine1 = Component.text("玉:" + state.coin + " ", NamedTextColor.WHITE, TextDecoration.BOLD)
                 .append(Component.text("[" + laneLabel + "]", laneColor, TextDecoration.BOLD))
                 .append(state.shooting
                         ? Component.text(" ●", NamedTextColor.GREEN, TextDecoration.BOLD)

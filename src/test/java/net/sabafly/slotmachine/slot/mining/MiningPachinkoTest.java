@@ -1505,4 +1505,57 @@ class MiningPachinkoTest {
             MinecraftAssetCache.resetForTest();
         }
     }
+
+    @Test
+    void pachinkoOverlayExcludesTrayFromBallCountAndHidesNormalHeader() {
+        PlainTextComponentSerializer plain = PlainTextComponentSerializer.plainText();
+
+        // Mining Pachinko: normal mode hides header, HUD shows coin only (excludes tray)
+        MiningPachinkoState mState = new MiningPachinkoState();
+        mState.mode = MiningPachinkoSpec.Mode.OVERWORLD_NORMAL;
+        mState.coin = 123;
+        mState.tray = 456;
+        MiningPachinkoEngine mEngine = new MiningPachinkoEngine(
+                MiningPachinkoMachineType.ID, 3, mState, new SlotStats(), () -> 5
+        );
+        var mNormalLines = mEngine.getOverlayLines(10L);
+        assertTrue(mNormalLines.stream().filter(l -> l.id().equals("header")).allMatch(l -> l.text() == null),
+                "Mining normal mode must hide top header");
+        String mHud = mNormalLines.stream().filter(l -> l.id().equals("hud") && l.text() != null)
+                .map(l -> plain.serialize(l.text())).findFirst().orElse("");
+        assertTrue(mHud.contains("玉:123 "), "Mining HUD must show coin only, excluding tray: " + mHud);
+        assertFalse(mHud.contains("玉:579"), "Mining HUD must not include tray in ball count: " + mHud);
+
+        // Mining RUSH mode keeps ST remaining header
+        mState.mode = MiningPachinkoSpec.Mode.DEEPSLATE_RUSH;
+        mState.stRemaining = 15;
+        String mRushHeader = mEngine.getOverlayLines(10L).stream()
+                .filter(l -> l.id().equals("header") && l.text() != null)
+                .map(l -> plain.serialize(l.text())).findFirst().orElse("");
+        assertTrue(mRushHeader.contains("残15"), "Mining RUSH mode must keep ST header: " + mRushHeader);
+
+        // Wither Pachinko: normal mode hides header, HUD shows coin only (excludes tray)
+        PachinkoState wState = new PachinkoState();
+        wState.mode = PachinkoState.Mode.NORMAL;
+        wState.coin = 250;
+        wState.tray = 750;
+        PachinkoEngine wEngine = new PachinkoEngine(
+                net.sabafly.slotmachine.slot.pachinko.PachinkoMachineType.ID, 3, wState, new SlotStats(), () -> 5
+        );
+        var wNormalLines = wEngine.getOverlayLines(10L);
+        assertTrue(wNormalLines.stream().filter(l -> l.id().equals("header")).allMatch(l -> l.text() == null),
+                "Wither normal mode must hide top header");
+        String wHud = wNormalLines.stream().filter(l -> l.id().equals("hud") && l.text() != null)
+                .map(l -> plain.serialize(l.text())).findFirst().orElse("");
+        assertTrue(wHud.contains("玉:250 "), "Wither HUD must show coin only, excluding tray: " + wHud);
+        assertFalse(wHud.contains("玉:1000"), "Wither HUD must not include tray in ball count: " + wHud);
+
+        // Wither ST mode keeps ST remaining header
+        wState.mode = PachinkoState.Mode.ST;
+        wState.stRemaining = 20;
+        String wStHeader = wEngine.getOverlayLines(10L).stream()
+                .filter(l -> l.id().equals("header") && l.text() != null)
+                .map(l -> plain.serialize(l.text())).findFirst().orElse("");
+        assertTrue(wStHeader.contains("残20"), "Wither ST mode must keep ST header: " + wStHeader);
+    }
 }
