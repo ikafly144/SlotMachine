@@ -1,0 +1,345 @@
+package net.sabafly.slotmachine.slot.mining;
+
+import net.kyori.adventure.key.Key;
+import net.sabafly.slotmachine.slot.MachineContext;
+import net.sabafly.slotmachine.slot.OverlayItem;
+import net.sabafly.slotmachine.slot.SlotStats;
+import net.sabafly.slotmachine.sound.SlotSound;
+import org.jetbrains.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Random;
+import java.util.Set;
+import java.util.function.BooleanSupplier;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class MiningPachinkoTest {
+
+    private static final class RecordingContext implements MachineContext {
+        final List<SlotSound> playedSounds = new ArrayList<>();
+        final List<SlotSound> startedBgms = new ArrayList<>();
+        final List<String> particles = new ArrayList<>();
+
+        @Override
+        public void playSound(SlotSound sound) {
+            playedSounds.add(sound);
+        }
+
+        @Override
+        public void playSound(SlotSound sound, int delayTicks, @Nullable Runnable onComplete) {
+            playedSounds.add(sound);
+            if (onComplete != null) onComplete.run();
+        }
+
+        @Override
+        public void playPlayerSound(Key soundKey, float volume, float pitch) {
+        }
+
+        @Override
+        public void startBgmLoop(SlotSound loopSound, int barDelayTicks, BooleanSupplier shouldContinue, @Nullable SlotSound endSound) {
+            startedBgms.add(loopSound);
+        }
+
+        @Override
+        public void requestLend() {
+        }
+
+        @Override
+        public void requestCashout() {
+        }
+
+        @Override
+        public void requestWithdraw() {
+        }
+
+        @Override
+        public void spawnParticle(String particleKey, double rightOffset, double upOffset, double forwardOffset, int count, double spread, double speed) {
+            particles.add(particleKey);
+        }
+    }
+
+    private MiningPachinkoEngine newEngine() {
+        MiningPachinkoState state = new MiningPachinkoState();
+        state.coin = 250;
+        state.lockedBallsPerMedal = 5;
+        return new MiningPachinkoEngine(
+                MiningPachinkoMachineType.ID,
+                3,
+                state,
+                new SlotStats(),
+                () -> 5
+        );
+    }
+
+    @Test
+    void specProbabilitiesAndDistributionsMatchLightMiddleLtDesign() {
+        Random rng = new Random(42L);
+
+        // 1. Deepslate RUSH: 30-spin ST at 1/26 (~69.2% continuation) + 70% Gold / 30% Diamond
+        int deepTrials = 4000;
+        int deepContinues = 0;
+        int goldCount = 0;
+        int diamondCount = 0;
+        for (int t = 0; t < deepTrials; t++) {
+            for (int s = 0; s < MiningPachinkoSpec.DEEPSLATE_ST_SPINS; s++) {
+                MiningPachinkoSpec.SpinResult r = MiningPachinkoSpec.drawSpin(rng, MiningPachinkoSpec.Mode.DEEPSLATE_RUSH);
+                if (r.jackpot()) {
+                    deepContinues++;
+                    if (r.bonusType() == MiningPachinkoSpec.BonusType.GOLD_RUSH_6R) {
+                        goldCount++;
+                        assertEquals(6, r.rounds());
+                        assertEquals(MiningPachinkoSpec.Mode.DEEPSLATE_RUSH, r.nextMode());
+                    } else if (r.bonusType() == MiningPachinkoSpec.BonusType.DIAMOND_RUSH_10R) {
+                        diamondCount++;
+                        assertEquals(10, r.rounds());
+                        assertEquals(MiningPachinkoSpec.Mode.NETHER_LT, r.nextMode());
+                    } else {
+                        fail("Unexpected Deepslate bonus type: " + r.bonusType());
+                    }
+                    break;
+                }
+            }
+        }
+        double deepRate = (double) deepContinues / deepTrials;
+        assertTrue(deepRate > 0.65 && deepRate < 0.74, "Deepslate continuation rate out of expected range: " + deepRate);
+        double diamondShare = (double) diamondCount / (goldCount + diamondCount);
+        assertTrue(diamondShare > 0.25 && diamondShare < 0.35, "Diamond Rush share out of expected range: " + diamondShare);
+
+        // 2. Nether LT: 50-spin ST at 1/24 (~88.1% continuation), ALL 10R
+        int ltTrials = 4000;
+        int ltContinues = 0;
+        for (int t = 0; t < ltTrials; t++) {
+            for (int s = 0; s < MiningPachinkoSpec.NETHER_LT_ST_SPINS; s++) {
+                MiningPachinkoSpec.SpinResult r = MiningPachinkoSpec.drawSpin(rng, MiningPachinkoSpec.Mode.NETHER_LT);
+                if (r.jackpot()) {
+                    ltContinues++;
+                    assertEquals(MiningPachinkoSpec.BonusType.NETHER_LT_10R, r.bonusType());
+                    assertEquals(10, r.rounds());
+                    assertEquals(MiningPachinkoSpec.Mode.NETHER_LT, r.nextMode());
+                    break;
+                }
+            }
+        }
+        double ltRate = (double) ltContinues / ltTrials;
+        assertTrue(ltRate > 0.85 && ltRate < 0.91, "Nether LT continuation rate out of expected range: " + ltRate);
+    }
+
+    @Test
+    void sakibareTriggersOnPocketEntryAndPickaxeMechanismGlints() {
+        MiningPachinkoEngine engine = newEngine();
+        engine.setDebug(true);
+        engine.setDebugForce(MiningPachinkoEngine.DebugForce.SAKIBARE_HIT);
+        engine.setSettingId(6); // highest heso entry rate
+        RecordingContext ctx = new RecordingContext();
+        Random rng = new Random(123L);
+
+        // Shoot left until a ball enters heso
+        engine.handleSeatInput(false, false, true, ctx);
+        boolean triggered = false;
+        for (long tick = 0; tick < 600; tick++) {
+            engine.tickWithRandom(tick, rng, ctx);
+            if (ctx.playedSounds.contains(SlotSound.MINING_SAKIBARE)) {
+                triggered = true;
+                MiningPachinkoState snap = engine.getStateSnapshot();
+                assertTrue(snap.sakibareFlashTicks > 0, "Sakibare flash should be active on pocket entry");
+                List<OverlayItem> items = engine.getOverlayItems(tick);
+                assertTrue(items.stream().anyMatch(i -> i.id().equals("pickaxe_mech") && i.glint()),
+                        "3D pickaxe mechanism should glint on Sakibare");
+                break;
+            }
+        }
+        assertTrue(triggered, "Sakibare should trigger upon heso entry");
+    }
+
+    @Test
+    void pseudo3AndDiamondRushPromoteToNetherLt() {
+        MiningPachinkoEngine engine = newEngine();
+        MiningPachinkoState s = engine.getStateSnapshot();
+        assertEquals(MiningPachinkoSpec.Mode.OVERWORLD_NORMAL, s.mode);
+
+        // Inject a forced DIAMOND_LT_10R reserve directly in DEEPSLATE_RUSH via JSON state
+        MiningPachinkoState seeded = new MiningPachinkoState();
+        seeded.coin = 250;
+        seeded.lockedBallsPerMedal = 5;
+        seeded.mode = MiningPachinkoSpec.Mode.DEEPSLATE_RUSH;
+        seeded.stRemaining = 25;
+        seeded.depthY = -42;
+        seeded.denchuReserves.add(new MiningPachinkoStaging.ReserveEntry(
+                true, true, MiningPachinkoSpec.BonusType.DIAMOND_RUSH_10R,
+                MiningPachinkoStaging.ReserveColor.RAINBOW, true, 3,
+                MiningPachinkoSpec.PickaxeTier.NETHERITE, MiningPachinkoSpec.CaveBiome.NONE,
+                MiningPachinkoSpec.StructureReach.ANCIENT_CITY, MiningPachinkoSpec.OreResult.DIAMOND,
+                true, false, 7, MiningPachinkoSpec.Mode.DEEPSLATE_RUSH
+        ));
+
+        MiningPachinkoEngine rushEngine = new MiningPachinkoEngine(
+                MiningPachinkoMachineType.ID, 3, seeded, new SlotStats(), () -> 5
+        );
+        RecordingContext ctx = new RecordingContext();
+        Random rng = new Random(7L);
+
+        int pseudoCountSeen = 0;
+        Set<MiningPachinkoState.Phase> visited = EnumSet.noneOf(MiningPachinkoState.Phase.class);
+        MiningPachinkoState.Phase prev = MiningPachinkoState.Phase.IDLE;
+
+        for (long tick = 0; tick < 2500; tick++) {
+            rushEngine.tickWithRandom(tick, rng, ctx);
+            MiningPachinkoState cur = rushEngine.getStateSnapshot();
+            visited.add(cur.phase);
+            if (cur.phase == MiningPachinkoState.Phase.PSEUDO_CONTINUE && prev != MiningPachinkoState.Phase.PSEUDO_CONTINUE) {
+                pseudoCountSeen++;
+            }
+            if (cur.phase == MiningPachinkoState.Phase.PUSH_CHANCE) {
+                // Click push button
+                rushEngine.handleClick(45, 65, false, tick * 50, ctx);
+            }
+            prev = cur.phase;
+            if (cur.mode == MiningPachinkoSpec.Mode.NETHER_LT && cur.phase == MiningPachinkoState.Phase.IDLE) {
+                break;
+            }
+        }
+
+        MiningPachinkoState end = rushEngine.getStateSnapshot();
+        assertEquals(3, pseudoCountSeen, "Should step through all 3 pseudo-continuous steps");
+        assertTrue(visited.contains(MiningPachinkoState.Phase.STRUCTURE_SP), "Should visit STRUCTURE_SP");
+        assertTrue(visited.contains(MiningPachinkoState.Phase.BONUS_JUDGE), "Should visit BONUS_JUDGE");
+        assertTrue(visited.contains(MiningPachinkoState.Phase.LT_PROMOTE), "Should visit LT_PROMOTE");
+        assertEquals(MiningPachinkoSpec.Mode.NETHER_LT, end.mode, "Should promote to NETHER_LT");
+        assertEquals(MiningPachinkoSpec.NETHER_LT_ST_SPINS, end.stRemaining);
+        assertTrue(ctx.startedBgms.contains(SlotSound.MINING_NETHER_LT_BGM), "Should start Nether LT BGM");
+    }
+
+    @Test
+    void tntExplosionRevivalTurnsMissIntoJackpot() {
+        MiningPachinkoState seeded = new MiningPachinkoState();
+        seeded.coin = 250;
+        seeded.lockedBallsPerMedal = 5;
+        seeded.hesoReserves.add(new MiningPachinkoStaging.ReserveEntry(
+                true, true, MiningPachinkoSpec.BonusType.RUSH_ENTRY_4R,
+                MiningPachinkoStaging.ReserveColor.RED, false, 1,
+                MiningPachinkoSpec.PickaxeTier.DIAMOND, MiningPachinkoSpec.CaveBiome.AMETHYST_GEODE,
+                MiningPachinkoSpec.StructureReach.MINESHAFT, MiningPachinkoSpec.OreResult.DIAMOND,
+                false, true, 7, MiningPachinkoSpec.Mode.OVERWORLD_NORMAL
+        ));
+
+        MiningPachinkoEngine engine = new MiningPachinkoEngine(
+                MiningPachinkoMachineType.ID, 3, seeded, new SlotStats(), () -> 5
+        );
+        RecordingContext ctx = new RecordingContext();
+        Random rng = new Random(99L);
+
+        boolean sawTntOverlay = false;
+        boolean sawTntPhase = false;
+        for (long tick = 0; tick < 1500; tick++) {
+            engine.tickWithRandom(tick, rng, ctx);
+            MiningPachinkoState cur = engine.getStateSnapshot();
+            if (cur.phase == MiningPachinkoState.Phase.TNT_REVIVAL) {
+                sawTntPhase = true;
+                if (engine.getOverlayItems(tick).stream().anyMatch(i -> i.id().equals("tnt_revival"))) {
+                    sawTntOverlay = true;
+                }
+            }
+            if (cur.mode == MiningPachinkoSpec.Mode.DEEPSLATE_RUSH && cur.phase == MiningPachinkoState.Phase.IDLE) {
+                break;
+            }
+        }
+
+        MiningPachinkoState end = engine.getStateSnapshot();
+        assertTrue(sawTntPhase, "Should enter TNT_REVIVAL phase");
+        assertTrue(sawTntOverlay, "Should display 3D TNT overlay item before explosion");
+        assertTrue(ctx.playedSounds.contains(SlotSound.MINING_TNT_EXPLODE), "Should play TNT explosion sound");
+        assertTrue(ctx.particles.contains("explosion_emitter"), "Should spawn explosion particles");
+        assertEquals(MiningPachinkoSpec.Mode.DEEPSLATE_RUSH, end.mode, "Should enter DEEPSLATE_RUSH after revival jackpot");
+    }
+
+    @Test
+    void rushResultTntRevivalRescuesEndingRush() {
+        MiningPachinkoState seeded = new MiningPachinkoState();
+        seeded.coin = 250;
+        seeded.lockedBallsPerMedal = 5;
+        seeded.mode = MiningPachinkoSpec.Mode.DEEPSLATE_RUSH;
+        seeded.stRemaining = 1;
+        seeded.rushStreak = 2;
+        seeded.denchuReserves.add(new MiningPachinkoStaging.ReserveEntry(
+                false, false, MiningPachinkoSpec.BonusType.NONE,
+                MiningPachinkoStaging.ReserveColor.WHITE, false, 0,
+                MiningPachinkoSpec.PickaxeTier.IRON, MiningPachinkoSpec.CaveBiome.NONE,
+                MiningPachinkoSpec.StructureReach.NONE, MiningPachinkoSpec.OreResult.STONE,
+                false, false, 3, MiningPachinkoSpec.Mode.DEEPSLATE_RUSH
+        ));
+
+        MiningPachinkoEngine engine = new MiningPachinkoEngine(
+                MiningPachinkoMachineType.ID, 3, seeded, new SlotStats(), () -> 5
+        );
+        engine.setDebug(true);
+        engine.setDebugForce(MiningPachinkoEngine.DebugForce.RESULT_TNT_REVIVAL);
+
+        RecordingContext ctx = new RecordingContext();
+        Random rng = new Random(11L);
+        boolean sawResult = false;
+        boolean sawTnt = false;
+        for (long tick = 0; tick < 2500; tick++) {
+            engine.tickWithRandom(tick, rng, ctx);
+            MiningPachinkoState cur = engine.getStateSnapshot();
+            if (cur.phase == MiningPachinkoState.Phase.RUSH_RESULT) sawResult = true;
+            if (cur.phase == MiningPachinkoState.Phase.TNT_REVIVAL) sawTnt = true;
+            if (cur.mode == MiningPachinkoSpec.Mode.NETHER_LT && cur.phase == MiningPachinkoState.Phase.IDLE) {
+                break;
+            }
+        }
+
+        assertTrue(sawResult, "Should enter RUSH_RESULT first");
+        assertTrue(sawTnt, "Should trigger TNT revival from RUSH_RESULT");
+        assertEquals(MiningPachinkoSpec.Mode.NETHER_LT, engine.getStateSnapshot().mode,
+                "Deepslate result TNT revival should upgrade to NETHER_LT");
+    }
+
+    @Test
+    void stateJsonRoundTripAndAllPhasesRenderCleanly() {
+        MiningPachinkoState original = new MiningPachinkoState();
+        original.mode = MiningPachinkoSpec.Mode.DEEPSLATE_RUSH;
+        original.stRemaining = 18;
+        original.depthY = -48;
+        original.activeBiome = MiningPachinkoSpec.CaveBiome.AMETHYST_GEODE;
+        original.biomeRemainingSpins = 3;
+        original.currentPickaxe = MiningPachinkoSpec.PickaxeTier.DIAMOND;
+
+        String json = original.toJson();
+        MiningPachinkoState restored = MiningPachinkoState.fromJson(json);
+        assertEquals(MiningPachinkoSpec.Mode.DEEPSLATE_RUSH, restored.mode);
+        assertEquals(18, restored.stRemaining);
+        assertEquals(-48, restored.depthY);
+        assertEquals(MiningPachinkoSpec.CaveBiome.AMETHYST_GEODE, restored.activeBiome);
+        assertEquals(MiningPachinkoSpec.PickaxeTier.DIAMOND, restored.currentPickaxe);
+
+        // Corrupted JSON falls back cleanly
+        assertNotNull(MiningPachinkoState.fromJson("{broken"));
+
+        // Render every mode x phase without throwing
+        MiningPachinkoRenderer renderer = new MiningPachinkoRenderer();
+        for (MiningPachinkoSpec.Mode mode : MiningPachinkoSpec.Mode.values()) {
+            for (MiningPachinkoState.Phase phase : MiningPachinkoState.Phase.values()) {
+                MiningPachinkoState st = new MiningPachinkoState();
+                st.mode = mode;
+                st.phase = phase;
+                st.phaseTicks = 22;
+                st.currentStructure = MiningPachinkoSpec.StructureReach.ANCIENT_CITY;
+                st.activeBiome = MiningPachinkoSpec.CaveBiome.AMETHYST_GEODE;
+                st.biomeRemainingSpins = 2;
+                st.sakibareFlashTicks = 15;
+                st.tntExplosionFlashTicks = 10;
+                st.jackpotBonusType = MiningPachinkoSpec.BonusType.DIAMOND_RUSH_10R;
+                MiningPachinkoEngine eng = new MiningPachinkoEngine(
+                        MiningPachinkoMachineType.ID, 3, st, new SlotStats(), () -> 5
+                );
+                byte[] bytes = assertDoesNotThrow(() -> renderer.render(eng, 42L, -1, -1));
+                assertEquals(128 * 128, bytes.length);
+                assertFalse(eng.getOverlayItems(42L).isEmpty(), "Pickaxe 3D overlay should always be present");
+            }
+        }
+    }
+}
