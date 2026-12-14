@@ -31,10 +31,12 @@ public class MiningPachinkoState {
     public enum Phase {
         IDLE,
         MINING_SPIN,
+        ORE_MINE,
         PSEUDO_CONTINUE,
         REACH_ANNOUNCE,
         STRUCTURE_SP,
         PUSH_CHANCE,
+        REACH_REVEAL,
         MISS_DWELL,
         TNT_REVIVAL,
         BONUS_JUDGE,
@@ -98,6 +100,8 @@ public class MiningPachinkoState {
     public boolean currentSpinTntRevival = false;
     public boolean currentSpinHasPush = false;
     public int currentReachDigit = 7;
+    public int revealDigit = 7;
+    public boolean revealWin = false;
 
     // Pseudo-continuous (疑似連)
     public int pseudoStep = 0;
@@ -170,6 +174,8 @@ public class MiningPachinkoState {
         c.currentSpinTntRevival = currentSpinTntRevival;
         c.currentSpinHasPush = currentSpinHasPush;
         c.currentReachDigit = currentReachDigit;
+        c.revealDigit = revealDigit;
+        c.revealWin = revealWin;
         c.pseudoStep = pseudoStep;
         c.pseudoTarget = pseudoTarget;
         c.sakibareFlashTicks = sakibareFlashTicks;
@@ -279,6 +285,7 @@ public class MiningPachinkoState {
         if (reelStopElapsed == null || reelStopElapsed.length != 3) reelStopElapsed = new int[]{0, 0, 0};
         if (reelStopDuration == null || reelStopDuration.length != 3) reelStopDuration = new int[]{10, 12, 10};
         if (currentReachDigit < 1 || currentReachDigit > 9) currentReachDigit = 7;
+        if (revealDigit < 1 || revealDigit > 9) revealDigit = 7;
         if (pseudoStep < 0) pseudoStep = 0;
         if (pseudoTarget < 0 || pseudoTarget > 3) pseudoTarget = 0;
         if (biomeRemainingSpins < 0) biomeRemainingSpins = 0;

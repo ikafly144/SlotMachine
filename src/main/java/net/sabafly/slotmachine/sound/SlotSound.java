@@ -340,11 +340,10 @@ public class SlotSound {
     private static final Key ANVIL_LAND = Key.key("block.anvil.land");
 
     public static final SlotSound MINING_SAKIBARE = new SlotSound(List.of(
-            new Note(NOTE_BASEDRUM, 0.8f, 0, 1.3f),
-            new Note(NOTE_BELL, 1.414214f, 0, 1.3f),
-            new Note(NOTE_BELL, 1.781797f, 2, 1.3f),
-            new Note(NOTE_BELL, 2.0f, 2, 1.4f),
-            new Note(FIREWORK_BLAST, 1.25f, 1, 0.9f)
+            new Note(ANVIL_LAND, 0.72f, 0, 1.25f),
+            new Note(NOTE_BELL, 1.781797f, 1, 1.35f),
+            new Note(AMETHYST_CHIME, 1.50f, 2, 1.35f),
+            new Note(NOTE_BELL, 2.0f, 3, 1.45f)
     ));
 
     public static final SlotSound MINING_DIG_HIT = new SlotSound(List.of(

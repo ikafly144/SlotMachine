@@ -684,7 +684,7 @@ class MiningPachinkoTest {
             assertEquals(MiningPachinkoEngine.MECH_PIVOT_Y, recoveredY, 1e-9, "Mech handle pivot Y must stay invariant");
         }
 
-        // 2. PUSH miss uses longer breathing dwell (>= 24 ticks) before returning to IDLE
+        // 2. PUSH miss enters Eva-style REACH_REVEAL then dwells >= 24 ticks in MISS_DWELL before IDLE
         MiningPachinkoState pushMiss = new MiningPachinkoState();
         pushMiss.phase = MiningPachinkoState.Phase.PUSH_CHANCE;
         pushMiss.currentSpinJackpot = false;
@@ -696,14 +696,21 @@ class MiningPachinkoTest {
         RecordingContext ctx = new RecordingContext();
         Random rng = new Random(55L);
         pushEngine.handleClick(45, 65, false, 100L, ctx);
-        assertEquals(MiningPachinkoState.Phase.MISS_DWELL, pushEngine.getStateSnapshot().phase);
+        assertEquals(MiningPachinkoState.Phase.REACH_REVEAL, pushEngine.getStateSnapshot().phase);
+        assertFalse(pushEngine.getStateSnapshot().revealWin);
+        int tickClock = 0;
+        while (pushEngine.getStateSnapshot().phase == MiningPachinkoState.Phase.REACH_REVEAL && tickClock < 60) {
+            pushEngine.tickWithRandom(tickClock++, rng, ctx);
+        }
+        assertEquals(MiningPachinkoState.Phase.MISS_DWELL, pushEngine.getStateSnapshot().phase,
+                "REACH_REVEAL miss should transition to MISS_DWELL");
         for (int t = 0; t < 24; t++) {
-            pushEngine.tickWithRandom(t, rng, ctx);
+            pushEngine.tickWithRandom(tickClock++, rng, ctx);
             assertEquals(MiningPachinkoState.Phase.MISS_DWELL, pushEngine.getStateSnapshot().phase,
                     "PUSH miss should dwell at least 24 ticks for player comprehension (tick " + t + ")");
         }
-        for (int t = 24; t < 35; t++) {
-            pushEngine.tickWithRandom(t, rng, ctx);
+        for (int t = 0; t < 12; t++) {
+            pushEngine.tickWithRandom(tickClock++, rng, ctx);
         }
         assertEquals(MiningPachinkoState.Phase.IDLE, pushEngine.getStateSnapshot().phase,
                 "PUSH miss should return to IDLE after dwell completes");
@@ -816,6 +823,94 @@ class MiningPachinkoTest {
             assertNotNull(MinecraftAssetCache.getStructure(MiningPachinkoSpec.StructureReach.RUINED_PORTAL));
         } finally {
             MinecraftAssetCache.resetForTest();
+        }
+    }
+
+    @Test
+    void sakibareHasNoTextCracksAreMonotonicOreMiningAnd3StageStructuresWork() {
+        // 1. Sakibare must NOT display text callout (audio + particles + LED/glint only)
+        MiningPachinkoState sakiState = new MiningPachinkoState();
+        sakiState.sakibareFlashTicks = 25;
+        MiningPachinkoEngine sakiEngine = new MiningPachinkoEngine(
+                MiningPachinkoMachineType.ID, 3, sakiState, new SlotStats(), () -> 5
+        );
+        PlainTextComponentSerializer plain = PlainTextComponentSerializer.plainText();
+        String sakiCallout = sakiEngine.getOverlayLines(10L).stream()
+                .filter(l -> l.id().equals("callout") && l.text() != null)
+                .map(l -> plain.serialize(l.text()))
+                .findFirst().orElse("");
+        assertFalse(sakiCallout.contains("先バレ"), "Sakibare should not show immersion-breaking text callout");
+
+        // 2. Crack stage progression is monotonically non-decreasing (never wraps back to 0)
+        MiningPachinkoState crackState = new MiningPachinkoState();
+        crackState.phase = MiningPachinkoState.Phase.MINING_SPIN;
+        int prevStage = -1;
+        for (int t = 0; t <= 60; t++) {
+            crackState.phaseTicks = t;
+            int stage = MiningPachinkoRenderer.computeCrackStage(crackState);
+            assertTrue(stage >= prevStage, "Crack stage must never wrap backward at tick " + t);
+            prevStage = stage;
+        }
+        assertEquals(4, prevStage, "Crack stage should reach and hold at max stage 4");
+
+        // 3. Non-reach spin with revealed ore enters ORE_MINE and mines the ore before MISS_DWELL
+        MiningPachinkoState oreState = new MiningPachinkoState();
+        oreState.coin = 250;
+        oreState.lockedBallsPerMedal = 5;
+        oreState.hesoReserves.add(new MiningPachinkoStaging.ReserveEntry(
+                false, false, MiningPachinkoSpec.BonusType.NONE,
+                MiningPachinkoStaging.ReserveColor.BLUE, false, 0,
+                MiningPachinkoSpec.PickaxeTier.IRON, MiningPachinkoSpec.CaveBiome.NONE,
+                MiningPachinkoSpec.StructureReach.NONE, MiningPachinkoSpec.OreResult.IRON,
+                false, false, 3, MiningPachinkoSpec.Mode.OVERWORLD_NORMAL
+        ));
+        MiningPachinkoEngine oreEngine = new MiningPachinkoEngine(
+                MiningPachinkoMachineType.ID, 3, oreState, new SlotStats(), () -> 5
+        );
+        RecordingContext oreCtx = new RecordingContext();
+        Random rng = new Random(19L);
+        boolean sawOreMine = false;
+        for (long t = 0; t < 160; t++) {
+            oreEngine.tickWithRandom(t, rng, oreCtx);
+            if (oreEngine.getStateSnapshot().phase == MiningPachinkoState.Phase.ORE_MINE) {
+                sawOreMine = true;
+            }
+        }
+        assertTrue(sawOreMine, "Revealed non-stone ore should enter ORE_MINE phase to dig the ore");
+        assertTrue(oreCtx.playedSounds.contains(SlotSound.MINING_ITEM_PICKUP), "ORE_MINE should play item pickup SE");
+        assertTrue(oreCtx.playedSounds.contains(SlotSound.MINING_XP_PICKUP), "ORE_MINE should play XP pickup SE");
+
+        // 4. All 3 structures render cleanly across all 3 conquest stages + REACH_REVEAL giant digit & reel return
+        MiningPachinkoRenderer renderer = new MiningPachinkoRenderer();
+        for (MiningPachinkoSpec.StructureReach struct : new MiningPachinkoSpec.StructureReach[]{
+                MiningPachinkoSpec.StructureReach.MINESHAFT,
+                MiningPachinkoSpec.StructureReach.RUINED_PORTAL,
+                MiningPachinkoSpec.StructureReach.ANCIENT_CITY
+        }) {
+            for (int tickMark : new int[]{4, 24, 46}) {
+                MiningPachinkoState st = new MiningPachinkoState();
+                st.phase = MiningPachinkoState.Phase.STRUCTURE_SP;
+                st.pickaxeDropTicks = 0;
+                st.phaseTicks = tickMark;
+                st.currentStructure = struct;
+                MiningPachinkoEngine eng = new MiningPachinkoEngine(
+                        MiningPachinkoMachineType.ID, 3, st, new SlotStats(), () -> 5
+                );
+                assertEquals(128 * 128, renderer.render(eng, tickMark, -1, -1).length);
+            }
+        }
+        for (boolean win : new boolean[]{true, false}) {
+            for (int t : new int[]{4, 20}) {
+                MiningPachinkoState rev = new MiningPachinkoState();
+                rev.phase = MiningPachinkoState.Phase.REACH_REVEAL;
+                rev.phaseTicks = t;
+                rev.revealWin = win;
+                rev.revealDigit = win ? 7 : 6;
+                MiningPachinkoEngine eng = new MiningPachinkoEngine(
+                        MiningPachinkoMachineType.ID, 3, rev, new SlotStats(), () -> 5
+                );
+                assertEquals(128 * 128, renderer.render(eng, t, -1, -1).length);
+            }
         }
     }
 }
