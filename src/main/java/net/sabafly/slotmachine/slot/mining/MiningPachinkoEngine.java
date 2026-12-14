@@ -462,7 +462,7 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
         boolean fastDigging = state.phase == MiningPachinkoState.Phase.JACKPOT_ROUND;
         boolean digging = fastDigging
                 || state.phase == MiningPachinkoState.Phase.MINING_SPIN
-                || state.phase == MiningPachinkoState.Phase.ORE_MINE
+                || (state.phase == MiningPachinkoState.Phase.ORE_MINE && state.tunnelAdvanceTicks == 0)
                 || (state.phase == MiningPachinkoState.Phase.STRUCTURE_SP && state.pickaxeDropTicks == 0)
                 || state.phase == MiningPachinkoState.Phase.PSEUDO_CONTINUE;
         double digSpeed = fastDigging ? 1.55 : 0.90;
@@ -1261,11 +1261,11 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
 
         if (state.reelStopped[0] && state.reelStopped[1] && state.reelStopped[2]) {
             context.playSound(SlotSound.MINING_BLOCK_BREAK);
-            startTunnelAdvance(10);
+            startTunnelAdvance(8);
             spawnBlockParticles(context, 10);
             state.pushMissDwell = false;
             if (state.currentOre != MiningPachinkoSpec.OreResult.STONE) {
-                // Wall broke revealing an ore block -> visibly mine the ore itself!
+                // Wall broke: step forward to the revealed ore first, then mine & collect it
                 state.phase = MiningPachinkoState.Phase.ORE_MINE;
                 state.phaseTicks = 0;
             } else {
@@ -1280,6 +1280,11 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
     }
 
     private void advanceOreMine(MachineContext context) {
+        if (state.tunnelAdvanceTicks > 0) {
+            // Finish stepping 1 block forward so the newly uncovered ore settles before mining begins
+            state.phaseTicks = 0;
+            return;
+        }
         if (state.phaseTicks == 4 || state.phaseTicks == 10) {
             context.playSound(SlotSound.MINING_DIG_HIT);
             spawnBlockParticles(context, 6);
@@ -1289,6 +1294,8 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
             context.playSound(SlotSound.MINING_ITEM_PICKUP);
             context.playSound(SlotSound.MINING_XP_PICKUP);
             spawnEdgeParticle(context, "crit", 8, 0.14, 0.04);
+            // Ore has been mined and collected: clear it so the next block zooming in is clean stone/deepslate
+            state.currentOre = MiningPachinkoSpec.OreResult.STONE;
             startTunnelAdvance(8);
             state.phase = MiningPachinkoState.Phase.MISS_DWELL;
             state.phaseTicks = 0;

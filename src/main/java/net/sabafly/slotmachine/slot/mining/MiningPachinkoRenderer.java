@@ -505,9 +505,8 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
             g.fillRect(bx, by, size, size);
         }
 
-        // Ore sprite overlay when revealed (including active ORE_MINE digging!)
+        // Ore sprite overlay while mining the ore or during jackpot/TNT reveal (never lingers in MISS_DWELL)
         boolean showOre = s.phase == MiningPachinkoState.Phase.ORE_MINE
-                || s.phase == MiningPachinkoState.Phase.MISS_DWELL
                 || s.phase == MiningPachinkoState.Phase.JACKPOT_INTRO
                 || s.phase == MiningPachinkoState.Phase.JACKPOT_ROUND
                 || s.phase == MiningPachinkoState.Phase.JACKPOT_END
@@ -554,7 +553,9 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
                 int expected = (s.mode == MiningPachinkoSpec.Mode.NETHER_LT) ? 22 : 32;
                 yield Math.max(0, Math.min(4, (s.phaseTicks * 5) / expected));
             }
-            case ORE_MINE -> Math.max(0, Math.min(4, (s.phaseTicks * 5) / Math.max(1, MiningPachinkoEngine.ORE_MINE_TICKS)));
+            case ORE_MINE -> s.tunnelAdvanceTicks > 0
+                    ? -1
+                    : Math.max(0, Math.min(4, (s.phaseTicks * 5) / Math.max(1, MiningPachinkoEngine.ORE_MINE_TICKS)));
             case REACH_ANNOUNCE -> Math.max(2, Math.min(4, 2 + (s.phaseTicks * 3) / 24));
             case STRUCTURE_SP -> {
                 if (s.pickaxeDropTicks > 0) {

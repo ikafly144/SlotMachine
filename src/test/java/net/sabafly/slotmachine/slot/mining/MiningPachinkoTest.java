@@ -879,6 +879,13 @@ class MiningPachinkoTest {
         assertTrue(sawOreMine, "Revealed non-stone ore should enter ORE_MINE phase to dig the ore");
         assertTrue(oreCtx.playedSounds.contains(SlotSound.MINING_ITEM_PICKUP), "ORE_MINE should play item pickup SE");
         assertTrue(oreCtx.playedSounds.contains(SlotSound.MINING_XP_PICKUP), "ORE_MINE should play XP pickup SE");
+        assertEquals(MiningPachinkoSpec.OreResult.STONE, oreEngine.getStateSnapshot().currentOre,
+                "Collected ore must be cleared to STONE so it does not linger on the next block");
+        MiningPachinkoState approachingOre = new MiningPachinkoState();
+        approachingOre.phase = MiningPachinkoState.Phase.ORE_MINE;
+        approachingOre.tunnelAdvanceTicks = 5;
+        assertEquals(-1, MiningPachinkoRenderer.computeCrackStage(approachingOre),
+                "Approaching ore should not show cracks while tunnel is still stepping forward");
 
         // 4. All 3 structures render cleanly across all 3 conquest stages + REACH_REVEAL giant digit & reel return
         MiningPachinkoRenderer renderer = new MiningPachinkoRenderer();
