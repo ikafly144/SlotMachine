@@ -3,6 +3,7 @@
 package net.sabafly.slotmachine.slot.pachinko;
 
 import net.kyori.adventure.key.Key;
+import net.sabafly.slotmachine.config.MessageService;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -62,6 +63,7 @@ public class PachinkoEngine implements SlotMachineEngine {
 
     private final Key typeId;
     private final IntSupplier ballsPerMedalSupplier;
+    private final @Nullable MessageService messages;
     private final PachinkoBallAnimator animator = new PachinkoBallAnimator();
     private final PachinkoState state;
     private final SlotStats stats;
@@ -102,11 +104,23 @@ public class PachinkoEngine implements SlotMachineEngine {
             SlotStats stats,
             IntSupplier ballsPerMedalSupplier
     ) {
+        this(typeId, settingId, state, stats, ballsPerMedalSupplier, null);
+    }
+
+    public PachinkoEngine(
+            Key typeId,
+            int settingId,
+            PachinkoState state,
+            SlotStats stats,
+            IntSupplier ballsPerMedalSupplier,
+            @Nullable MessageService messages
+    ) {
         this.typeId = typeId;
         this.settingId = PachinkoSpec.clampSetting(settingId);
         this.state = state;
         this.stats = stats;
         this.ballsPerMedalSupplier = ballsPerMedalSupplier;
+        this.messages = messages;
         if ((state.coin > 0 || state.tray > 0 || state.payOut > 0) && state.lockedBallsPerMedal <= 0) {
             state.lockedBallsPerMedal = Math.max(1, ballsPerMedalSupplier.getAsInt());
         }
@@ -234,6 +248,10 @@ public class PachinkoEngine implements SlotMachineEngine {
         };
     }
 
+    private String overlayMsg(String key, String fallback) {
+        return messages != null ? messages.getRaw(key) : fallback;
+    }
+
     @Override
     public synchronized List<OverlayLine> getOverlayLines(long tick) {
         List<OverlayLine> lines = new ArrayList<>(3);
@@ -260,14 +278,16 @@ public class PachinkoEngine implements SlotMachineEngine {
                     isBig ? NamedTextColor.AQUA : NamedTextColor.GOLD, TextDecoration.BOLD);
             headerBg = isBig ? 0xAA4C1D95 : 0xAA7F1D1D;
         } else if (state.mode == PachinkoState.Mode.ST) {
-            String streak = state.rushStreak > 0 ? " [" + state.rushStreak + "連]" : "";
+            String streakSuffix = overlayMsg("overlay.pachinko-streak-suffix", "連");
+            String remPrefix = overlayMsg("overlay.pachinko-remaining-prefix", "残");
+            String streak = state.rushStreak > 0 ? " [" + state.rushStreak + streakSuffix + "]" : "";
             if (state.stRemaining > 0 && state.stRemaining <= PachinkoSpec.ST_LAST_TENSION_SPINS) {
                 boolean flash = ((tick / 3) % 2 == 0);
                 headerText = Component.text("⚠ " + state.stRemaining + streak,
                         flash ? NamedTextColor.RED : NamedTextColor.GOLD, TextDecoration.BOLD);
                 headerBg = flash ? 0xCC7F1D1D : 0xCC450A0A;
             } else {
-                headerText = Component.text("残" + state.stRemaining + streak,
+                headerText = Component.text(remPrefix + state.stRemaining + streak,
                         NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD);
                 headerBg = 0xAA3B0764;
             }
@@ -304,7 +324,7 @@ public class PachinkoEngine implements SlotMachineEngine {
                     NamedTextColor col = highStreak
                             ? (((tick / 2) % 2 == 0) ? NamedTextColor.AQUA : NamedTextColor.GOLD)
                             : NamedTextColor.GOLD;
-                    calloutText = Component.text(state.rushStreak + "連", col, TextDecoration.BOLD);
+                    calloutText = Component.text(state.rushStreak + overlayMsg("overlay.pachinko-streak-suffix", "連"), col, TextDecoration.BOLD);
                     calloutBg = highStreak ? 0xDD4C1D95 : 0xDD92400E;
                     calloutScale = 0.40f;
                     calloutUp = -0.14;
@@ -313,7 +333,7 @@ public class PachinkoEngine implements SlotMachineEngine {
                     int streak = Math.max(1, state.rushStreak);
                     boolean runout = streak <= 1;
                     String payoutStr = String.format("%,d", state.rushTotalPayout);
-                    calloutText = Component.text(streak + "連", runout ? NamedTextColor.GRAY : NamedTextColor.GOLD, TextDecoration.BOLD)
+                    calloutText = Component.text(streak + overlayMsg("overlay.pachinko-streak-suffix", "連"), runout ? NamedTextColor.GRAY : NamedTextColor.GOLD, TextDecoration.BOLD)
                             .append(Component.newline())
                             .append(Component.text("+" + payoutStr, runout ? NamedTextColor.WHITE : NamedTextColor.YELLOW, TextDecoration.BOLD));
                     calloutBg = runout ? 0xCC18181B : 0xCC4C1D95;
@@ -355,17 +375,19 @@ public class PachinkoEngine implements SlotMachineEngine {
         lines.add(new OverlayLine("callout", -0.05, calloutUp, 0.055, calloutScale, calloutBg, true, calloutText));
 
         // 3. Compact bottom HUD (2 lanes: LEFT / RIGHT)
-        String laneLabel = state.shootLane == PachinkoState.ShootLane.RIGHT ? "右" : "左";
+        String laneLabel = state.shootLane == PachinkoState.ShootLane.RIGHT
+                ? overlayMsg("overlay.pachinko-lane-right", "右")
+                : overlayMsg("overlay.pachinko-lane-left", "左");
         NamedTextColor laneColor = state.shootLane == PachinkoState.ShootLane.RIGHT
                 ? NamedTextColor.RED : NamedTextColor.AQUA;
-        Component hudLine1 = Component.text("玉:" + state.coin + " ", NamedTextColor.WHITE, TextDecoration.BOLD)
+        Component hudLine1 = Component.text(overlayMsg("overlay.pachinko-balls-prefix", "玉:") + state.coin + " ", NamedTextColor.WHITE, TextDecoration.BOLD)
                 .append(Component.text("[" + laneLabel + "]", laneColor, TextDecoration.BOLD))
                 .append(state.shooting
                         ? Component.text(" ●", NamedTextColor.GREEN, TextDecoration.BOLD)
                         : Component.empty());
         Component hudLine2 = state.seated
                 ? Component.text("[A/D] [SPACE] [SHIFT]", NamedTextColor.GRAY)
-                : Component.text("右クリックで着席", NamedTextColor.GRAY);
+                : Component.text(overlayMsg("overlay.pachinko-seat-prompt", "右クリックで着席"), NamedTextColor.GRAY);
         lines.add(new OverlayLine("hud", -0.05, -0.44, 0.04, 0.18f, 0x880F172A, true,
                 hudLine1.append(Component.newline()).append(hudLine2)));
 

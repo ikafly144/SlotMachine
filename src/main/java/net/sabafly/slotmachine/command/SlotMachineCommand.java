@@ -291,9 +291,9 @@ public class SlotMachineCommand {
                                                 Placeholder.unparsed("count", String.valueOf(all.size()))));
                                         for (var entry : all) {
                                             var rec = entry.record();
-                                            Component status = entry.loaded()
-                                                    ? Component.text(" [Loaded]", NamedTextColor.GREEN)
-                                                    : Component.text(" [Unloaded]", NamedTextColor.DARK_GRAY);
+                                            Component status = messages.get(sender, entry.loaded()
+                                                    ? "command.machine-list-status-loaded"
+                                                    : "command.machine-list-status-unloaded");
                                             sender.sendMessage(messages.get(sender, "command.machine-list-entry",
                                                     Placeholder.unparsed("id", rec.id().toString()),
                                                     Placeholder.unparsed("type", rec.machineType().asString()),

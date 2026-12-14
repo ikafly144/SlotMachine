@@ -3,6 +3,7 @@
 package net.sabafly.slotmachine.slot.illusion;
 
 import net.kyori.adventure.key.Key;
+import net.sabafly.slotmachine.config.MessageService;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.sabafly.slotmachine.slot.CashoutResult;
@@ -43,6 +44,7 @@ public class IllusionEngine implements SlotMachineEngine {
     private final Reel[] reels;
     private final IllusionRamData ram;
     private final SlotStats stats;
+    private final @Nullable MessageService messages;
 
     private int settingId;
     private SlotStatus status = SlotStatus.IDLE;
@@ -73,7 +75,17 @@ public class IllusionEngine implements SlotMachineEngine {
     }
 
     public IllusionEngine(IllusionVariant variant, int settingId, IllusionRamData ram, SlotStats stats) {
-        this(variant.typeId(), variant, variant.wheelSet(), variant.settingSet(), settingId, ram, stats);
+        this(variant, settingId, ram, stats, null);
+    }
+
+    public IllusionEngine(
+            IllusionVariant variant,
+            int settingId,
+            IllusionRamData ram,
+            SlotStats stats,
+            @Nullable MessageService messages
+    ) {
+        this(variant.typeId(), variant, variant.wheelSet(), variant.settingSet(), settingId, ram, stats, messages);
     }
 
     public IllusionEngine(
@@ -84,7 +96,7 @@ public class IllusionEngine implements SlotMachineEngine {
             IllusionRamData ram,
             SlotStats stats
     ) {
-        this(typeId, IllusionVariant.fromTypeId(typeId), wheelSet, settingSet, settingId, ram, stats);
+        this(typeId, IllusionVariant.fromTypeId(typeId), wheelSet, settingSet, settingId, ram, stats, null);
     }
 
     private IllusionEngine(
@@ -94,7 +106,8 @@ public class IllusionEngine implements SlotMachineEngine {
             SettingSet settingSet,
             int settingId,
             IllusionRamData ram,
-            SlotStats stats
+            SlotStats stats,
+            @Nullable MessageService messages
     ) {
         this.typeId = typeId;
         this.variant = variant;
@@ -103,6 +116,7 @@ public class IllusionEngine implements SlotMachineEngine {
         this.settingId = Math.max(1, Math.min(settingSet.size(), settingId));
         this.ram = ram;
         this.stats = stats;
+        this.messages = messages;
         this.activeSpinBet = (ram.lastBet >= 1 && ram.lastBet <= 3) ? ram.lastBet : 3;
         if (ram.savedReelIndices != null && ram.savedReelIndices.length == 3) {
             this.reels = new Reel[]{
@@ -267,7 +281,8 @@ public class IllusionEngine implements SlotMachineEngine {
         if (!seated) {
             return List.of(new OverlayLine("hud", 0.0, -0.45, 0.04, 0.16f, 0x00000000, false, null));
         }
-        Component hint = Component.text("Space:MAX BET/停止  W:レバー  A/S/D:停止  Shift:離席", NamedTextColor.GRAY);
+        String hintText = messages != null ? messages.getRaw("overlay.illusion-controls") : "Space:MAX BET/Stop  W:Lever  A/S/D:Stop  Shift:Leave";
+        Component hint = Component.text(hintText, NamedTextColor.GRAY);
         return List.of(new OverlayLine("hud", 0.0, -0.45, 0.04, 0.16f, 0x880F172A, true, hint));
     }
 

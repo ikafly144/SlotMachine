@@ -3,6 +3,7 @@
 package net.sabafly.slotmachine.slot.pachinko;
 
 import net.kyori.adventure.key.Key;
+import net.sabafly.slotmachine.config.MessageService;
 import net.sabafly.slotmachine.slot.SlotMachineEngine;
 import net.sabafly.slotmachine.slot.SlotMachineRenderer;
 import net.sabafly.slotmachine.slot.SlotMachineType;
@@ -16,10 +17,16 @@ public class PachinkoMachineType implements SlotMachineType {
     public static final Key LEGACY_ID = Key.key("slotmachine", "pachinko");
 
     private final IntSupplier ballsPerMedalSupplier;
+    private final @Nullable MessageService messages;
     private final PachinkoScreenRenderer renderer = new PachinkoScreenRenderer();
 
     public PachinkoMachineType(IntSupplier ballsPerMedalSupplier) {
+        this(ballsPerMedalSupplier, null);
+    }
+
+    public PachinkoMachineType(IntSupplier ballsPerMedalSupplier, @Nullable MessageService messages) {
         this.ballsPerMedalSupplier = ballsPerMedalSupplier;
+        this.messages = messages;
     }
 
     @Override
@@ -60,7 +67,8 @@ public class PachinkoMachineType implements SlotMachineType {
                 settingId,
                 state,
                 stats != null ? stats : new SlotStats(),
-                ballsPerMedalSupplier
+                ballsPerMedalSupplier,
+                messages
         );
     }
 

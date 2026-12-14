@@ -93,16 +93,16 @@ public final class SlotMachine extends JavaPlugin {
         }
 
         this.machineRegistry = new SlotMachineRegistry();
-        this.machineRegistry.register(new IllusionMachineType());
-        this.machineRegistry.register(new IllusionMachineType(IllusionVariant.MY_ILLUSION_V));
-        this.machineRegistry.register(new IllusionMachineType(IllusionVariant.FUNKY_ILLUSION_2));
+        this.machineRegistry.register(new IllusionMachineType(messageService));
+        this.machineRegistry.register(new IllusionMachineType(IllusionVariant.MY_ILLUSION_V, messageService));
+        this.machineRegistry.register(new IllusionMachineType(IllusionVariant.FUNKY_ILLUSION_2, messageService));
         // Legacy DB compatibility aliases for pre-rebrand machine IDs
         this.machineRegistry.registerAlias(net.kyori.adventure.key.Key.key("slotmachine", "juggler"), IllusionVariant.CLASSIC.typeId());
         this.machineRegistry.registerAlias(net.kyori.adventure.key.Key.key("slotmachine", "my_juggler_v"), IllusionVariant.MY_ILLUSION_V.typeId());
         this.machineRegistry.registerAlias(net.kyori.adventure.key.Key.key("slotmachine", "funky_juggler_2"), IllusionVariant.FUNKY_ILLUSION_2.typeId());
-        this.machineRegistry.register(new PachinkoMachineType(() -> config.pachinko.ballsPerMedal));
+        this.machineRegistry.register(new PachinkoMachineType(() -> config.pachinko.ballsPerMedal, messageService));
         this.machineRegistry.registerAlias(PachinkoMachineType.LEGACY_ID, PachinkoMachineType.ID);
-        this.machineRegistry.register(new MiningPachinkoMachineType(() -> config.pachinko.ballsPerMedal));
+        this.machineRegistry.register(new MiningPachinkoMachineType(() -> config.pachinko.ballsPerMedal, messageService));
         MinecraftAssetCache.initializeAsync(getDataFolder().toPath(), getServer().getMinecraftVersion(), getLogger());
         this.machineRegistry.register(new PrizeCounterMachineType(messageService));
         this.machineRegistry.register(new ExchangeBoothMachineType(messageService));
