@@ -477,4 +477,33 @@ class MiningPachinkoTest {
         }
         assertTrue(sawRevival, "RESULT_TNT_REVIVAL should survive reserve generation and trigger on RUSH_RESULT");
     }
+
+    @Test
+    void resultTntRevivalFlagDoesNotBlockNormalModeDraws() {
+        MiningPachinkoState st = new MiningPachinkoState();
+        st.coin = 100_000;
+        st.lockedBallsPerMedal = 5;
+        st.mode = MiningPachinkoSpec.Mode.OVERWORLD_NORMAL;
+        MiningPachinkoEngine engine = new MiningPachinkoEngine(
+                MiningPachinkoMachineType.ID, 6, st, new SlotStats(), () -> 5
+        );
+        engine.setDebug(true);
+        engine.setDebugForce(MiningPachinkoEngine.DebugForce.RESULT_TNT_REVIVAL);
+        RecordingContext ctx = new RecordingContext();
+        Random rng = new Random(777L);
+
+        // Shoot left in normal mode; normal jackpots must still be reachable and flag preserved
+        engine.handleSeatInput(false, false, true, ctx);
+        boolean sawNormalJackpot = false;
+        for (long t = 0; t < 150_000; t++) {
+            engine.tickWithRandom(t, rng, ctx);
+            if (engine.isJackpotPhase()) {
+                sawNormalJackpot = true;
+                break;
+            }
+        }
+        assertTrue(sawNormalJackpot, "Normal mode draws should still hit jackpots when RESULT_TNT_REVIVAL is armed");
+        assertEquals("RESULT_TNT_REVIVAL", engine.getDebugFlagName(),
+                "RESULT_TNT_REVIVAL flag should remain armed until RUSH result consumes it");
+    }
 }

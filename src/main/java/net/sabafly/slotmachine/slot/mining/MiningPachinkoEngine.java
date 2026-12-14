@@ -878,8 +878,11 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
             DebugForce f = debugForce;
             if (f != DebugForce.RESULT_TNT_REVIVAL) {
                 debugForce = null;
+                return buildForcedReserve(f, drawMode);
             }
-            return buildForcedReserve(f, drawMode);
+            if (drawMode.isRush()) {
+                return buildForcedReserve(f, drawMode);
+            }
         }
         MiningPachinkoSpec.SpinResult result = MiningPachinkoSpec.drawSpin(rng, drawMode);
         return MiningPachinkoStaging.buildReserveEntry(rng, result, drawMode);

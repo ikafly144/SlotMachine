@@ -64,6 +64,7 @@ public class MachineService {
         private volatile int lastClickX = -1;
         private volatile int lastClickY = -1;
         private record PendingBgm(SlotSound loopSound, int barDelayTicks, BooleanSupplier shouldContinue, @Nullable SlotSound endSound) {}
+        private final Object bgmLock = new Object();
         private volatile boolean bgmActive = false;
         private volatile @Nullable SlotSound activeBgmSound = null;
         private volatile @Nullable PendingBgm pendingBgm = null;
@@ -1267,15 +1268,17 @@ public class MachineService {
             BooleanSupplier shouldContinue,
             @Nullable SlotSound endSound
     ) {
-        if (machine.bgmActive) {
-            if (machine.activeBgmSound != loopSound && shouldContinue.getAsBoolean()) {
-                machine.pendingBgm = new ManagedMachine.PendingBgm(loopSound, barDelayTicks, shouldContinue, endSound);
+        synchronized (machine.bgmLock) {
+            if (machine.bgmActive) {
+                if (machine.activeBgmSound != loopSound && shouldContinue.getAsBoolean()) {
+                    machine.pendingBgm = new ManagedMachine.PendingBgm(loopSound, barDelayTicks, shouldContinue, endSound);
+                }
+                return;
             }
-            return;
+            machine.bgmActive = true;
+            machine.activeBgmSound = loopSound;
+            machine.pendingBgm = null;
         }
-        machine.bgmActive = true;
-        machine.activeBgmSound = loopSound;
-        machine.pendingBgm = null;
         scheduleNextBgmBar(machine, loopSound, barDelayTicks, shouldContinue, endSound);
     }
 
@@ -1288,26 +1291,44 @@ public class MachineService {
     ) {
         Location loc = machine.screen().getBukkitLocation();
         if (loc == null || machine.destroyed || !machines.containsKey(machine.id())) {
-            machine.bgmActive = false;
-            machine.activeBgmSound = null;
-            machine.pendingBgm = null;
+            synchronized (machine.bgmLock) {
+                machine.bgmActive = false;
+                machine.activeBgmSound = null;
+                machine.pendingBgm = null;
+            }
             return;
         }
         if (shouldContinue.getAsBoolean()) {
             BooleanSupplier activeGuard = () -> !machine.destroyed && machines.containsKey(machine.id()) && shouldContinue.getAsBoolean();
             loopSound.playAt(plugin, loc, barDelayTicks, activeGuard, () ->
                     scheduleNextBgmBar(machine, loopSound, barDelayTicks, shouldContinue, endSound));
-        } else {
-            machine.bgmActive = false;
-            machine.activeBgmSound = null;
-            if (endSound != null) {
-                endSound.playAt(plugin, loc, barDelayTicks, null);
-            }
+            return;
+        }
+
+        ManagedMachine.PendingBgm nextToStart = null;
+        synchronized (machine.bgmLock) {
             ManagedMachine.PendingBgm next = machine.pendingBgm;
             machine.pendingBgm = null;
             if (next != null && next.shouldContinue().getAsBoolean()) {
-                startBgmLoop(machine, next.loopSound(), next.barDelayTicks(), next.shouldContinue(), next.endSound());
+                machine.bgmActive = true;
+                machine.activeBgmSound = next.loopSound();
+                nextToStart = next;
+            } else {
+                machine.bgmActive = false;
+                machine.activeBgmSound = null;
             }
+        }
+        if (endSound != null) {
+            endSound.playAt(plugin, loc, barDelayTicks, null);
+        }
+        if (nextToStart != null) {
+            scheduleNextBgmBar(
+                    machine,
+                    nextToStart.loopSound(),
+                    nextToStart.barDelayTicks(),
+                    nextToStart.shouldContinue(),
+                    nextToStart.endSound()
+            );
         }
     }
 
