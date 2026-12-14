@@ -1441,6 +1441,7 @@ class MiningPachinkoTest {
             String[][] entityEntries = {
                     {"wither/wither", "64", "64"},
                     {"wither/wither_invulnerable", "64", "64"},
+                    {"skeleton/wither_skeleton", "64", "32"},
                     {"player/wide/steve", "64", "64"},
                     {"axolotl/axolotl_lucy", "64", "64"},
                     {"bee/bee", "64", "64"},
@@ -1474,6 +1475,16 @@ class MiningPachinkoTest {
                     zos.write(baos.toByteArray());
                     zos.closeEntry();
                 }
+                BufferedImage swordTex = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+                Graphics2D sg = swordTex.createGraphics();
+                sg.setColor(new Color(0x94, 0xA3, 0xB8, 255));
+                sg.fillRect(2, 2, 12, 12);
+                sg.dispose();
+                ByteArrayOutputStream sBaos = new ByteArrayOutputStream();
+                ImageIO.write(swordTex, "png", sBaos);
+                zos.putNextEntry(new ZipEntry("assets/minecraft/textures/item/stone_sword.png"));
+                zos.write(sBaos.toByteArray());
+                zos.closeEntry();
             }
 
             Path cacheDir = tempDir.resolve("cache/mc-assets/1.21.4");
@@ -1481,6 +1492,9 @@ class MiningPachinkoTest {
             assertTrue(MinecraftAssetCache.hasWitherAssets());
             assertNotNull(MinecraftAssetCache.getWitherBoss(false));
             assertNotNull(MinecraftAssetCache.getWitherBoss(true));
+            assertNotNull(MinecraftAssetCache.getWitherSkeleton());
+            assertEquals(32, MinecraftAssetCache.getWitherSkeleton().getWidth());
+            assertEquals(34, MinecraftAssetCache.getWitherSkeleton().getHeight());
             for (var ally : net.sabafly.slotmachine.slot.pachinko.PachinkoStaging.AllyType.values()) {
                 assertNotNull(MinecraftAssetCache.getCutInPortrait(ally), "Missing cut-in portrait for " + ally);
             }
@@ -1501,6 +1515,22 @@ class MiningPachinkoTest {
             wst.allyJoined = true;
             wst.currentAlly = net.sabafly.slotmachine.slot.pachinko.PachinkoStaging.AllyType.AXOLOTL;
             assertEquals(128 * 128, renderer.render(weng, 12L, -1, -1).length);
+
+            // Render SKULL_COLLECT using official Wither Skeleton sprite (normal & red hit-flash frame)
+            wst.phase = PachinkoState.Phase.SKULL_COLLECT;
+            wst.phaseTicks = 10;
+            byte[] skelNormal = renderer.render(weng, 10L, -1, -1);
+            assertEquals(128 * 128, skelNormal.length);
+            wst.phaseTicks = 22;
+            byte[] skelHit = renderer.render(weng, 10L, -1, -1);
+            assertEquals(128 * 128, skelHit.length);
+            assertFalse(java.util.Arrays.equals(skelNormal, skelHit));
+
+            // Strict hasWitherAssets() returns false if wither_skeleton.png is missing from cache
+            java.nio.file.Files.delete(cacheDir.resolve("wither_skeleton.png"));
+            MinecraftAssetCache.resetForTest();
+            assertTrue(MinecraftAssetCache.loadFromCacheDir(cacheDir));
+            assertFalse(MinecraftAssetCache.hasWitherAssets());
         } finally {
             MinecraftAssetCache.resetForTest();
         }

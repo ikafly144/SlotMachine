@@ -367,5 +367,14 @@ class DataCounterAndTallModeTest {
                 DataCounterRenderer.resolveClick(true, DataCounterRenderer.HEADER_BOTTOM_Y));
         assertEquals(DataCounterRenderer.TopClickAction.NEXT_PAGE,
                 DataCounterRenderer.resolveClick(true, 100));
+
+        // 4. Pixel-width title fitting preserves full "P WITHER BATTLE" & "P MINING RUSH" in expanded header
+        int expandedMaxW = 123 - org.bukkit.map.MinecraftFont.Font.getWidth("1/3 -") - 8;
+        assertEquals("P WITHER BATTLE", DataCounterRenderer.fitHeaderTitle("P WITHER BATTLE", expandedMaxW));
+        assertEquals("P MINING RUSH", DataCounterRenderer.fitHeaderTitle("P MINING RUSH", expandedMaxW));
+        String trimmed = DataCounterRenderer.fitHeaderTitle("VERY LONG MACHINE DISPLAY NAME 12345", expandedMaxW);
+        assertTrue(org.bukkit.map.MinecraftFont.Font.getWidth(trimmed) <= expandedMaxW,
+                "Trimmed title must fit within pixel budget: " + trimmed);
+        assertTrue(trimmed.length() < "VERY LONG MACHINE DISPLAY NAME 12345".length());
     }
 }

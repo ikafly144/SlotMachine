@@ -978,6 +978,13 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
             return;
         }
 
+        MiningPachinkoStaging.ReserveColor jackpotCap = entry.bonusType() == MiningPachinkoSpec.BonusType.NETHER_LT_10R
+                ? MiningPachinkoStaging.ReserveColor.RAINBOW
+                : MiningPachinkoStaging.ReserveColor.GOLD;
+        if ((forced || entry.jackpot()) && entry.color().ordinal() >= jackpotCap.ordinal()) {
+            return;
+        }
+
         boolean trigger;
         if (forced) {
             trigger = true;
@@ -999,10 +1006,7 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
         MiningPachinkoStaging.ReserveColor promoted = entry.color();
         if (forced || entry.jackpot()) {
             int steps = (forced || rng.nextDouble() < 0.55) ? 2 : 1;
-            MiningPachinkoStaging.ReserveColor cap = entry.bonusType() == MiningPachinkoSpec.BonusType.NETHER_LT_10R
-                    ? MiningPachinkoStaging.ReserveColor.RAINBOW
-                    : MiningPachinkoStaging.ReserveColor.GOLD;
-            promoted = entry.color().promote(steps, cap);
+            promoted = entry.color().promote(steps, jackpotCap);
         } else if (rng.nextDouble() < 0.55) {
             // Miss promotion: 55% upgrades 1 step (capped at GREEN, rare RED), 45% gase (no color change)
             MiningPachinkoStaging.ReserveColor cap = rng.nextDouble() < 0.15
@@ -1013,7 +1017,7 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
 
         if (promoted != entry.color()) {
             reserves.set(idx, entry.withColor(promoted));
-            if (promoted.isHot()) {
+            if (promoted.isHot() && !entry.color().isHot()) {
                 context.playSound(SlotSound.PACHINKO_RESERVE_HOT);
             }
         }

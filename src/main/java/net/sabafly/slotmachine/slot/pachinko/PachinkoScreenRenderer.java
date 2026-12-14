@@ -6,6 +6,7 @@ import net.sabafly.slotmachine.slot.SlotMachineRenderer;
 import net.sabafly.slotmachine.slot.mining.MinecraftAssetCache;
 import org.jetbrains.annotations.Nullable;
 
+import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
@@ -597,25 +598,47 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
             g.setColor(new Color(15, 118, 110, 120));
             g.fillOval(cx - 22, cy - 16, 44, 38);
 
-            // Wither Skeleton head, torso, ribcage, and stone sword
-            Color bone = (hit && (tick % 2 == 0)) ? new Color(0xEF, 0x44, 0x44) : new Color(0x27, 0x27, 0x2A);
-            Color outline = (hit && (tick % 2 == 0)) ? Color.WHITE : new Color(0x52, 0x52, 0x5B);
-            g.setColor(bone);
-            g.fillRect(cx - 6, cy - 12, 12, 11); // skull
-            g.fillRect(cx - 4, cy - 1, 8, 14);   // ribcage
-            g.fillRect(cx - 9, cy, 5, 11);       // left arm
-            g.fillRect(cx + 4, cy, 5, 11);       // right arm
-            g.setColor(outline);
-            g.drawRect(cx - 6, cy - 12, 11, 10);
-            // Glowing Wither Skeleton eyes
-            g.setColor(new Color(0xE2, 0xE8, 0xF0));
-            g.fillRect(cx - 4, cy - 8, 2, 2);
-            g.fillRect(cx + 2, cy - 8, 2, 2);
-            // Stone sword held in hand
-            g.setColor(new Color(0x94, 0xA3, 0xB8));
-            g.setStroke(new BasicStroke(2f));
-            g.drawLine(cx + 9, cy + 4, cx + 17, cy - 10);
-            g.setStroke(new BasicStroke(1f));
+            BufferedImage officialSkel = MinecraftAssetCache.getWitherSkeleton();
+            if (officialSkel != null) {
+                Object prevHint = g.getRenderingHint(RenderingHints.KEY_INTERPOLATION);
+                g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+                if (hit && (tick % 2 == 0)) {
+                    BufferedImage tinted = new BufferedImage(32, 34, BufferedImage.TYPE_INT_ARGB);
+                    Graphics2D tg = tinted.createGraphics();
+                    tg.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+                    tg.drawImage(officialSkel, 0, 0, 32, 34, null);
+                    tg.setComposite(AlphaComposite.SrcAtop);
+                    tg.setColor(new Color(0xEF, 0x44, 0x44, 155));
+                    tg.fillRect(0, 0, 32, 34);
+                    tg.dispose();
+                    g.drawImage(tinted, cx - 14, cy - 16, 32, 34, null);
+                } else {
+                    g.drawImage(officialSkel, cx - 14, cy - 16, 32, 34, null);
+                }
+                if (prevHint != null) {
+                    g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, prevHint);
+                }
+            } else {
+                // Procedural fallback: Wither Skeleton head, torso, ribcage, and stone sword
+                Color bone = (hit && (tick % 2 == 0)) ? new Color(0xEF, 0x44, 0x44) : new Color(0x27, 0x27, 0x2A);
+                Color outline = (hit && (tick % 2 == 0)) ? Color.WHITE : new Color(0x52, 0x52, 0x5B);
+                g.setColor(bone);
+                g.fillRect(cx - 6, cy - 12, 12, 11); // skull
+                g.fillRect(cx - 4, cy - 1, 8, 14);   // ribcage
+                g.fillRect(cx - 9, cy, 5, 11);       // left arm
+                g.fillRect(cx + 4, cy, 5, 11);       // right arm
+                g.setColor(outline);
+                g.drawRect(cx - 6, cy - 12, 11, 10);
+                // Glowing Wither Skeleton eyes
+                g.setColor(new Color(0xE2, 0xE8, 0xF0));
+                g.fillRect(cx - 4, cy - 8, 2, 2);
+                g.fillRect(cx + 2, cy - 8, 2, 2);
+                // Stone sword held in hand
+                g.setColor(new Color(0x94, 0xA3, 0xB8));
+                g.setStroke(new BasicStroke(2f));
+                g.drawLine(cx + 9, cy + 4, cx + 17, cy - 10);
+                g.setStroke(new BasicStroke(1f));
+            }
 
             // Player slash streaks on hit frames
             if (phaseTicks >= 19 && phaseTicks <= 24) {

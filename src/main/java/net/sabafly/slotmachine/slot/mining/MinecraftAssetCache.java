@@ -52,6 +52,7 @@ public final class MinecraftAssetCache {
     private static volatile Map<MiningPachinkoSpec.StructureReach, BufferedImage> structureScenes = Map.of();
     private static volatile @Nullable BufferedImage witherBossNormal;
     private static volatile @Nullable BufferedImage witherBossArmor;
+    private static volatile @Nullable BufferedImage witherSkeleton;
     private static volatile Map<PachinkoStaging.AllyType, BufferedImage> cutInPortraits = Map.of();
     private static final AtomicBoolean LOADED = new AtomicBoolean(false);
     private static final AtomicBoolean INIT_STARTED = new AtomicBoolean(false);
@@ -108,6 +109,10 @@ public final class MinecraftAssetCache {
         return armor && witherBossArmor != null ? witherBossArmor : witherBossNormal;
     }
 
+    public static @Nullable BufferedImage getWitherSkeleton() {
+        return witherSkeleton;
+    }
+
     public static @Nullable BufferedImage getCutInPortrait(PachinkoStaging.AllyType ally) {
         if (ally == null) {
             return cutInPortraits.get(PachinkoStaging.AllyType.NONE);
@@ -117,7 +122,14 @@ public final class MinecraftAssetCache {
     }
 
     public static boolean hasWitherAssets() {
-        return witherBossNormal != null && !cutInPortraits.isEmpty();
+        return witherBossNormal != null
+                && witherBossArmor != null
+                && witherSkeleton != null
+                && cutInPortraits.containsKey(PachinkoStaging.AllyType.NONE)
+                && cutInPortraits.containsKey(PachinkoStaging.AllyType.AXOLOTL)
+                && cutInPortraits.containsKey(PachinkoStaging.AllyType.BEES)
+                && cutInPortraits.containsKey(PachinkoStaging.AllyType.WOLF)
+                && cutInPortraits.containsKey(PachinkoStaging.AllyType.IRON_GOLEM);
     }
 
     /**
@@ -136,7 +148,7 @@ public final class MinecraftAssetCache {
                     logger.info("Loaded cached official Minecraft textures (" + safeVersion + ").");
                     return;
                 }
-                logger.info("Downloading official Minecraft client assets (" + safeVersion + ") for P MINING RUSH cache...");
+                logger.info("Downloading official Minecraft client assets (" + safeVersion + ") for machine texture cache...");
                 Path tempJar = Files.createTempFile("slotmachine-mc-client-", ".jar");
                 try {
                     if (downloadOfficialClientJar(safeVersion, tempJar)) {
@@ -180,12 +192,14 @@ public final class MinecraftAssetCache {
         String[] entityPaths = {
                 "wither/wither",
                 "wither/wither_invulnerable",
+                "skeleton/wither_skeleton",
                 "player/wide/steve",
                 "axolotl/axolotl_lucy",
                 "bee/bee",
                 "wolf/wolf",
                 "iron_golem/iron_golem"
         };
+        BufferedImage stoneSword = null;
 
         try (ZipFile zip = new ZipFile(clientJarPath.toFile())) {
             for (String name : paths) {
@@ -210,6 +224,12 @@ public final class MinecraftAssetCache {
                     if (img != null) {
                         rawEntities.put(entityPath, img);
                     }
+                }
+            }
+            ZipEntry swordEntry = zip.getEntry("assets/minecraft/textures/item/stone_sword.png");
+            if (swordEntry != null) {
+                try (InputStream is = zip.getInputStream(swordEntry)) {
+                    stoneSword = ImageIO.read(is);
                 }
             }
         }
@@ -257,6 +277,7 @@ public final class MinecraftAssetCache {
         // Synthesize Wither & Cut-in portrait sprites from official entity textures
         saveIfPresent(cacheDir, "wither_normal.png", synthesizeWitherSprite(rawEntities.get("wither/wither")));
         saveIfPresent(cacheDir, "wither_armor.png", synthesizeWitherSprite(rawEntities.get("wither/wither_invulnerable")));
+        saveIfPresent(cacheDir, "wither_skeleton.png", synthesizeWitherSkeletonSprite(rawEntities.get("skeleton/wither_skeleton"), stoneSword));
         saveIfPresent(cacheDir, "cutin_player.png", synthesizeStevePortrait(rawEntities.get("player/wide/steve")));
         saveIfPresent(cacheDir, "cutin_axolotl.png", synthesizeAxolotlPortrait(rawEntities.get("axolotl/axolotl_lucy")));
         saveIfPresent(cacheDir, "cutin_bee.png", synthesizeBeePortrait(rawEntities.get("bee/bee")));
@@ -324,6 +345,7 @@ public final class MinecraftAssetCache {
         biomeScenes = biomes;
         BufferedImage wNorm = readCached(cacheDir, "wither_normal.png");
         BufferedImage wArmor = readCached(cacheDir, "wither_armor.png");
+        BufferedImage wSkel = readCached(cacheDir, "wither_skeleton.png");
         Map<PachinkoStaging.AllyType, BufferedImage> portraits = new EnumMap<>(PachinkoStaging.AllyType.class);
         BufferedImage steve = readCached(cacheDir, "cutin_player.png");
         putIfNotNull(portraits, PachinkoStaging.AllyType.NONE, steve);
@@ -336,6 +358,7 @@ public final class MinecraftAssetCache {
         structureScenes = structs;
         witherBossNormal = wNorm;
         witherBossArmor = wArmor;
+        witherSkeleton = wSkel;
         cutInPortraits = portraits;
         LOADED.set(true);
         return true;
@@ -356,6 +379,7 @@ public final class MinecraftAssetCache {
         structureScenes = Map.of();
         witherBossNormal = null;
         witherBossArmor = null;
+        witherSkeleton = null;
         cutInPortraits = Map.of();
         LOADED.set(false);
         INIT_STARTED.set(false);
@@ -646,6 +670,43 @@ public final class MinecraftAssetCache {
             g.drawImage(sideHead, 26, 5, 9, 9, null);
         }
         g.drawImage(mainHead, 12, 1, 12, 12, null);
+        g.dispose();
+        return out;
+    }
+
+    private static @Nullable BufferedImage synthesizeWitherSkeletonSprite(
+            @Nullable BufferedImage sheet,
+            @Nullable BufferedImage stoneSword
+    ) {
+        if (sheet == null) {
+            return null;
+        }
+        BufferedImage head = cropSafe(sheet, 8, 8, 8, 8);
+        if (head == null) {
+            return null;
+        }
+        BufferedImage torso = cropSafe(sheet, 20, 20, 8, 12);
+        BufferedImage arm = cropSafe(sheet, 42, 18, 2, 12);
+        BufferedImage leg = cropSafe(sheet, 2, 18, 2, 12);
+
+        BufferedImage out = new BufferedImage(32, 34, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = out.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+        if (leg != null) {
+            g.drawImage(leg, 8, 23, 3, 10, null);
+            g.drawImage(leg, 13, 23, 3, 10, null);
+        }
+        if (torso != null) {
+            g.drawImage(torso, 8, 11, 8, 12, null);
+        }
+        if (arm != null) {
+            g.drawImage(arm, 5, 11, 3, 12, null);
+            g.drawImage(arm, 16, 11, 3, 12, null);
+        }
+        g.drawImage(head, 7, 1, 10, 10, null);
+        if (stoneSword != null) {
+            g.drawImage(stoneSword, 18, 4, 13, 13, null);
+        }
         g.dispose();
         return out;
     }

@@ -80,14 +80,10 @@ public class DataCounterRenderer {
         canvas.fillRect(2, 2, 124, 13, HEADER_BG);
         canvas.fillRect(2, 15, 124, 1, frameColor);
 
-        String title = sanitizeAscii(type.displayName());
-        if (title.length() > 13) {
-            title = title.substring(0, 13);
-        }
-        canvas.drawText(5, 5, title, bonusActive ? BORDER_GOLD : TEXT_WHITE);
-
         String pageBadge = (normalizedPage + 1) + "/" + PAGE_COUNT + " -";
         int badgeW = MinecraftFont.Font.getWidth(pageBadge);
+        String title = fitHeaderTitle(type.displayName(), 123 - badgeW - 8);
+        canvas.drawText(5, 5, title, bonusActive ? BORDER_GOLD : TEXT_WHITE);
         canvas.drawText(123 - badgeW, 5, pageBadge, TEXT_MUTED);
 
         if (normalizedPage == 0) {
@@ -127,12 +123,9 @@ public class DataCounterRenderer {
         canvas.fillRect(2, top + 2, 124, 12, HEADER_BG);
         canvas.fillRect(2, top + 14, 124, 1, frameColor);
 
-        String title = sanitizeAscii(type.displayName());
-        if (title.length() > 15) {
-            title = title.substring(0, 15);
-        }
-        canvas.drawText(5, top + 4, title, bonusActive ? BORDER_GOLD : TEXT_WHITE);
         int plusW = MinecraftFont.Font.getWidth("+");
+        String title = fitHeaderTitle(type.displayName(), 123 - plusW - 8);
+        canvas.drawText(5, top + 4, title, bonusActive ? BORDER_GOLD : TEXT_WHITE);
         canvas.drawText(123 - plusW, top + 4, "+", TEXT_CURRENT);
 
         // 3 counter boxes (y=87..111)
@@ -340,6 +333,18 @@ public class DataCounterRenderer {
         }
         long denom = Math.max(1L, Math.round((double) games / count));
         return "1/" + denom;
+    }
+
+    static String fitHeaderTitle(String raw, int maxWidthPx) {
+        String clean = sanitizeAscii(raw);
+        if (maxWidthPx <= 0 || MinecraftFont.Font.getWidth(clean) <= maxWidthPx) {
+            return clean;
+        }
+        int end = clean.length();
+        while (end > 1 && MinecraftFont.Font.getWidth(clean.substring(0, end)) > maxWidthPx) {
+            end--;
+        }
+        return clean.substring(0, end).trim();
     }
 
     private static String sanitizeAscii(String raw) {

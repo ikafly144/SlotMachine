@@ -1108,17 +1108,17 @@ public class MachineService {
                 switch (action) {
                     case EXPAND -> {
                         machine.setChartExpanded(true);
-                        machine.markActive(px, py);
+                        machine.touchActive();
                         player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 0.7f, 1.45f));
                     }
                     case COLLAPSE -> {
                         machine.setChartExpanded(false);
-                        machine.markActive(px, py);
+                        machine.touchActive();
                         player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 0.7f, 0.95f));
                     }
                     case NEXT_PAGE -> {
                         machine.nextChartPage();
-                        machine.markActive(px, py);
+                        machine.touchActive();
                         player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 0.7f, 1.3f));
                     }
                     case NONE -> {
