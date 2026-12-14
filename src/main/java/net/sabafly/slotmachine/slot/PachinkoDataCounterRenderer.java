@@ -34,28 +34,38 @@ public class PachinkoDataCounterRenderer {
     private static final Color ZERO_LINE = new Color(0x64, 0x74, 0x8B);
 
     public byte[] render(SlotMachineType type, SlotMachineEngine engine, long tick, int page) {
+        return render(type, engine, tick, page, true);
+    }
+
+    public byte[] render(SlotMachineType type, SlotMachineEngine engine, long tick, int page, boolean expanded) {
         MapCanvas canvas = new MapCanvas();
         SlotStats stats = engine.getStatsSnapshot();
-        int normalizedPage = Math.floorMod(page, PAGE_COUNT);
         boolean bonusActive = engine.isBonusActiveForChart();
+        Color frameColor = (bonusActive && (tick / 6) % 2 == 0) ? BORDER_GOLD : BORDER_STEEL;
+
+        if (!expanded) {
+            renderCompactPachinko(canvas, type, engine, stats, bonusActive, frameColor);
+            return canvas.toMapBytes();
+        }
+
+        int normalizedPage = Math.floorMod(page, PAGE_COUNT);
 
         // Outer cabinet housing
         canvas.fillRect(0, 0, 128, 128, BG_OUTER);
-        Color frameColor = (bonusActive && (tick / 6) % 2 == 0) ? BORDER_GOLD : BORDER_STEEL;
         canvas.drawRect(0, 0, 127, 127, frameColor);
         canvas.drawRect(1, 1, 125, 125, new Color(0x20, 0x29, 0x3D));
 
-        // Header bar
+        // Header bar (clickable to collapse back to compact view)
         canvas.fillRect(2, 2, 124, 13, HEADER_BG);
         canvas.fillRect(2, 15, 124, 1, frameColor);
 
         String title = sanitizeAscii(type.displayName());
-        if (title.length() > 15) {
-            title = title.substring(0, 15);
+        if (title.length() > 13) {
+            title = title.substring(0, 13);
         }
         canvas.drawText(5, 5, title, bonusActive ? BORDER_GOLD : TEXT_WHITE);
 
-        String pageBadge = (normalizedPage + 1) + "/" + PAGE_COUNT;
+        String pageBadge = (normalizedPage + 1) + "/" + PAGE_COUNT + " -";
         int badgeW = MinecraftFont.Font.getWidth(pageBadge);
         canvas.drawText(123 - badgeW, 5, pageBadge, TEXT_MUTED);
 
@@ -80,6 +90,55 @@ public class PachinkoDataCounterRenderer {
         canvas.drawText(123 - hintW, 118, hint, TEXT_CURRENT);
 
         return canvas.toMapBytes();
+    }
+
+
+    private void renderCompactPachinko(
+            MapCanvas canvas,
+            SlotMachineType type,
+            SlotMachineEngine engine,
+            SlotStats stats,
+            boolean bonusActive,
+            Color frameColor
+    ) {
+        int top = DataCounterRenderer.COMPACT_TOP_Y;
+        int height = DataCounterRenderer.COMPACT_HEIGHT; // 58px (<= 64px)
+        canvas.fillRect(0, top, 128, height, BG_OUTER);
+        canvas.drawRect(0, top, 127, height - 1, frameColor);
+        canvas.drawRect(1, top + 1, 125, height - 3, new Color(0x20, 0x29, 0x3D));
+
+        // Compact header bar
+        canvas.fillRect(2, top + 2, 124, 12, HEADER_BG);
+        canvas.fillRect(2, top + 14, 124, 1, frameColor);
+
+        String title = sanitizeAscii(type.displayName());
+        if (title.length() > 15) {
+            title = title.substring(0, 15);
+        }
+        canvas.drawText(5, top + 4, title, bonusActive ? BORDER_GOLD : TEXT_WHITE);
+        int plusW = MinecraftFont.Font.getWidth("+");
+        canvas.drawText(123 - plusW, top + 4, "+", TEXT_CURRENT);
+
+        // 3 counter boxes (HIT / RUSH / NOW)
+        int hits = stats.totalBonusCount;
+        int rush = stats.totalBigBonusCount;
+        long currentSpins = engine.getGamesSinceLastBonus();
+        drawCounterBox(canvas, 4, top + 17, 38, 25, "HIT", String.valueOf(hits), TEXT_HIT);
+        drawCounterBox(canvas, 45, top + 17, 38, 25, "RUSH", String.valueOf(rush), TEXT_RUSH);
+        drawCounterBox(canvas, 86, top + 17, 38, 25, "NOW", String.valueOf(currentSpins), TEXT_CURRENT);
+
+        // 1-line summary bar (probability + net balls)
+        canvas.fillRect(4, top + 44, 120, 11, BG_PANEL);
+        canvas.drawRect(4, top + 44, 119, 10, new Color(0x28, 0x32, 0x46));
+
+        String rateStr = formatRate(stats.totalGameCount, hits);
+        canvas.drawText(7, top + 46, rateStr, TEXT_WHITE);
+
+        long netBalls = engine.getNetProfitMedals();
+        String netStr = (netBalls >= 0 ? "+" : "") + formatComma(netBalls);
+        Color netColor = netBalls > 0 ? LINE_PLUS : (netBalls < 0 ? LINE_MINUS : TEXT_MUTED);
+        int netW = MinecraftFont.Font.getWidth(netStr);
+        canvas.drawText(121 - netW, top + 46, netStr, netColor);
     }
 
     private void renderMainPage(MapCanvas canvas, SlotMachineEngine engine, SlotStats stats) {

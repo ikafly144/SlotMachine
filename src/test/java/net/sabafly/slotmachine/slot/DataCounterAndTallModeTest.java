@@ -297,4 +297,75 @@ class DataCounterAndTallModeTest {
         assertEquals(250L, reloaded.getStatsSnapshot().totalPayIn);
         assertEquals(150L, reloaded.getStatsSnapshot().baselineMedals);
     }
+
+    @Test
+    void compactDataCounterIsAtMost64PxTallAndTopHeaderClickTogglesExpandCollapse() {
+        assertTrue(DataCounterRenderer.COMPACT_HEIGHT <= 64,
+                "Compact data counter height must be <= 64px, got " + DataCounterRenderer.COMPACT_HEIGHT);
+
+        DataCounterRenderer renderer = new DataCounterRenderer();
+
+        // 1. Slot compact rendering: y=0..(COMPACT_TOP_Y-1) transparent (0), y=COMPACT_TOP_Y..127 opaque
+        IllusionMachineType slotType = new IllusionMachineType();
+        SlotMachineEngine slotEngine = slotType.createEngine(6, 50, 0, 0, 120, null, new SlotStats());
+        byte[] slotCompact = renderer.render(slotType, slotEngine, 10L, 0, false);
+        byte[] slotExpanded = renderer.render(slotType, slotEngine, 10L, 0, true);
+        assertFalse(Arrays.equals(slotCompact, slotExpanded));
+        for (int y = 0; y < DataCounterRenderer.COMPACT_TOP_Y; y++) {
+            for (int x = 0; x < 128; x++) {
+                assertEquals(0, slotCompact[y * 128 + x],
+                        "Slot compact upper transparent area must be 0 at (" + x + "," + y + ")");
+            }
+        }
+        boolean slotHasOpaqueBottom = false;
+        for (int y = DataCounterRenderer.COMPACT_TOP_Y; y < 128; y++) {
+            for (int x = 0; x < 128; x++) {
+                if (slotCompact[y * 128 + x] != 0) {
+                    slotHasOpaqueBottom = true;
+                    break;
+                }
+            }
+        }
+        assertTrue(slotHasOpaqueBottom, "Slot compact lower panel must render visible pixels");
+
+        // 2. Pachinko compact rendering: y=0..(COMPACT_TOP_Y-1) transparent (0), y=COMPACT_TOP_Y..127 opaque
+        PachinkoMachineType pType = new PachinkoMachineType(() -> 5);
+        SlotMachineEngine pEngine = pType.createEngine(3, 500, 0, 0, 80, null, new SlotStats());
+        byte[] pCompact = renderer.render(pType, pEngine, 10L, 0, false);
+        byte[] pExpanded = renderer.render(pType, pEngine, 10L, 0, true);
+        assertFalse(Arrays.equals(pCompact, pExpanded));
+        for (int y = 0; y < DataCounterRenderer.COMPACT_TOP_Y; y++) {
+            for (int x = 0; x < 128; x++) {
+                assertEquals(0, pCompact[y * 128 + x],
+                        "Pachinko compact upper transparent area must be 0 at (" + x + "," + y + ")");
+            }
+        }
+        boolean pHasOpaqueBottom = false;
+        for (int y = DataCounterRenderer.COMPACT_TOP_Y; y < 128; y++) {
+            for (int x = 0; x < 128; x++) {
+                if (pCompact[y * 128 + x] != 0) {
+                    pHasOpaqueBottom = true;
+                    break;
+                }
+            }
+        }
+        assertTrue(pHasOpaqueBottom, "Pachinko compact lower panel must render visible pixels");
+
+        // 3. Click resolution: compact expands only on panel area; expanded collapses on top header and flips pages below
+        assertEquals(DataCounterRenderer.TopClickAction.NONE,
+                DataCounterRenderer.resolveClick(false, DataCounterRenderer.COMPACT_TOP_Y - 1));
+        assertEquals(DataCounterRenderer.TopClickAction.EXPAND,
+                DataCounterRenderer.resolveClick(false, DataCounterRenderer.COMPACT_TOP_Y));
+        assertEquals(DataCounterRenderer.TopClickAction.EXPAND,
+                DataCounterRenderer.resolveClick(false, 120));
+
+        assertEquals(DataCounterRenderer.TopClickAction.COLLAPSE,
+                DataCounterRenderer.resolveClick(true, 5));
+        assertEquals(DataCounterRenderer.TopClickAction.COLLAPSE,
+                DataCounterRenderer.resolveClick(true, DataCounterRenderer.HEADER_BOTTOM_Y - 1));
+        assertEquals(DataCounterRenderer.TopClickAction.NEXT_PAGE,
+                DataCounterRenderer.resolveClick(true, DataCounterRenderer.HEADER_BOTTOM_Y));
+        assertEquals(DataCounterRenderer.TopClickAction.NEXT_PAGE,
+                DataCounterRenderer.resolveClick(true, 100));
+    }
 }

@@ -72,6 +72,7 @@ public class MachineService {
         private volatile @Nullable VirtualScreen topScreen;
         private volatile boolean tallMode = false;
         private volatile int chartPage = 0;
+        private volatile boolean chartExpanded = false;
         private volatile boolean destroyed = false;
         private volatile boolean unloaded = false;
 
@@ -125,6 +126,14 @@ public class MachineService {
         public void nextChartPage() {
             int pages = Math.max(1, engine.getDataCounterPageCount());
             this.chartPage = (this.chartPage + 1) % pages;
+        }
+
+        public boolean isChartExpanded() {
+            return chartExpanded;
+        }
+
+        public void setChartExpanded(boolean chartExpanded) {
+            this.chartExpanded = chartExpanded;
         }
 
         public void markActive(int px, int py) {
@@ -981,7 +990,7 @@ public class MachineService {
                 Set<UUID> topViewers = screenManager.getViewingPlayers(topScreen, seatedPlayerId);
                 boolean topViewed = !topViewers.isEmpty();
                 if (recentlyActive || topViewed || tick % 20 == 0) {
-                    byte[] topBytes = dataCounterRenderer.render(machine.type(), engine, tick, machine.chartPage());
+                    byte[] topBytes = dataCounterRenderer.render(machine.type(), engine, tick, machine.chartPage(), machine.isChartExpanded());
                     topScreen.updateBytes(topBytes, topViewed ? topViewers : Collections.emptySet());
                 }
             }
@@ -1094,9 +1103,27 @@ public class MachineService {
 
         if (machine.isTopScreen(screen)) {
             if (!isAttack) {
-                machine.nextChartPage();
-                machine.markActive(px, py);
-                player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 0.7f, 1.3f));
+                DataCounterRenderer.TopClickAction action =
+                        DataCounterRenderer.resolveClick(machine.isChartExpanded(), py);
+                switch (action) {
+                    case EXPAND -> {
+                        machine.setChartExpanded(true);
+                        machine.markActive(px, py);
+                        player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 0.7f, 1.45f));
+                    }
+                    case COLLAPSE -> {
+                        machine.setChartExpanded(false);
+                        machine.markActive(px, py);
+                        player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 0.7f, 0.95f));
+                    }
+                    case NEXT_PAGE -> {
+                        machine.nextChartPage();
+                        machine.markActive(px, py);
+                        player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 0.7f, 1.3f));
+                    }
+                    case NONE -> {
+                    }
+                }
             }
             return;
         }
