@@ -4,7 +4,7 @@ paper = "26.3.build.273-stable"
 packetevents = "2.15.0"
 vault = "1.7.1"
 h2 = "2.3.232"
-hikaricp = "6.2.1"
+hikaricp = "7.1.0"
 configurate = "4.2.0"
 junit = "5.11.4"
 
