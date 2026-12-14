@@ -2,8 +2,20 @@ package net.sabafly.slotmachine.slot.mining;
 
 import net.kyori.adventure.key.Key;
 import net.sabafly.slotmachine.slot.MachineContext;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.sabafly.slotmachine.slot.OverlayItem;
+import net.sabafly.slotmachine.slot.OverlayLine;
 import net.sabafly.slotmachine.slot.SlotStats;
+import org.junit.jupiter.api.io.TempDir;
+
+import javax.imageio.ImageIO;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.nio.file.Path;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import net.sabafly.slotmachine.packet.VirtualOverlayDisplay;
 import net.sabafly.slotmachine.slot.pachinko.PachinkoBoardArt;
 import net.sabafly.slotmachine.slot.pachinko.PachinkoEngine;
@@ -28,6 +40,7 @@ class MiningPachinkoTest {
         final List<SlotSound> playedSounds = new ArrayList<>();
         final List<SlotSound> startedBgms = new ArrayList<>();
         final List<String> particles = new ArrayList<>();
+        final List<Double> particleForwards = new ArrayList<>();
 
         @Override
         public void playSound(SlotSound sound) {
@@ -64,6 +77,7 @@ class MiningPachinkoTest {
         @Override
         public void spawnParticle(String particleKey, double rightOffset, double upOffset, double forwardOffset, int count, double spread, double speed) {
             particles.add(particleKey);
+            particleForwards.add(forwardOffset);
         }
     }
 
@@ -541,19 +555,20 @@ class MiningPachinkoTest {
 
         assertEquals(idleMechA, idleMechB, "pickaxe_mech must have zero idle wobble");
         assertEquals(0f, idleMechA.yawSpinRadians(), 1e-6f, "pickaxe_mech should have zero yaw wobble");
-        assertTrue(idleMechA.rightOffset() <= -0.45 && idleMechA.upOffset() >= 0.20,
-                "Idle pickaxe_mech should sit cleanly near map (1,36)");
+        assertTrue(idleMechA.rightOffset() <= -0.40 && idleMechA.upOffset() >= 0.20,
+                "Idle pickaxe_mech should sit cleanly near left edge");
         assertEquals("diamond_pickaxe", idleMechA.itemKey(), "Normal mode mech should stay fixed luxury diamond_pickaxe");
         assertEquals("wooden_pickaxe", idleHand.itemKey(), "hand_pickaxe should independently reflect currentPickaxe tier");
-        assertTrue(idleHand.rightOffset() > 0.05 && idleHand.rightOffset() < 0.18
-                        && idleHand.upOffset() > -0.15 && idleHand.upOffset() < -0.04,
+        assertTrue(idleHand.rightOffset() > 0.05 && idleHand.rightOffset() < 0.20
+                        && idleHand.upOffset() > -0.15 && idleHand.upOffset() < -0.02,
                 "3D hand_pickaxe should sit inside LCD bottom-right clear of Denchu");
 
-        // 4. During STRUCTURE_SP swing-down, pickaxe_mech slams toward center with steep roll & zero wobble
+        // 4. During STRUCTURE_SP: slams while pickaxeDropTicks > 0, then retreats cleanly once pickaxeDropTicks == 0
         MiningPachinkoState spState = new MiningPachinkoState();
         spState.mode = MiningPachinkoSpec.Mode.DEEPSLATE_RUSH;
         spState.phase = MiningPachinkoState.Phase.STRUCTURE_SP;
-        spState.phaseTicks = 12;
+        spState.pickaxeDropTicks = 10;
+        spState.phaseTicks = 0;
         spState.sceneRevealTicks = 8;
         spState.sceneRevealDuration = 14;
         spState.tunnelAdvanceTicks = 5;
@@ -567,15 +582,22 @@ class MiningPachinkoTest {
         MiningPachinkoEngine spEngine = new MiningPachinkoEngine(
                 MiningPachinkoMachineType.ID, 3, spState, new SlotStats(), () -> 5
         );
-        OverlayItem spMech = spEngine.getOverlayItems(15L).stream().filter(i -> i.id().equals("pickaxe_mech")).findFirst().orElseThrow();
+        OverlayItem spMechSlam = spEngine.getOverlayItems(15L).stream().filter(i -> i.id().equals("pickaxe_mech")).findFirst().orElseThrow();
+        assertEquals("netherite_pickaxe", spMechSlam.itemKey(), "RUSH mode mech should be fixed luxury netherite_pickaxe");
+        assertTrue(spMechSlam.upOffset() < idleMechA.upOffset() - 0.15, "Swinging pickaxe_mech should slam downward");
+        assertTrue(spMechSlam.rightOffset() > idleMechA.rightOffset() + 0.18, "Swinging pickaxe_mech should swing into screen");
+        assertTrue(spMechSlam.scale() > idleMechA.scale(), "Swinging pickaxe_mech should enlarge");
+        assertTrue(spMechSlam.rollRadians() < -0.9f, "Swinging pickaxe_mech should rotate sharply downward");
+
+        // After pickaxeDropTicks expires, pickaxe_mech retreats to left edge so STRUCTURE_SP is unobstructed
+        spState.pickaxeDropTicks = 0;
+        spState.phaseTicks = 12;
+        OverlayItem spMechRetreat = spEngine.getOverlayItems(20L).stream().filter(i -> i.id().equals("pickaxe_mech")).findFirst().orElseThrow();
+        assertEquals(idleMechA.rightOffset(), spMechRetreat.rightOffset(), 1e-6, "pickaxe_mech should retreat cleanly after slam");
+        assertEquals(idleMechA.rollRadians(), spMechRetreat.rollRadians(), 1e-6, "pickaxe_mech roll should return to wait pose");
+
         OverlayItem spHandA = spEngine.getOverlayItems(1L).stream().filter(i -> i.id().equals("hand_pickaxe")).findFirst().orElseThrow();
         OverlayItem spHandB = spEngine.getOverlayItems(3L).stream().filter(i -> i.id().equals("hand_pickaxe")).findFirst().orElseThrow();
-
-        assertEquals("netherite_pickaxe", spMech.itemKey(), "RUSH mode mech should be fixed luxury netherite_pickaxe");
-        assertTrue(spMech.upOffset() < idleMechA.upOffset() - 0.10, "Swinging pickaxe_mech should slam downward");
-        assertTrue(spMech.rightOffset() > idleMechA.rightOffset() + 0.30, "Swinging pickaxe_mech should swing into center");
-        assertTrue(spMech.scale() > idleMechA.scale(), "Swinging pickaxe_mech should enlarge");
-        assertTrue(spMech.rollRadians() < -0.9f, "Swinging pickaxe_mech should rotate sharply downward");
         assertNotEquals(spHandA.rollRadians(), spHandB.rollRadians(), 1e-4f, "3D hand_pickaxe should animate digging roll");
 
         // 5. Both renderers produce 128x128 frames cleanly across tunnel zoom, deep reveal, glowing cracks, and 3-line beams
@@ -637,7 +659,163 @@ class MiningPachinkoTest {
             rushEngine.tickWithRandom(tick, rng, ctx);
         }
         assertTrue(ctx.particles.contains("block:deepslate"), "RUSH round fast digging should emit block:deepslate debris");
-        assertTrue(rushEngine.getStateSnapshot().tunnelAdvanceTicks > 0 || ctx.playedSounds.contains(SlotSound.MINING_DIG_HIT),
-                "RUSH round should continuously dig forward");
+        assertTrue(ctx.playedSounds.contains(SlotSound.MINING_BLOCK_BREAK),
+                "RUSH round fast digging should play MINING_BLOCK_BREAK");
+        assertTrue(ctx.playedSounds.contains(SlotSound.MINING_ITEM_PICKUP),
+                "RUSH round fast digging should play MINING_ITEM_PICKUP");
+        assertTrue(ctx.playedSounds.contains(SlotSound.MINING_XP_DROP),
+                "RUSH round fast digging should play MINING_XP_DROP");
+        assertTrue(ctx.particleForwards.stream().allMatch(f -> f <= 0.05),
+                "All mining particles should spawn near screen surface (forwardOffset <= 0.05)");
+    }
+
+    @Test
+    void handlePivotInvariancePacingPushMissDwellJackpotBgmAndRightShootGuideWork() {
+        // 1. Handle-pivot invariance: inverting rotation recovers exact fixed handle pivot for mech & hand pickaxes
+        for (float[] pose : new float[][]{{0.46f, 0.52f}, {0.50f, 0.20f}, {0.54f, -0.78f}, {0.58f, -1.05f}}) {
+            double[] center = MiningPachinkoEngine.handlePivotCenter(
+                    MiningPachinkoEngine.MECH_PIVOT_X, MiningPachinkoEngine.MECH_PIVOT_Y, pose[0], pose[1]);
+            double h = MiningPachinkoEngine.HANDLE_OFFSET_RATIO * pose[0];
+            double c = Math.cos(pose[1]);
+            double s = Math.sin(pose[1]);
+            double recoveredX = center[0] + (-h * c - (-h) * s);
+            double recoveredY = center[1] + (-h * s + (-h) * c);
+            assertEquals(MiningPachinkoEngine.MECH_PIVOT_X, recoveredX, 1e-9, "Mech handle pivot X must stay invariant");
+            assertEquals(MiningPachinkoEngine.MECH_PIVOT_Y, recoveredY, 1e-9, "Mech handle pivot Y must stay invariant");
+        }
+
+        // 2. PUSH miss uses longer breathing dwell (>= 24 ticks) before returning to IDLE
+        MiningPachinkoState pushMiss = new MiningPachinkoState();
+        pushMiss.phase = MiningPachinkoState.Phase.PUSH_CHANCE;
+        pushMiss.currentSpinJackpot = false;
+        pushMiss.currentSpinTntRevival = false;
+        pushMiss.currentSpinReach = true;
+        MiningPachinkoEngine pushEngine = new MiningPachinkoEngine(
+                MiningPachinkoMachineType.ID, 3, pushMiss, new SlotStats(), () -> 5
+        );
+        RecordingContext ctx = new RecordingContext();
+        Random rng = new Random(55L);
+        pushEngine.handleClick(45, 65, false, 100L, ctx);
+        assertEquals(MiningPachinkoState.Phase.MISS_DWELL, pushEngine.getStateSnapshot().phase);
+        for (int t = 0; t < 24; t++) {
+            pushEngine.tickWithRandom(t, rng, ctx);
+            assertEquals(MiningPachinkoState.Phase.MISS_DWELL, pushEngine.getStateSnapshot().phase,
+                    "PUSH miss should dwell at least 24 ticks for player comprehension (tick " + t + ")");
+        }
+        for (int t = 24; t < 35; t++) {
+            pushEngine.tickWithRandom(t, rng, ctx);
+        }
+        assertEquals(MiningPachinkoState.Phase.IDLE, pushEngine.getStateSnapshot().phase,
+                "PUSH miss should return to IDLE after dwell completes");
+
+        // 3. GOLD_RUSH_6R starts BGM immediately during jackpot + plays MINING_LEVEL_UP on round count-up
+        MiningPachinkoState goldState = new MiningPachinkoState();
+        goldState.coin = 250;
+        goldState.lockedBallsPerMedal = 5;
+        goldState.mode = MiningPachinkoSpec.Mode.DEEPSLATE_RUSH;
+        goldState.stRemaining = 20;
+        goldState.denchuReserves.add(new MiningPachinkoStaging.ReserveEntry(
+                true, true, MiningPachinkoSpec.BonusType.GOLD_RUSH_6R,
+                MiningPachinkoStaging.ReserveColor.GOLD, false, 0,
+                MiningPachinkoSpec.PickaxeTier.GOLDEN, MiningPachinkoSpec.CaveBiome.NONE,
+                MiningPachinkoSpec.StructureReach.NONE, MiningPachinkoSpec.OreResult.GOLD,
+                false, false, 5, MiningPachinkoSpec.Mode.DEEPSLATE_RUSH
+        ));
+        MiningPachinkoEngine goldEngine = new MiningPachinkoEngine(
+                MiningPachinkoMachineType.ID, 3, goldState, new SlotStats(), () -> 5
+        );
+        RecordingContext goldCtx = new RecordingContext();
+        for (long t = 0; t < 1500; t++) {
+            goldEngine.tickWithRandom(t, rng, goldCtx);
+            if (goldEngine.getStateSnapshot().jackpotCurrentRound >= 2) {
+                break;
+            }
+        }
+        assertTrue(goldCtx.startedBgms.contains(SlotSound.MINING_DEEPSLATE_RUSH_BGM),
+                "GOLD_RUSH_6R should play BGM during jackpot digestion");
+        assertTrue(goldCtx.playedSounds.contains(SlotSound.MINING_LEVEL_UP),
+                "Round count-up should play MINING_LEVEL_UP");
+
+        // 4. Right-shoot guide on both MiningPachinkoEngine and PachinkoEngine
+        PlainTextComponentSerializer plain = PlainTextComponentSerializer.plainText();
+        MiningPachinkoState miningRush = new MiningPachinkoState();
+        miningRush.mode = MiningPachinkoSpec.Mode.DEEPSLATE_RUSH;
+        miningRush.stRemaining = 20;
+        miningRush.shootLane = MiningPachinkoState.ShootLane.LEFT;
+        MiningPachinkoEngine miningRushEng = new MiningPachinkoEngine(
+                MiningPachinkoMachineType.ID, 3, miningRush, new SlotStats(), () -> 5
+        );
+        String miningCallout = miningRushEng.getOverlayLines(10L).stream()
+                .filter(l -> l.id().equals("callout") && l.text() != null)
+                .map(l -> plain.serialize(l.text()))
+                .findFirst().orElse("");
+        assertTrue(miningCallout.contains("右打ちしてください"),
+                "Mining RUSH while shooting LEFT should prompt right-shoot: " + miningCallout);
+
+        PachinkoState witherSt = new PachinkoState();
+        witherSt.mode = PachinkoState.Mode.ST;
+        witherSt.stRemaining = 20;
+        witherSt.shootLane = PachinkoState.ShootLane.LEFT;
+        PachinkoEngine witherStEng = new PachinkoEngine(
+                net.sabafly.slotmachine.slot.pachinko.PachinkoMachineType.ID, 3, witherSt, new SlotStats(), () -> 5
+        );
+        String witherCallout = witherStEng.getOverlayLines(10L).stream()
+                .filter(l -> l.id().equals("callout") && l.text() != null)
+                .map(l -> plain.serialize(l.text()))
+                .findFirst().orElse("");
+        assertTrue(witherCallout.contains("右打ちしてください"),
+                "Wither ST while shooting LEFT should prompt right-shoot: " + witherCallout);
+    }
+
+    @Test
+    void officialMinecraftAssetCacheExtractsSynthesizesReloadsAndFallsBack(@TempDir Path tempDir) throws Exception {
+        MinecraftAssetCache.resetForTest();
+        try {
+            assertFalse(MinecraftAssetCache.isLoaded());
+            assertNull(MinecraftAssetCache.getBlock(MiningPachinkoSpec.Mode.OVERWORLD_NORMAL));
+
+            // Create a minimal mock client.jar containing 16x16 official texture entries
+            Path mockJar = tempDir.resolve("mock-client.jar");
+            String[] entries = {
+                    "stone", "deepslate", "netherrack",
+                    "coal_ore", "iron_ore", "lapis_ore", "redstone_ore", "gold_ore", "diamond_ore", "ancient_debris_side",
+                    "destroy_stage_1", "destroy_stage_3", "destroy_stage_5", "destroy_stage_7", "destroy_stage_9",
+                    "dripstone_block", "moss_block", "amethyst_block", "oak_planks", "obsidian", "sculk"
+            };
+            try (ZipOutputStream zos = new ZipOutputStream(java.nio.file.Files.newOutputStream(mockJar))) {
+                for (int i = 0; i < entries.length; i++) {
+                    BufferedImage tex = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+                    Graphics2D g = tex.createGraphics();
+                    g.setColor(new Color((i * 37) % 255, (i * 71) % 255, (i * 113) % 255, 255));
+                    g.fillRect(0, 0, 16, 16);
+                    g.dispose();
+                    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                    ImageIO.write(tex, "png", baos);
+                    zos.putNextEntry(new ZipEntry("assets/minecraft/textures/block/" + entries[i] + ".png"));
+                    zos.write(baos.toByteArray());
+                    zos.closeEntry();
+                }
+            }
+
+            Path cacheDir = tempDir.resolve("cache/mc-assets/1.21.4");
+            assertTrue(MinecraftAssetCache.populateFromClientJar(mockJar, cacheDir),
+                    "Should extract official textures and synthesize 80x70 scenes from client.jar");
+            assertTrue(MinecraftAssetCache.isLoaded());
+            assertNotNull(MinecraftAssetCache.getBlock(MiningPachinkoSpec.Mode.OVERWORLD_NORMAL));
+            assertNotNull(MinecraftAssetCache.getOre(MiningPachinkoSpec.OreResult.DIAMOND));
+            assertNotNull(MinecraftAssetCache.getCrack(4));
+            assertEquals(80, MinecraftAssetCache.getBiome(MiningPachinkoSpec.CaveBiome.AMETHYST_GEODE).getWidth());
+            assertEquals(70, MinecraftAssetCache.getStructure(MiningPachinkoSpec.StructureReach.ANCIENT_CITY).getHeight());
+
+            // Reset memory and reload strictly from cached PNG directory without client.jar
+            MinecraftAssetCache.resetForTest();
+            assertFalse(MinecraftAssetCache.isLoaded());
+            assertTrue(MinecraftAssetCache.loadFromCacheDir(cacheDir),
+                    "Should reload cached PNGs from disk");
+            assertTrue(MinecraftAssetCache.isLoaded());
+            assertNotNull(MinecraftAssetCache.getStructure(MiningPachinkoSpec.StructureReach.RUINED_PORTAL));
+        } finally {
+            MinecraftAssetCache.resetForTest();
+        }
     }
 }

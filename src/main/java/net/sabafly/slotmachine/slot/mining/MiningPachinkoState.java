@@ -109,6 +109,8 @@ public class MiningPachinkoState {
     public int tntExplosionFlashTicks = 0;
     public int pushFlashTicks = 0;
     public int leftShootWarningTicks = 0;
+    public int rightShootGuideTicks = 0;
+    public boolean pushMissDwell = false;
     public int tunnelAdvanceTicks = 0;
     public int tunnelAdvanceDuration = 10;
     public int sceneRevealTicks = 0;
@@ -175,6 +177,8 @@ public class MiningPachinkoState {
         c.tntExplosionFlashTicks = tntExplosionFlashTicks;
         c.pushFlashTicks = pushFlashTicks;
         c.leftShootWarningTicks = leftShootWarningTicks;
+        c.rightShootGuideTicks = rightShootGuideTicks;
+        c.pushMissDwell = pushMissDwell;
         c.tunnelAdvanceTicks = tunnelAdvanceTicks;
         c.tunnelAdvanceDuration = tunnelAdvanceDuration;
         c.sceneRevealTicks = sceneRevealTicks;
@@ -284,6 +288,7 @@ public class MiningPachinkoState {
         if (tntExplosionFlashTicks < 0) tntExplosionFlashTicks = 0;
         if (pushFlashTicks < 0) pushFlashTicks = 0;
         if (leftShootWarningTicks < 0) leftShootWarningTicks = 0;
+        if (rightShootGuideTicks < 0) rightShootGuideTicks = 0;
         if (tunnelAdvanceTicks < 0) tunnelAdvanceTicks = 0;
         if (tunnelAdvanceDuration <= 0) tunnelAdvanceDuration = 10;
         if (sceneRevealTicks < 0) sceneRevealTicks = 0;

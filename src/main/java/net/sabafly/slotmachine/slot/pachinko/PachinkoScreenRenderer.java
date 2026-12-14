@@ -178,6 +178,7 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
             PachinkoBoardArt.drawPockets(g, snap.denchuOpen(), snap.attackerOpen(), tick);
             PachinkoBoardArt.drawNails(g, snap.settingId());
             PachinkoBoardArt.drawBalls(g, snap.balls());
+            drawRightShootBoardCue(g, st, tick);
             g.setClip(prevBoardClip);
         }
 
@@ -253,6 +254,23 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
                 || st.phase == PachinkoState.Phase.ROUND_PROMOTE
                 || st.phase == PachinkoState.Phase.JACKPOT_ROUND
                 || st.phase == PachinkoState.Phase.JACKPOT_END;
+    }
+
+    private void drawRightShootBoardCue(Graphics2D g, PachinkoState st, long tick) {
+        boolean needRight = (isJackpotVisualPhase(st) || st.mode == PachinkoState.Mode.ST)
+                && st.phase != PachinkoState.Phase.ST_RESULT;
+        if (!needRight) {
+            return;
+        }
+        boolean promptNow = st.shootLane == PachinkoState.ShootLane.LEFT || st.rightShootGuideTicks > 0;
+        if (!promptNow || (tick / 3) % 2 != 0) {
+            return;
+        }
+        g.setColor(new Color(0xEF, 0x44, 0x44, 220));
+        g.fillRoundRect(94, 18, 13, 12, 3, 3);
+        g.setColor(GOLD_COLOR);
+        g.setFont(TINY_FONT);
+        g.drawString(">>", 96, 27);
     }
 
     private void drawWitherLcd(Graphics2D g, PachinkoState st, long tick) {

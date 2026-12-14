@@ -250,8 +250,9 @@ public class PachinkoEngine implements SlotMachineEngine {
         } else if (isJackpot) {
             boolean isBig = state.jackpotTotalRounds >= PachinkoSpec.BIG_ROUNDS;
             String title = isBig ? "10R BIG" : "4R BONUS";
+            String rightTag = state.shootLane == PachinkoState.ShootLane.RIGHT ? " 右打ち中>>" : "";
             headerText = Component.text("★ " + title + " R" + state.jackpotCurrentRound + "/"
-                    + state.jackpotTotalRounds + " +" + state.jackpotTotalPayout + " ★",
+                    + state.jackpotTotalRounds + " +" + state.jackpotTotalPayout + rightTag + " ★",
                     isBig ? NamedTextColor.AQUA : NamedTextColor.GOLD, TextDecoration.BOLD);
             headerBg = isBig ? 0xAA4C1D95 : 0xAA7F1D1D;
         } else if (state.mode == PachinkoState.Mode.ST) {
@@ -265,7 +266,8 @@ public class PachinkoEngine implements SlotMachineEngine {
                         flash ? NamedTextColor.RED : NamedTextColor.GOLD, TextDecoration.BOLD);
                 headerBg = flash ? 0xCC7F1D1D : 0xCC450A0A;
             } else {
-                headerText = Component.text("★ RUSH 残" + state.stRemaining + streak + " >> ★",
+                String rightTag = state.shootLane == PachinkoState.ShootLane.RIGHT ? " 右打ち中>>" : " >>";
+                headerText = Component.text("★ RUSH 残" + state.stRemaining + streak + rightTag + " ★",
                         NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD);
                 headerBg = 0xAA3B0764;
             }
@@ -354,6 +356,16 @@ public class PachinkoEngine implements SlotMachineEngine {
                     // All story beats speak visually via graphics, ItemDisplay, virtual mobs, sounds, and particles!
                 }
             }
+        }
+        boolean needRightShoot = (isJackpot || state.mode == PachinkoState.Mode.ST)
+                && state.phase != PachinkoState.Phase.ST_RESULT;
+        if (calloutText == null && needRightShoot
+                && (state.shootLane == PachinkoState.ShootLane.LEFT || state.rightShootGuideTicks > 0)) {
+            NamedTextColor col = ((tick / 3) % 2 == 0) ? NamedTextColor.YELLOW : NamedTextColor.GOLD;
+            calloutText = Component.text("▶▶ 右打ちしてください (Dキー) ▶▶", col, TextDecoration.BOLD);
+            calloutBg = 0xDD991B1B;
+            calloutScale = 0.28f;
+            calloutUp = 0.10;
         }
         lines.add(new OverlayLine("callout", -0.05, calloutUp, 0.055, calloutScale, calloutBg, true, calloutText));
 
@@ -892,6 +904,7 @@ public class PachinkoEngine implements SlotMachineEngine {
         if (state.damageFlashTicks > 0) state.damageFlashTicks--;
         if (state.witherEffectTicks > 0) state.witherEffectTicks--;
         if (state.leftShootWarningTicks > 0) state.leftShootWarningTicks--;
+        if (state.rightShootGuideTicks > 0) state.rightShootGuideTicks--;
 
         if (state.payOut > 0) {
             long transfer = Math.min(state.payOut, 4L);
@@ -1456,6 +1469,7 @@ public class PachinkoEngine implements SlotMachineEngine {
                     if (state.jackpotEnterSt) {
                         state.mode = PachinkoState.Mode.ST;
                         state.stRemaining = PachinkoSpec.ST_SPINS;
+                        state.rightShootGuideTicks = 60;
                         context.startBgmLoop(SlotSound.PACHINKO_RUSH_BGM, 2, this::isRushOrJackpot, null);
                     } else {
                         state.mode = PachinkoState.Mode.NORMAL;
@@ -1546,6 +1560,7 @@ public class PachinkoEngine implements SlotMachineEngine {
         state.currentSpinBlackout = false;
         state.witherEffectTicks = 0;
         state.leftShootWarningTicks = 0;
+        state.rightShootGuideTicks = 60;
 
         state.gamesSinceLastBonus = 0;
         stats.totalBonusCount++;

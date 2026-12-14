@@ -230,6 +230,7 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
         PachinkoBoardArt.drawPockets(g, snap.denchuOpen(), snap.attackerOpen(), tick);
         PachinkoBoardArt.drawNails(g, snap.settingId());
         PachinkoBoardArt.drawBalls(g, snap.balls());
+        drawRightShootBoardCue(g, s, tick);
 
         g.setClip(oldClip);
 
@@ -338,11 +339,38 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
     }
 
     private @Nullable BufferedImage blockSpriteForMode(MiningPachinkoSpec.Mode mode) {
+        BufferedImage cached = MinecraftAssetCache.getBlock(mode);
+        if (cached != null) {
+            return cached;
+        }
         return switch (mode) {
             case NETHER_LT -> BLOCK_NETHERRACK;
             case DEEPSLATE_RUSH -> BLOCK_DEEPSLATE;
             case OVERWORLD_NORMAL -> BLOCK_STONE;
         };
+    }
+
+    private @Nullable BufferedImage oreSpriteFor(MiningPachinkoSpec.OreResult ore) {
+        BufferedImage cached = MinecraftAssetCache.getOre(ore);
+        return cached != null ? cached : ORE_SPRITES.get(ore);
+    }
+
+    private @Nullable BufferedImage crackSpriteFor(int stage) {
+        BufferedImage cached = MinecraftAssetCache.getCrack(stage);
+        if (cached != null) {
+            return cached;
+        }
+        return (stage >= 0 && stage < CRACK_SPRITES.length) ? CRACK_SPRITES[stage] : null;
+    }
+
+    private @Nullable BufferedImage biomeSpriteFor(MiningPachinkoSpec.CaveBiome biome) {
+        BufferedImage cached = MinecraftAssetCache.getBiome(biome);
+        return cached != null ? cached : BIOME_SPRITES.get(biome);
+    }
+
+    private @Nullable BufferedImage structureSpriteFor(MiningPachinkoSpec.StructureReach structure) {
+        BufferedImage cached = MinecraftAssetCache.getStructure(structure);
+        return cached != null ? cached : STRUCTURE_SPRITES.get(structure);
     }
 
     private double advanceProgress(MiningPachinkoState s) {
@@ -432,7 +460,7 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
 
         // Cave biome sprite emerging from the depth of the tunnel
         if (s.mode == MiningPachinkoSpec.Mode.OVERWORLD_NORMAL && s.activeBiome != MiningPachinkoSpec.CaveBiome.NONE) {
-            BufferedImage biomeImg = BIOME_SPRITES.get(s.activeBiome);
+            BufferedImage biomeImg = biomeSpriteFor(s.activeBiome);
             if (biomeImg != null) {
                 drawEmergingSprite(g, biomeImg, sceneRevealProgress(s));
             }
@@ -474,7 +502,7 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
                 || s.phase == MiningPachinkoState.Phase.JACKPOT_END
                 || (s.phase == MiningPachinkoState.Phase.TNT_REVIVAL && s.phaseTicks >= 20);
         if (showOre && s.currentOre != MiningPachinkoSpec.OreResult.STONE) {
-            BufferedImage oreSprite = ORE_SPRITES.get(s.currentOre);
+            BufferedImage oreSprite = oreSpriteFor(s.currentOre);
             if (oreSprite != null) {
                 g.drawImage(oreSprite, bx, by, size, size, null);
             }
@@ -516,7 +544,7 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
      * Draws Minecraft crack sprite with expectation-colored light leaking through the crack seams.
      */
     private void drawGlowingCracks(Graphics2D g, MiningPachinkoState s, int bx, int by, int size, int stage, long tick) {
-        BufferedImage crackImg = CRACK_SPRITES[stage];
+        BufferedImage crackImg = crackSpriteFor(stage);
         if (crackImg == null) {
             return;
         }
@@ -576,7 +604,11 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
     }
 
     private void drawStructureOverlay(Graphics2D g, MiningPachinkoState s, long tick) {
-        BufferedImage structImg = STRUCTURE_SPRITES.get(s.currentStructure);
+        if (s.pickaxeDropTicks > 0) {
+            // Wait for pickaxe mechanism slam & retreat before revealing the structure scene
+            return;
+        }
+        BufferedImage structImg = structureSpriteFor(s.currentStructure);
         double reveal = sceneRevealProgress(s);
         if (structImg != null) {
             drawEmergingSprite(g, structImg, reveal);
@@ -892,5 +924,26 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
         g.setColor(led);
         g.fillRect(0, 18, 2, 92);
         g.fillRect(110, 18, 2, 92);
+    }
+
+    private void drawRightShootBoardCue(Graphics2D g, MiningPachinkoState s, long tick) {
+        boolean isJackpot = s.phase == MiningPachinkoState.Phase.JACKPOT_INTRO
+                || s.phase == MiningPachinkoState.Phase.JACKPOT_ROUND
+                || s.phase == MiningPachinkoState.Phase.LT_PROMOTE
+                || s.phase == MiningPachinkoState.Phase.JACKPOT_END;
+        boolean needRight = (isJackpot || s.mode.isRush()) && s.phase != MiningPachinkoState.Phase.RUSH_RESULT;
+        if (!needRight) {
+            return;
+        }
+        boolean promptNow = s.shootLane == MiningPachinkoState.ShootLane.LEFT || s.rightShootGuideTicks > 0;
+        if (!promptNow || (tick / 3) % 2 != 0) {
+            return;
+        }
+        // Pulsing right-arrow chevron on the upper-right lane
+        g.setColor(new Color(0xEF, 0x44, 0x44, 220));
+        g.fillRoundRect(94, 18, 13, 12, 3, 3);
+        g.setColor(GOLD_COLOR);
+        g.setFont(TINY_FONT);
+        g.drawString(">>", 96, 27);
     }
 }

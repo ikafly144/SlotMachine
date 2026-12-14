@@ -408,6 +408,24 @@ public class SlotSound {
     public static final SlotSound MINING_DEEPSLATE_RUSH_BGM = buildMiningDeepslateRushBgm();
     public static final SlotSound MINING_NETHER_LT_BGM = buildMiningNetherLtBgm();
 
+    public static final SlotSound MINING_ITEM_PICKUP = new SlotSound(List.of(
+            new Note(Key.key("entity.item.pickup"), 1.15f, 0, 0.80f)
+    ));
+
+    public static final SlotSound MINING_XP_DROP = new SlotSound(List.of(
+            new Note(Key.key("entity.experience_orb.pickup"), 0.82f, 0, 0.65f),
+            new Note(Key.key("entity.experience_orb.pickup"), 1.08f, 2, 0.70f)
+    ));
+
+    public static final SlotSound MINING_XP_PICKUP = new SlotSound(List.of(
+            new Note(Key.key("entity.experience_orb.pickup"), 1.28f, 0, 0.80f)
+    ));
+
+    public static final SlotSound MINING_LEVEL_UP = new SlotSound(List.of(
+            new Note(Key.key("entity.player.levelup"), 1.05f, 0, 0.95f),
+            new Note(NOTE_CHIME, 1.587401f, 2, 0.75f)
+    ));
+
 
     // === My Illusion V Dedicated SE & BGM (Note-name multi-track NoteBlock scores) ===
     public static final SlotSound MY_ILLUSION_PREMIUM = ScoreBuilder.create()

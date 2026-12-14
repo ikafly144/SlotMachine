@@ -34,19 +34,36 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
     private static final int STOP2_DUR_TICKS = 9;
     private static final int STOP1_DUR_TICKS = 11;
 
-    private static final int PSEUDO_CONTINUE_TICKS = 24;
-    private static final int REACH_ANNOUNCE_TICKS = 24;
-    private static final int REACH_ANNOUNCE_RUSH_TICKS = 16;
+    private static final int PSEUDO_CONTINUE_TICKS = 30;
+    private static final int REACH_ANNOUNCE_TICKS = 30;
+    private static final int REACH_ANNOUNCE_RUSH_TICKS = 20;
     private static final int STRUCTURE_SP_TICKS = 54;
     private static final int STRUCTURE_SP_RUSH_TICKS = 34;
     private static final int PUSH_CHANCE_TICKS = 60;
     private static final int MISS_DWELL_TICKS = 16;
     private static final int MISS_DWELL_RUSH_TICKS = 7;
-    private static final int MISS_DWELL_REVIVAL_TICKS = 20;
+    private static final int MISS_DWELL_PUSH_TICKS = 28;
+    private static final int MISS_DWELL_REVIVAL_TICKS = 22;
     private static final int TNT_REVIVAL_TICKS = 44;
     private static final int TNT_EXPLODE_TICK = 20;
-    private static final int BONUS_JUDGE_TICKS = 36;
-    private static final int JACKPOT_INTRO_TICKS = 34;
+    private static final int BONUS_JUDGE_TICKS = 44;
+    private static final int BONUS_JUDGE_REVEAL_TICK = 24;
+    private static final int JACKPOT_INTRO_TICKS = 40;
+
+    static final double HANDLE_OFFSET_RATIO = 0.36;
+    static final double MECH_PIVOT_X = -0.49;
+    static final double MECH_PIVOT_Y = 0.10;
+    static final double HAND_PIVOT_X = 0.09;
+    static final double HAND_PIVOT_Y = -0.17;
+    static final double EDGE_PARTICLE_FORWARD = 0.03;
+    private static final double[][] EDGE_SPAWN_POINTS = {
+            {-0.36, 0.24},
+            {0.26, 0.24},
+            {-0.36, -0.18},
+            {0.26, -0.18},
+            {-0.05, 0.27},
+            {-0.05, -0.21}
+    };
     private static final int JACKPOT_ROUND_TIMEOUT_TICKS = 180;
     private static final int LT_PROMOTE_TICKS = 46;
     private static final int JACKPOT_END_TICKS = 26;
@@ -68,6 +85,7 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
     private boolean prevInputLeft = false;
     private boolean prevInputRight = false;
     private boolean prevInputJump = false;
+    private int edgeParticleCursor = 0;
 
     public enum DebugForce {
         RUSH_ENTRY_3R,
@@ -235,15 +253,17 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
                 case GOLD_RUSH_6R -> NamedTextColor.GOLD;
                 default -> NamedTextColor.YELLOW;
             };
+            String rightTag = state.shootLane == MiningPachinkoState.ShootLane.RIGHT ? " 右打ち中>>" : "";
             headerText = Component.text("★ " + title + " R" + state.jackpotCurrentRound + "/"
-                    + state.jackpotTotalRounds + " +" + state.jackpotTotalPayout + " ★", col, TextDecoration.BOLD);
+                    + state.jackpotTotalRounds + " +" + state.jackpotTotalPayout + rightTag + " ★", col, TextDecoration.BOLD);
             headerBg = state.jackpotBonusType == MiningPachinkoSpec.BonusType.NETHER_LT_10R ? 0xAA7F1D1D : 0xAA0C4A6E;
         } else if (state.mode == MiningPachinkoSpec.Mode.NETHER_LT) {
             String streak = state.rushStreak > 0 ? " [" + state.rushStreak + "連]" : "";
             boolean tension = state.stRemaining > 0 && state.stRemaining <= MiningPachinkoSpec.ST_LAST_TENSION_SPINS;
             boolean flash = ((tick / 3) % 2 == 0);
+            String rightTag = state.shootLane == MiningPachinkoState.ShootLane.RIGHT ? " 右打ち中>>" : " >>";
             headerText = Component.text(
-                    (tension ? "⚠ NETHER LT 残" : "🔥 NETHER LT 残") + state.stRemaining + streak + " >>",
+                    (tension ? "⚠ NETHER LT 残" : "🔥 NETHER LT 残") + state.stRemaining + streak + rightTag,
                     tension && flash ? NamedTextColor.YELLOW : NamedTextColor.RED,
                     TextDecoration.BOLD
             );
@@ -252,8 +272,9 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
             String streak = state.rushStreak > 0 ? " [" + state.rushStreak + "連]" : "";
             boolean tension = state.stRemaining > 0 && state.stRemaining <= MiningPachinkoSpec.ST_LAST_TENSION_SPINS;
             boolean flash = ((tick / 3) % 2 == 0);
+            String rightTag = state.shootLane == MiningPachinkoState.ShootLane.RIGHT ? " 右打ち中>>" : " >>";
             headerText = Component.text(
-                    (tension ? "⚠ 深層岩RUSH 残" : "⛏ 深層岩RUSH 残") + state.stRemaining + streak + " >>",
+                    (tension ? "⚠ 深層岩RUSH 残" : "⛏ 深層岩RUSH 残") + state.stRemaining + streak + rightTag,
                     tension && flash ? NamedTextColor.RED : NamedTextColor.AQUA,
                     TextDecoration.BOLD
             );
@@ -328,7 +349,7 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
                     }
                 }
                 case BONUS_JUDGE -> {
-                    if (state.phaseTicks >= 20) {
+                    if (state.phaseTicks >= BONUS_JUDGE_REVEAL_TICK) {
                         boolean isDiamond = state.currentSpinBonus == MiningPachinkoSpec.BonusType.DIAMOND_RUSH_10R;
                         calloutText = Component.text(
                                 isDiamond ? "💎 DIAMOND RUSH!! 💎" : "🪙 GOLD RUSH!! 🪙",
@@ -365,6 +386,16 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
                 }
             }
         }
+        boolean needRightShoot = (isJackpot || state.mode.isRush())
+                && state.phase != MiningPachinkoState.Phase.RUSH_RESULT;
+        if (calloutText == null && needRightShoot
+                && (state.shootLane == MiningPachinkoState.ShootLane.LEFT || state.rightShootGuideTicks > 0)) {
+            NamedTextColor col = ((tick / 3) % 2 == 0) ? NamedTextColor.YELLOW : NamedTextColor.GOLD;
+            calloutText = Component.text("▶▶ 右打ちしてください (Dキー) ▶▶", col, TextDecoration.BOLD);
+            calloutBg = 0xDD991B1B;
+            calloutScale = 0.28f;
+            calloutUp = 0.10;
+        }
         lines.add(new OverlayLine("callout", -0.05, calloutUp, 0.055, calloutScale, calloutBg, true, calloutText));
 
         // 3. Bottom HUD
@@ -391,14 +422,11 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
         List<OverlayItem> items = new ArrayList<>();
         float spinYaw = (float) ((tick % 40) * (Math.PI * 2.0 / 40.0));
 
-        // 1. Luxury Top-Left Pickaxe Mechanism (マップ(1,36)付近・ほぼ垂直75°待機・手振れ無し・演出時一気振り下ろし)
-        boolean swingingDown = state.pickaxeDropTicks > 0
-                || state.phase == MiningPachinkoState.Phase.STRUCTURE_SP
-                || state.phase == MiningPachinkoState.Phase.BONUS_JUDGE
-                || state.phase == MiningPachinkoState.Phase.LT_PROMOTE
-                || state.phase == MiningPachinkoState.Phase.JACKPOT_INTRO
-                || (state.phase == MiningPachinkoState.Phase.TNT_REVIVAL && state.phaseTicks >= TNT_EXPLODE_TICK);
-        boolean pseudoSwing = state.phase == MiningPachinkoState.Phase.PSEUDO_CONTINUE;
+        // 1. Luxury Top-Left Pickaxe Mechanism (pivots around handle at left edge; retreats once pickaxeDropTicks == 0)
+        boolean swingingDown = state.pickaxeDropTicks > 0;
+        boolean pseudoSwing = !swingingDown
+                && state.phase == MiningPachinkoState.Phase.PSEUDO_CONTINUE
+                && state.phaseTicks < 14;
 
         // Role separation: pickaxe_mech is a fixed luxury cabinet gimmick (Diamond in Normal, Netherite in RUSH/LT)
         String mechItemKey = state.mode.isRush()
@@ -406,55 +434,46 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
                 : MiningPachinkoSpec.PickaxeTier.DIAMOND.itemKey();
         boolean mechGlint = state.mode.isRush() || state.sakibareFlashTicks > 0 || swingingDown || pseudoSwing;
 
-        double px;
-        double py;
         double pz;
         float scale;
         float rollRadians;
         if (swingingDown) {
-            // Crisp one-shot slam into center screen (zero idle/impact wobble)
-            px = -0.08;
-            py = 0.04;
-            pz = 0.16;
-            scale = 0.62f;
-            rollRadians = -1.25f;
+            // Crisp one-shot slam swinging around handle pivot into LCD (zero wobble), retreats when pickaxeDropTicks == 0
+            pz = 0.12;
+            scale = 0.58f;
+            rollRadians = -1.05f;
         } else if (pseudoSwing) {
-            // Mid-screen strike for pseudo-continue
-            px = -0.18;
-            py = 0.10;
-            pz = 0.14;
-            scale = 0.56f;
-            rollRadians = -0.92f;
+            // Mid-screen strike for pseudo-continue around handle pivot
+            pz = 0.11;
+            scale = 0.54f;
+            rollRadians = -0.78f;
         } else if (state.sakibareFlashTicks > 0) {
             // Cocked alert pose near left edge with glint
-            px = -0.46;
-            py = 0.20;
-            pz = 0.12;
-            scale = 0.52f;
-            rollRadians = 0.05f;
+            pz = 0.10;
+            scale = 0.50f;
+            rollRadians = 0.20f;
         } else {
-            // Resting cleanly at map (1, 36) -> rightOffset=-0.49, upOffset=+0.22, nearly vertical (~75°), zero wobble
-            px = -0.49;
-            py = 0.22;
-            pz = 0.08;
-            scale = 0.48f;
-            rollRadians = 0.28f;
+            // Resting cleanly at left edge (~75 deg upright), handle-pivoted, zero wobble
+            pz = 0.07;
+            scale = 0.46f;
+            rollRadians = 0.52f;
         }
-        items.add(new OverlayItem("pickaxe_mech", px, py, pz, scale, 0f, rollRadians, mechItemKey, mechGlint));
+        double[] mechCenter = handlePivotCenter(MECH_PIVOT_X, MECH_PIVOT_Y, scale, rollRadians);
+        items.add(new OverlayItem("pickaxe_mech", mechCenter[0], mechCenter[1], pz, scale, 0f, rollRadians, mechItemKey, mechGlint));
 
-        // 1b. 3D Hand Pickaxe inside LCD bottom-right (clear of Denchu at x=95,y=69 & Attacker at x=92,y=96)
+        // 1b. 3D Hand Pickaxe inside LCD bottom-right, rotating cleanly around its handle end
         boolean fastDigging = state.phase == MiningPachinkoState.Phase.JACKPOT_ROUND;
         boolean digging = fastDigging
                 || state.phase == MiningPachinkoState.Phase.MINING_SPIN
-                || state.phase == MiningPachinkoState.Phase.STRUCTURE_SP
+                || (state.phase == MiningPachinkoState.Phase.STRUCTURE_SP && state.pickaxeDropTicks == 0)
                 || state.phase == MiningPachinkoState.Phase.PSEUDO_CONTINUE;
         double digSpeed = fastDigging ? 1.55 : 0.90;
         double digWave = digging ? Math.sin(tick * digSpeed) : 0.0;
-        double hx = 0.13 - (digging ? Math.max(0.0, digWave) * 0.03 : 0.0);
-        double hy = -0.09 + (digging ? digWave * 0.035 : 0.0);
-        double hz = 0.06 + (digging ? Math.max(0.0, digWave) * 0.02 : 0.0);
-        float handRoll = (float) (0.30 + (digging ? digWave * 0.55 : 0.0));
-        items.add(new OverlayItem("hand_pickaxe", hx, hy, hz, 0.22f, -0.30f, handRoll,
+        float handScale = 0.22f;
+        float handRoll = (float) (0.30 + (digging ? digWave * 0.58 : 0.0));
+        double[] handCenter = handlePivotCenter(HAND_PIVOT_X, HAND_PIVOT_Y, handScale, handRoll);
+        double hz = 0.05 + (digging ? Math.max(0.0, digWave) * 0.015 : 0.0);
+        items.add(new OverlayItem("hand_pickaxe", handCenter[0], handCenter[1], hz, handScale, -0.30f, handRoll,
                 state.currentPickaxe.itemKey(), state.currentPickaxe.glint()));
 
         // 2. TNT 3D display during TNT_REVIVAL fuse phase
@@ -478,6 +497,20 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
         }
 
         return items;
+    }
+
+    /**
+     * Computes ItemDisplay entity center so a Minecraft pickaxe sprite (handle at bottom-left
+     * {@code (-0.36*scale, -0.36*scale)}) rotates cleanly around fixed handle pivot {@code (pivotX, pivotY)}.
+     */
+    static double[] handlePivotCenter(double pivotX, double pivotY, float scale, float rollRadians) {
+        double h = HANDLE_OFFSET_RATIO * scale;
+        double c = Math.cos(rollRadians);
+        double s = Math.sin(rollRadians);
+        return new double[]{
+                pivotX + h * (c - s),
+                pivotY + h * (s + c)
+        };
     }
 
     @Override
@@ -670,6 +703,7 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
         state.pausedByCancel = true;
         state.currentSpinConsumesSt = false;
         animator.clearBalls();
+        state.pushMissDwell = false;
         state.phase = MiningPachinkoState.Phase.IDLE;
         state.phaseTicks = 0;
         state.activeReserve = null;
@@ -687,6 +721,8 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
         state.tntExplosionFlashTicks = 0;
         state.pushFlashTicks = 0;
         state.leftShootWarningTicks = 0;
+        state.rightShootGuideTicks = 0;
+        state.pushMissDwell = false;
         state.tunnelAdvanceTicks = 0;
         state.sceneRevealTicks = 0;
         state.doubleReach = false;
@@ -743,6 +779,8 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
         state.tntExplosionFlashTicks = 0;
         state.pushFlashTicks = 0;
         state.leftShootWarningTicks = 0;
+        state.rightShootGuideTicks = 0;
+        state.pushMissDwell = false;
         state.tunnelAdvanceTicks = 0;
         state.sceneRevealTicks = 0;
         state.doubleReach = false;
@@ -772,10 +810,11 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
 
     @Override
     public synchronized void onLoad(MachineContext context) {
-        if (state.mode == MiningPachinkoSpec.Mode.DEEPSLATE_RUSH) {
-            startDeepslateBgm(context);
-        } else if (state.mode == MiningPachinkoSpec.Mode.NETHER_LT) {
+        if (state.mode == MiningPachinkoSpec.Mode.NETHER_LT
+                || (isJackpotOrJudgePhase() && state.jackpotBonusType == MiningPachinkoSpec.BonusType.NETHER_LT_10R)) {
             startNetherLtBgm(context);
+        } else if (state.mode == MiningPachinkoSpec.Mode.DEEPSLATE_RUSH || isJackpotOrJudgePhase()) {
+            startDeepslateBgm(context);
         }
     }
 
@@ -812,6 +851,7 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
         if (state.tntExplosionFlashTicks > 0) state.tntExplosionFlashTicks--;
         if (state.pushFlashTicks > 0) state.pushFlashTicks--;
         if (state.leftShootWarningTicks > 0) state.leftShootWarningTicks--;
+        if (state.rightShootGuideTicks > 0) state.rightShootGuideTicks--;
         if (state.tunnelAdvanceTicks > 0) state.tunnelAdvanceTicks--;
         if (state.sceneRevealTicks > 0) state.sceneRevealTicks--;
 
@@ -887,6 +927,9 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
                     state.jackpotTotalPayout += MiningPachinkoSpec.ATTACKER_PAYOUT;
                     state.rushTotalPayout += MiningPachinkoSpec.ATTACKER_PAYOUT;
                     context.playSound(SlotSound.PACHINKO_ATTACKER);
+                    context.playSound((state.jackpotRoundBalls % 2 == 1)
+                            ? SlotSound.MINING_XP_PICKUP
+                            : SlotSound.MINING_ITEM_PICKUP);
                     if (state.jackpotRoundBalls >= MiningPachinkoSpec.ATTACKER_BALLS_PER_ROUND) {
                         advanceJackpotRound(context);
                     }
@@ -904,9 +947,9 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
         state.sakibareFlashTicks = 30;
         state.pickaxeDropTicks = 18;
         context.playSound(SlotSound.MINING_SAKIBARE);
-        context.spawnParticle("campfire_cosy_smoke", -0.05, 0.12, 0.18, 8, 0.16, 0.03);
-        context.spawnParticle("flame", -0.05, 0.22, 0.16, 14, 0.18, 0.04);
-        context.spawnParticle("crit", -0.05, 0.22, 0.16, 12, 0.22, 0.06);
+        spawnEdgeParticle(context, "campfire_cosy_smoke", 6, 0.10, 0.02);
+        spawnEdgeParticle(context, "flame", 10, 0.12, 0.03);
+        spawnEdgeParticle(context, "crit", 10, 0.14, 0.04);
     }
 
     private MiningPachinkoStaging.ReserveEntry drawAndStageReserve(RandomGenerator rng, MiningPachinkoSpec.Mode drawMode) {
@@ -1018,8 +1061,11 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
                 // Fast continuous tunnel digging while digesting jackpot rounds
                 if (state.phaseTicks % 7 == 1) {
                     startTunnelAdvance(5);
-                    context.playSound(SlotSound.MINING_DIG_HIT);
-                    spawnBlockParticles(context, 7);
+                    context.playSound(SlotSound.MINING_BLOCK_BREAK);
+                    context.playSound(((state.phaseTicks / 7) % 2 == 0)
+                            ? SlotSound.MINING_ITEM_PICKUP
+                            : SlotSound.MINING_XP_DROP);
+                    spawnBlockParticles(context, 6);
                     if (state.mode == MiningPachinkoSpec.Mode.DEEPSLATE_RUSH) {
                         state.depthY = Math.max(-59, Math.min(-10, state.depthY + ((state.phaseTicks % 14 == 1) ? -1 : 1)));
                     }
@@ -1041,7 +1087,8 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
             case LT_PROMOTE -> {
                 if (state.phaseTicks == 1) {
                     context.playSound(SlotSound.MINING_DIAMOND_LT_PROMOTE);
-                    context.spawnParticle("portal", -0.05, 0.0, 0.14, 24, 0.30, 0.08);
+                    spawnEdgeParticle(context, "portal", 16, 0.16, 0.06);
+                    spawnEdgeParticle(context, "portal", 16, 0.16, 0.06);
                 }
                 if (state.phaseTicks >= LT_PROMOTE_TICKS) {
                     finishJackpot(context);
@@ -1106,11 +1153,11 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
             if (next.triggerBiome() != MiningPachinkoSpec.CaveBiome.NONE) {
                 state.activeBiome = next.triggerBiome();
                 state.biomeRemainingSpins = MiningPachinkoStaging.defaultBiomeSpins(next.triggerBiome());
-                state.sceneRevealTicks = 14;
-                state.sceneRevealDuration = 14;
+                state.sceneRevealTicks = 18;
+                state.sceneRevealDuration = 18;
                 context.playSound(SlotSound.MINING_BIOME_CHANGE);
-                context.spawnParticle("enchant", -0.05, 0.05, 0.14, 14, 0.25, 0.05);
-                context.spawnParticle("campfire_cosy_smoke", -0.05, 0.0, 0.16, 6, 0.18, 0.02);
+                spawnEdgeParticle(context, "enchant", 12, 0.14, 0.04);
+                spawnEdgeParticle(context, "campfire_cosy_smoke", 6, 0.10, 0.02);
             } else if (state.biomeRemainingSpins > 0) {
                 state.biomeRemainingSpins--;
                 if (state.biomeRemainingSpins == 0) {
@@ -1180,14 +1227,14 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
             if (state.mode == MiningPachinkoSpec.Mode.OVERWORLD_NORMAL) {
                 state.depthY = Math.max(0, state.depthY - 10);
             }
-            state.pickaxeDropTicks = 16;
+            state.pickaxeDropTicks = 14;
             startTunnelAdvance(8);
             state.phase = MiningPachinkoState.Phase.PSEUDO_CONTINUE;
             state.phaseTicks = 0;
             context.playSound(SlotSound.MINING_PSEUDO_NEXT);
-            spawnBlockParticles(context, 12);
-            context.spawnParticle("campfire_cosy_smoke", -0.05, 0.04, 0.16, 6, 0.16, 0.03);
-            context.spawnParticle("crit", -0.05, 0.0, 0.14, 10, 0.20, 0.05);
+            spawnBlockParticles(context, 10);
+            spawnEdgeParticle(context, "campfire_cosy_smoke", 6, 0.10, 0.02);
+            spawnEdgeParticle(context, "crit", 8, 0.14, 0.04);
             return;
         }
 
@@ -1201,7 +1248,7 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
         // If reach, hold middle reel and enter REACH_ANNOUNCE once left & right stopped
         if (state.currentSpinReach && state.reelStopped[0] && state.reelStopped[2]) {
             context.playSound(SlotSound.PACHINKO_REACH_ANNOUNCE);
-            context.spawnParticle("electric_spark", -0.05, 0.06, 0.16, 12, 0.22, 0.06);
+            spawnEdgeParticle(context, "electric_spark", 10, 0.14, 0.04);
             state.phase = MiningPachinkoState.Phase.REACH_ANNOUNCE;
             state.phaseTicks = 0;
             return;
@@ -1213,8 +1260,13 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
 
         if (state.reelStopped[0] && state.reelStopped[1] && state.reelStopped[2]) {
             context.playSound(SlotSound.MINING_BLOCK_BREAK);
+            if (state.mode.isRush() || state.currentOre != MiningPachinkoSpec.OreResult.STONE) {
+                context.playSound(SlotSound.MINING_ITEM_PICKUP);
+                context.playSound(SlotSound.MINING_XP_DROP);
+            }
             startTunnelAdvance(10);
-            spawnBlockParticles(context, 12);
+            spawnBlockParticles(context, 10);
+            state.pushMissDwell = false;
             state.phase = MiningPachinkoState.Phase.MISS_DWELL;
             state.phaseTicks = 0;
         }
@@ -1269,8 +1321,13 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
         };
     }
 
+    private void spawnEdgeParticle(MachineContext context, String particleKey, int count, double spread, double speed) {
+        double[] pt = EDGE_SPAWN_POINTS[Math.floorMod(edgeParticleCursor++, EDGE_SPAWN_POINTS.length)];
+        context.spawnParticle(particleKey, pt[0], pt[1], EDGE_PARTICLE_FORWARD, count, spread, speed);
+    }
+
     private void spawnBlockParticles(MachineContext context, int count) {
-        context.spawnParticle(currentBlockParticleKey(), -0.05, 0.0, 0.14, count, 0.18, 0.08);
+        spawnEdgeParticle(context, currentBlockParticleKey(), count, 0.12, 0.05);
     }
 
     private void beginStopReel(int col, int targetIdx, int durTicks) {
@@ -1301,31 +1358,41 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
         int dur = state.mode.isRush() ? REACH_ANNOUNCE_RUSH_TICKS : REACH_ANNOUNCE_TICKS;
         if (state.phaseTicks >= dur) {
             if (state.currentStructure != MiningPachinkoSpec.StructureReach.NONE) {
-                state.pickaxeDropTicks = 22;
-                state.sceneRevealTicks = 14;
-                state.sceneRevealDuration = 14;
+                // Slam pickaxe mechanism first, then hold until it retreats before advancing the structure scene
+                state.pickaxeDropTicks = 16;
+                state.sceneRevealTicks = 0;
                 context.playSound(SlotSound.MINING_PICKAXE_DROP);
-                context.spawnParticle("campfire_cosy_smoke", -0.05, 0.02, 0.18, 8, 0.20, 0.03);
-                if (state.currentStructure == MiningPachinkoSpec.StructureReach.RUINED_PORTAL) {
-                    context.spawnParticle("portal", -0.05, 0.0, 0.14, 16, 0.22, 0.05);
-                } else if (state.currentStructure == MiningPachinkoSpec.StructureReach.ANCIENT_CITY) {
-                    context.spawnParticle("sculk_soul", -0.05, 0.0, 0.14, 12, 0.22, 0.04);
-                } else {
-                    spawnBlockParticles(context, 10);
-                }
+                spawnEdgeParticle(context, "campfire_cosy_smoke", 6, 0.12, 0.02);
                 state.phase = MiningPachinkoState.Phase.STRUCTURE_SP;
                 state.phaseTicks = 0;
             } else {
-                resolveReachOutcome(context);
+                resolveReachOutcome(context, false);
             }
         }
     }
 
     private void advanceStructureSp(MachineContext context) {
         state.reelOffset[1] = wrapReelOffset(state.reelOffset[1] + 0.30);
+        if (state.pickaxeDropTicks > 0) {
+            // Impact beat: keep scene paused while mechanism slams and retreats to top-left
+            state.phaseTicks = 0;
+            return;
+        }
+        if (state.phaseTicks == 1) {
+            // Mechanism has cleanly retreated: now emerge the structure scene unobstructed
+            state.sceneRevealTicks = 16;
+            state.sceneRevealDuration = 16;
+            if (state.currentStructure == MiningPachinkoSpec.StructureReach.RUINED_PORTAL) {
+                spawnEdgeParticle(context, "portal", 14, 0.14, 0.04);
+            } else if (state.currentStructure == MiningPachinkoSpec.StructureReach.ANCIENT_CITY) {
+                spawnEdgeParticle(context, "sculk_soul", 10, 0.14, 0.03);
+            } else {
+                spawnBlockParticles(context, 8);
+            }
+        }
         if (state.phaseTicks % 8 == 4) {
             context.playSound(SlotSound.MINING_DIG_HIT);
-            spawnBlockParticles(context, 6);
+            spawnBlockParticles(context, 5);
         }
         int dur = state.mode.isRush() ? STRUCTURE_SP_RUSH_TICKS : STRUCTURE_SP_TICKS;
         if (state.phaseTicks >= dur) {
@@ -1334,7 +1401,7 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
                 state.phaseTicks = 0;
                 context.playSound(SlotSound.PACHINKO_PUSH);
             } else {
-                resolveReachOutcome(context);
+                resolveReachOutcome(context, false);
             }
         }
     }
@@ -1351,32 +1418,42 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
             return;
         }
         state.pushFlashTicks = 12;
-        resolveReachOutcome(context);
+        resolveReachOutcome(context, true);
     }
 
-    private void resolveReachOutcome(MachineContext context) {
+    private void resolveReachOutcome(MachineContext context, boolean fromPush) {
         if (state.currentSpinJackpot && !state.currentSpinTntRevival) {
             int i1 = MiningPachinkoStaging.findIndexOfDigit(1, state.currentReachDigit);
             state.applyStoppedReelIndices(new int[]{state.targetIndices[0], i1, state.targetIndices[2]});
+            context.playSound(SlotSound.MINING_BLOCK_BREAK);
+            context.playSound(SlotSound.MINING_ITEM_PICKUP);
+            context.playSound(SlotSound.MINING_XP_PICKUP);
             startTunnelAdvance(10);
-            spawnBlockParticles(context, 14);
-            context.spawnParticle("campfire_cosy_smoke", -0.05, 0.04, 0.18, 10, 0.20, 0.04);
+            spawnBlockParticles(context, 10);
+            spawnEdgeParticle(context, "campfire_cosy_smoke", 8, 0.14, 0.03);
+            state.pushMissDwell = false;
             enterJackpotSequence(context);
         } else {
-            // Stop on miss (or fake-miss before TNT revival)
+            // Stop on miss (or fake-miss before TNT revival) with clear breathing room after PUSH
             state.applyStoppedReelIndices(state.targetIndices);
             context.playSound(SlotSound.MINING_BLOCK_BREAK);
             startTunnelAdvance(10);
-            spawnBlockParticles(context, 12);
+            spawnBlockParticles(context, 10);
+            state.pushMissDwell = fromPush;
             state.phase = MiningPachinkoState.Phase.MISS_DWELL;
             state.phaseTicks = 0;
         }
     }
 
     private void advanceMissDwell(RandomGenerator rng, MachineContext context) {
-        int dur = state.currentSpinJackpot && state.currentSpinTntRevival
-                ? MISS_DWELL_REVIVAL_TICKS
-                : (state.mode.isRush() ? MISS_DWELL_RUSH_TICKS : MISS_DWELL_TICKS);
+        int dur;
+        if (state.currentSpinJackpot && state.currentSpinTntRevival) {
+            dur = MISS_DWELL_REVIVAL_TICKS;
+        } else if (state.pushMissDwell) {
+            dur = MISS_DWELL_PUSH_TICKS;
+        } else {
+            dur = state.mode.isRush() ? MISS_DWELL_RUSH_TICKS : MISS_DWELL_TICKS;
+        }
         if (state.phaseTicks < dur) {
             return;
         }
@@ -1416,13 +1493,13 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
     private void advanceTntRevival(MachineContext context) {
         if (state.phaseTicks == TNT_EXPLODE_TICK) {
             state.tntExplosionFlashTicks = 18;
-            state.pickaxeDropTicks = 24;
+            state.pickaxeDropTicks = 16;
             context.playSound(SlotSound.MINING_TNT_EXPLODE);
             startTunnelAdvance(10);
-            spawnBlockParticles(context, 16);
-            context.spawnParticle("explosion_emitter", -0.05, 0.0, 0.16, 2, 0.10, 0.02);
-            context.spawnParticle("large_smoke", -0.05, 0.02, 0.18, 14, 0.24, 0.05);
-            context.spawnParticle("flame", -0.05, 0.0, 0.16, 20, 0.28, 0.08);
+            spawnBlockParticles(context, 12);
+            spawnEdgeParticle(context, "explosion_emitter", 2, 0.08, 0.02);
+            spawnEdgeParticle(context, "large_smoke", 10, 0.14, 0.03);
+            spawnEdgeParticle(context, "flame", 14, 0.16, 0.05);
             int d = state.currentReachDigit;
             state.applyStoppedReelIndices(new int[]{
                     MiningPachinkoStaging.findIndexOfDigit(0, d),
@@ -1473,7 +1550,8 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
         state.jackpotRoundBalls = 0;
         state.jackpotTotalPayout = 0;
         state.gamesSinceLastBonus = 0;
-        state.pickaxeDropTicks = 24;
+        state.pickaxeDropTicks = 16;
+        state.rightShootGuideTicks = 60;
 
         // Record BB / RB stats for top data counter
         stats.totalBonusCount++;
@@ -1502,13 +1580,20 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
                     ? SlotSound.MINING_DIAMOND_LT_PROMOTE
                     : SlotSound.MINING_GOLD_WIN);
         }
+
+        // Start upbeat BGM immediately during Jackpot digestion (Gold Rush / Diamond Rush / Nether LT / 3R)
+        if (bonus == MiningPachinkoSpec.BonusType.NETHER_LT_10R) {
+            startNetherLtBgm(context);
+        } else {
+            startDeepslateBgm(context);
+        }
     }
 
     private void advanceBonusJudge(MachineContext context) {
-        if (state.phaseTicks == 20) {
+        if (state.phaseTicks == BONUS_JUDGE_REVEAL_TICK) {
             boolean isDiamond = state.jackpotBonusType == MiningPachinkoSpec.BonusType.DIAMOND_RUSH_10R;
             context.playSound(isDiamond ? SlotSound.MINING_DIAMOND_LT_PROMOTE : SlotSound.MINING_GOLD_WIN);
-            context.spawnParticle(isDiamond ? "portal" : "flame", -0.05, 0.0, 0.14, 18, 0.25, 0.06);
+            spawnEdgeParticle(context, isDiamond ? "portal" : "flame", 14, 0.14, 0.04);
         }
         if (state.phaseTicks >= BONUS_JUDGE_TICKS) {
             state.phase = MiningPachinkoState.Phase.JACKPOT_INTRO;
@@ -1528,6 +1613,8 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
             state.jackpotCurrentRound++;
             state.jackpotRoundBalls = 0;
             state.phaseTicks = 0;
+            context.playSound(SlotSound.MINING_LEVEL_UP);
+            spawnEdgeParticle(context, "happy_villager", 8, 0.14, 0.04);
         } else if (state.jackpotBonusType.promotesToLt()) {
             state.phase = MiningPachinkoState.Phase.LT_PROMOTE;
             state.phaseTicks = 0;
@@ -1542,8 +1629,10 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
         state.stRemaining = MiningPachinkoSpec.stSpinsFor(nextMode);
         state.depthY = MiningPachinkoState.defaultDepthForMode(nextMode);
         if (nextMode == MiningPachinkoSpec.Mode.DEEPSLATE_RUSH) {
+            state.rightShootGuideTicks = 60;
             startDeepslateBgm(context);
         } else if (nextMode == MiningPachinkoSpec.Mode.NETHER_LT) {
+            state.rightShootGuideTicks = 60;
             startNetherLtBgm(context);
         } else {
             state.rushStreak = 0;
@@ -1553,11 +1642,16 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
         state.phaseTicks = 0;
     }
 
+    private boolean isJackpotOrJudgePhase() {
+        return isJackpotPhase() || state.phase == MiningPachinkoState.Phase.BONUS_JUDGE;
+    }
+
     private void startDeepslateBgm(MachineContext context) {
         context.startBgmLoop(
                 SlotSound.MINING_DEEPSLATE_RUSH_BGM,
                 0,
-                () -> state.mode == MiningPachinkoSpec.Mode.DEEPSLATE_RUSH,
+                () -> state.mode == MiningPachinkoSpec.Mode.DEEPSLATE_RUSH
+                        || (isJackpotOrJudgePhase() && state.jackpotBonusType != MiningPachinkoSpec.BonusType.NETHER_LT_10R),
                 null
         );
     }
@@ -1566,7 +1660,8 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
         context.startBgmLoop(
                 SlotSound.MINING_NETHER_LT_BGM,
                 0,
-                () -> state.mode == MiningPachinkoSpec.Mode.NETHER_LT,
+                () -> state.mode == MiningPachinkoSpec.Mode.NETHER_LT
+                        || (isJackpotOrJudgePhase() && state.jackpotBonusType == MiningPachinkoSpec.BonusType.NETHER_LT_10R),
                 null
         );
     }

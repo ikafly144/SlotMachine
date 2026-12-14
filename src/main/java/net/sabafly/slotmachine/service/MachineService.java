@@ -1356,10 +1356,14 @@ public class MachineService {
         if (response.transactionSuccess()) {
             engine.addMedals(lend.count);
             engine.addPayInStat(lend.count);
+            playLendSound(player);
             player.sendMessage(messages.get(player, "slot.lend-success",
                     Placeholder.unparsed("count", String.valueOf(lend.count)),
                     Placeholder.unparsed("balance", economy.format(response.balance))));
         } else {
+            player.playSound(net.kyori.adventure.sound.Sound.sound(
+                    net.kyori.adventure.key.Key.key("block.note_block.didgeridoo"),
+                    net.kyori.adventure.sound.Sound.Source.MASTER, 0.85f, 0.9f));
             player.sendMessage(messages.get(player, "slot.lend-failed",
                     Placeholder.unparsed("balance", economy.format(response.balance))));
         }
@@ -1376,6 +1380,12 @@ public class MachineService {
             player.getScheduler().run(plugin, task -> {
                 var leftovers = player.getInventory().addItem(ticket);
                 leftovers.values().forEach(item -> player.getWorld().dropItemNaturally(player.getLocation(), item));
+                player.playSound(net.kyori.adventure.sound.Sound.sound(
+                        net.kyori.adventure.key.Key.key("entity.item.pickup"),
+                        net.kyori.adventure.sound.Sound.Source.MASTER, 0.9f, 1.15f));
+                player.playSound(net.kyori.adventure.sound.Sound.sound(
+                        net.kyori.adventure.key.Key.key("entity.experience_orb.pickup"),
+                        net.kyori.adventure.sound.Sound.Source.MASTER, 0.75f, 1.3f));
             }, () -> engine.restoreCashedOutCoins(cashout.creditCoins(), cashout.trayCoins(), coins));
         }
         player.sendMessage(messages.get(player, "slot.cashout",
@@ -1403,13 +1413,29 @@ public class MachineService {
                     engine.addMedals(amount);
                     engine.addPayInStat(amount);
                 }
+                playLendSound(player);
                 player.sendMessage(messages.get(player, "slot.withdraw-success",
                         Placeholder.unparsed("count", String.valueOf(amount)),
                         Placeholder.unparsed("balance", String.valueOf(result.remainingBalance()))));
             } else {
+                player.playSound(net.kyori.adventure.sound.Sound.sound(
+                        net.kyori.adventure.key.Key.key("block.note_block.didgeridoo"),
+                        net.kyori.adventure.sound.Sound.Source.MASTER, 0.85f, 0.9f));
                 player.sendMessage(messages.get(player, "slot.withdraw-failed",
                         Placeholder.unparsed("balance", String.valueOf(result.remainingBalance()))));
             }
         });
+    }
+
+    private void playLendSound(Player player) {
+        player.playSound(net.kyori.adventure.sound.Sound.sound(
+                net.kyori.adventure.key.Key.key("block.chain.place"),
+                net.kyori.adventure.sound.Sound.Source.MASTER, 0.85f, 1.35f));
+        player.playSound(net.kyori.adventure.sound.Sound.sound(
+                net.kyori.adventure.key.Key.key("entity.experience_orb.pickup"),
+                net.kyori.adventure.sound.Sound.Source.MASTER, 0.80f, 1.15f));
+        player.getScheduler().runDelayed(plugin, task -> player.playSound(net.kyori.adventure.sound.Sound.sound(
+                net.kyori.adventure.key.Key.key("entity.experience_orb.pickup"),
+                net.kyori.adventure.sound.Sound.Source.MASTER, 0.80f, 1.45f)), null, 3L);
     }
 }

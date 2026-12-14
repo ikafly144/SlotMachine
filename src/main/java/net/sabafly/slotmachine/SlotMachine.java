@@ -27,6 +27,7 @@ import net.sabafly.slotmachine.slot.counter.PrizeCounterMachineType;
 import net.sabafly.slotmachine.slot.illusion.IllusionMachineType;
 import net.sabafly.slotmachine.slot.illusion.IllusionVariant;
 import net.sabafly.slotmachine.slot.pachinko.PachinkoMachineType;
+import net.sabafly.slotmachine.slot.mining.MinecraftAssetCache;
 import net.sabafly.slotmachine.slot.mining.MiningPachinkoMachineType;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.spongepowered.configurate.CommentedConfigurationNode;
@@ -96,6 +97,7 @@ public final class SlotMachine extends JavaPlugin {
         this.machineRegistry.registerAlias(net.kyori.adventure.key.Key.key("slotmachine", "funky_juggler_2"), IllusionVariant.FUNKY_ILLUSION_2.typeId());
         this.machineRegistry.register(new PachinkoMachineType(() -> config.pachinko.ballsPerMedal));
         this.machineRegistry.register(new MiningPachinkoMachineType(() -> config.pachinko.ballsPerMedal));
+        MinecraftAssetCache.initializeAsync(getDataFolder().toPath(), getServer().getMinecraftVersion(), getLogger());
         this.machineRegistry.register(new PrizeCounterMachineType(messageService));
         this.machineRegistry.register(new ExchangeBoothMachineType(messageService));
 
