@@ -96,26 +96,26 @@ public final class MiningPachinkoStaging {
         boolean reach = result.reach();
         MiningPachinkoSpec.BonusType bonus = result.bonusType();
 
-        // 1. Entry Sakibare (入賞時先バレ): ~65% on jackpot, ~0.8% on miss (high reliability!)
+        // 1. Entry Sakibare (入賞時先バレ): 60% on jackpot, 0.4% on normal miss -> ~43.1% reliability at 1/199
         boolean sakibare = jackpot
-                ? rng.nextInt(100) < 65
-                : (mode == MiningPachinkoSpec.Mode.OVERWORLD_NORMAL ? rng.nextInt(1000) < 8 : rng.nextInt(100) < 4);
+                ? rng.nextInt(100) < 60
+                : (mode == MiningPachinkoSpec.Mode.OVERWORLD_NORMAL ? rng.nextInt(1000) < 4 : rng.nextInt(100) < 2);
 
         // 2. Reserve color
         ReserveColor color = pickReserveColor(rng, jackpot, reach, sakibare, bonus);
 
-        // 3. Pseudo-continuous count (疑似連 0..3): skipped during fast Nether LT
+        // 3. Pseudo-continuous count (疑似連 0..3): ~50% reliability at pseudo-3 in normal mode
         int pseudoCount = 0;
         if (mode != MiningPachinkoSpec.Mode.NETHER_LT) {
             if (jackpot) {
                 int r = rng.nextInt(100);
                 pseudoCount = r < 55 ? 3 : (r < 85 ? 2 : 1);
             } else if (sakibare) {
-                pseudoCount = rng.nextInt(100) < 75 ? 3 : 2;
+                pseudoCount = rng.nextInt(100) < 60 ? 3 : 2;
             } else if (reach) {
-                int r = rng.nextInt(100);
-                pseudoCount = r < 25 ? 2 : (r < 65 ? 1 : 0);
-            } else if (rng.nextInt(100) < 8) {
+                int r = rng.nextInt(200);
+                pseudoCount = r == 0 ? 3 : (r < 45 ? 2 : (r < 120 ? 1 : 0));
+            } else if (rng.nextInt(100) < 6) {
                 pseudoCount = 1; // occasional fake 1-step pseudo
             }
         }
@@ -154,7 +154,7 @@ public final class MiningPachinkoStaging {
 
         // 8. Push chance & TNT revival
         boolean hasPushChance = (reach || sakibare) && (jackpot || rng.nextInt(100) < 55);
-        boolean tntRevival = jackpot && rng.nextInt(100) < (mode == MiningPachinkoSpec.Mode.NETHER_LT ? 15 : 22);
+        boolean tntRevival = jackpot && rng.nextInt(100) < (mode == MiningPachinkoSpec.Mode.NETHER_LT ? 10 : 12);
 
         // 9. Reach digit (7 for Diamond/Nether LT, odd for Rush, even for normal 4R)
         int reachDigit = pickReachDigit(rng, jackpot, bonus);
@@ -288,7 +288,7 @@ public final class MiningPachinkoStaging {
                 case NETHER_LT_10R -> MiningPachinkoSpec.OreResult.ANCIENT_DEBRIS;
                 case DIAMOND_RUSH_10R -> MiningPachinkoSpec.OreResult.DIAMOND;
                 case GOLD_RUSH_6R -> MiningPachinkoSpec.OreResult.GOLD;
-                case RUSH_ENTRY_4R -> MiningPachinkoSpec.OreResult.DIAMOND;
+                case RUSH_ENTRY_3R -> MiningPachinkoSpec.OreResult.DIAMOND;
                 default -> MiningPachinkoSpec.OreResult.GOLD;
             };
         }
@@ -310,7 +310,7 @@ public final class MiningPachinkoStaging {
         return switch (bonus) {
             case DIAMOND_RUSH_10R, NETHER_LT_10R -> 7;
             case GOLD_RUSH_6R -> new int[]{3, 5, 7, 9}[rng.nextInt(4)];
-            case RUSH_ENTRY_4R -> new int[]{1, 3, 5, 7, 9}[rng.nextInt(5)];
+            case RUSH_ENTRY_3R -> new int[]{1, 3, 5, 7, 9}[rng.nextInt(5)];
             default -> new int[]{2, 4, 6, 8}[rng.nextInt(4)];
         };
     }

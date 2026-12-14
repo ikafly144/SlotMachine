@@ -8,10 +8,11 @@ import java.util.random.RandomGenerator;
  * Spec constants and lottery tables for P MINING RUSH (Light-Middle LT 2-stage RUSH).
  *
  * <ul>
- *   <li>OVERWORLD_NORMAL (Stone, Y >= 0): 1/199, 60% entry to DEEPSLATE_RUSH (4R), 40% back to normal (4R)</li>
- *   <li>DEEPSLATE_RUSH (Deepslate, Y < 0): 30-spin ST at 1/26 (~69.2% continuation).
- *       70% GOLD RUSH (6R + continue Deepslate RUSH), 30% DIAMOND RUSH (10R + promote to NETHER LT)</li>
- *   <li>NETHER_LT (Nether): 50-spin ST at 1/24 (~88.1% continuation), ALL 10R (Ancient Debris) + continue LT</li>
+ *   <li>OVERWORLD_NORMAL (Stone, Y >= 0): 1/199, 55% entry to DEEPSLATE_RUSH (3R), 45% back to normal (3R)</li>
+ *   <li>DEEPSLATE_RUSH (Deepslate, Y < 0): 30-spin ST at 1/27 (~68.4% continuation incl. 2% result revival).
+ *       73% GOLD RUSH (6R + continue Deepslate RUSH), 27% DIAMOND RUSH (10R + promote to NETHER LT)</li>
+ *   <li>NETHER_LT (Nether): 50-spin ST at 1/25 (~87.3% continuation incl. 2% result revival), ALL 10R (Ancient Debris) + continue LT</li>
+ *   <li>1R = 15 balls x 10 counts (~137.2 net balls/R -> 3R ~412 / 6R ~823 / 10R ~1,372; Setting 3 RTP ~99.5%)</li>
  * </ul>
  */
 public final class MiningPachinkoSpec {
@@ -23,24 +24,25 @@ public final class MiningPachinkoSpec {
 
     // Light-middle LT probabilities
     public static final int NORMAL_DENOMINATOR = 199;
-    public static final int NORMAL_RUSH_ENTRY_PERCENT = 60;
+    public static final int NORMAL_RUSH_ENTRY_PERCENT = 55;
 
     public static final int DEEPSLATE_ST_SPINS = 30;
-    public static final int DEEPSLATE_HIT_DENOMINATOR = 26;     // 1 - (25/26)^30 = 69.16%
-    public static final int DEEPSLATE_DIAMOND_PERCENT = 30;     // 30% Diamond Rush (10R + Nether LT), 70% Gold Rush (6R)
+    public static final int DEEPSLATE_HIT_DENOMINATOR = 27;     // 1 - (26/27)^30 = 67.77% (~68.4% incl. revival)
+    public static final int DEEPSLATE_DIAMOND_PERCENT = 27;     // 27% Diamond Rush (10R + Nether LT), 73% Gold Rush (6R)
 
     public static final int NETHER_LT_ST_SPINS = 50;
-    public static final int NETHER_LT_HIT_DENOMINATOR = 24;     // 1 - (23/24)^50 = 88.10%
+    public static final int NETHER_LT_HIT_DENOMINATOR = 25;     // 1 - (24/25)^50 = 87.01% (~87.3% incl. revival)
 
     public static final int ST_LAST_TENSION_SPINS = 5;
+    public static final int RESULT_TNT_REVIVAL_PERCENT = 2;
 
     // Payouts (consistent with existing pachinko)
     public static final int HESO_PAYOUT = PachinkoSpec.HESO_PAYOUT;
     public static final int DENCHU_PAYOUT = PachinkoSpec.DENCHU_PAYOUT;
-    public static final int ATTACKER_PAYOUT = PachinkoSpec.ATTACKER_PAYOUT;
-    public static final int ATTACKER_BALLS_PER_ROUND = PachinkoSpec.ATTACKER_BALLS_PER_ROUND;
+    public static final int ATTACKER_PAYOUT = 15;
+    public static final int ATTACKER_BALLS_PER_ROUND = 10;
 
-    public static final int NORMAL_ROUNDS = 4;
+    public static final int NORMAL_ROUNDS = 3;
     public static final int GOLD_RUSH_ROUNDS = 6;
     public static final int DIAMOND_RUSH_ROUNDS = 10;
     public static final int NETHER_LT_ROUNDS = 10;
@@ -57,8 +59,8 @@ public final class MiningPachinkoSpec {
 
     public enum BonusType {
         NONE(0, Mode.OVERWORLD_NORMAL, "NONE"),
-        NORMAL_4R(NORMAL_ROUNDS, Mode.OVERWORLD_NORMAL, "4R BONUS"),
-        RUSH_ENTRY_4R(NORMAL_ROUNDS, Mode.DEEPSLATE_RUSH, "4R RUSH突入"),
+        NORMAL_3R(NORMAL_ROUNDS, Mode.OVERWORLD_NORMAL, "3R BONUS"),
+        RUSH_ENTRY_3R(NORMAL_ROUNDS, Mode.DEEPSLATE_RUSH, "3R RUSH突入"),
         GOLD_RUSH_6R(GOLD_RUSH_ROUNDS, Mode.DEEPSLATE_RUSH, "GOLD RUSH 6R"),
         DIAMOND_RUSH_10R(DIAMOND_RUSH_ROUNDS, Mode.NETHER_LT, "DIAMOND RUSH 10R"),
         NETHER_LT_10R(NETHER_LT_ROUNDS, Mode.NETHER_LT, "NETHER LT 10R");
@@ -247,8 +249,8 @@ public final class MiningPachinkoSpec {
 
         BonusType bonus = switch (mode) {
             case OVERWORLD_NORMAL -> rng.nextInt(100) < NORMAL_RUSH_ENTRY_PERCENT
-                    ? BonusType.RUSH_ENTRY_4R
-                    : BonusType.NORMAL_4R;
+                    ? BonusType.RUSH_ENTRY_3R
+                    : BonusType.NORMAL_3R;
             case DEEPSLATE_RUSH -> rng.nextInt(100) < DEEPSLATE_DIAMOND_PERCENT
                     ? BonusType.DIAMOND_RUSH_10R
                     : BonusType.GOLD_RUSH_6R;

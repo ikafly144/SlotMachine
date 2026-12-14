@@ -105,9 +105,9 @@ class MiningPachinkoTest {
             }
         }
         double deepRate = (double) deepContinues / deepTrials;
-        assertTrue(deepRate > 0.65 && deepRate < 0.74, "Deepslate continuation rate out of expected range: " + deepRate);
+        assertTrue(deepRate > 0.64 && deepRate < 0.72, "Deepslate continuation rate out of expected range: " + deepRate);
         double diamondShare = (double) diamondCount / (goldCount + diamondCount);
-        assertTrue(diamondShare > 0.25 && diamondShare < 0.35, "Diamond Rush share out of expected range: " + diamondShare);
+        assertTrue(diamondShare > 0.23 && diamondShare < 0.31, "Diamond Rush share out of expected range: " + diamondShare);
 
         // 2. Nether LT: 50-spin ST at 1/24 (~88.1% continuation), ALL 10R
         int ltTrials = 4000;
@@ -125,7 +125,7 @@ class MiningPachinkoTest {
             }
         }
         double ltRate = (double) ltContinues / ltTrials;
-        assertTrue(ltRate > 0.85 && ltRate < 0.91, "Nether LT continuation rate out of expected range: " + ltRate);
+        assertTrue(ltRate > 0.84 && ltRate < 0.90, "Nether LT continuation rate out of expected range: " + ltRate);
     }
 
     @Test
@@ -219,7 +219,7 @@ class MiningPachinkoTest {
         seeded.coin = 250;
         seeded.lockedBallsPerMedal = 5;
         seeded.hesoReserves.add(new MiningPachinkoStaging.ReserveEntry(
-                true, true, MiningPachinkoSpec.BonusType.RUSH_ENTRY_4R,
+                true, true, MiningPachinkoSpec.BonusType.RUSH_ENTRY_3R,
                 MiningPachinkoStaging.ReserveColor.RED, false, 1,
                 MiningPachinkoSpec.PickaxeTier.DIAMOND, MiningPachinkoSpec.CaveBiome.AMETHYST_GEODE,
                 MiningPachinkoSpec.StructureReach.MINESHAFT, MiningPachinkoSpec.OreResult.DIAMOND,
@@ -341,5 +341,40 @@ class MiningPachinkoTest {
                 assertFalse(eng.getOverlayItems(42L).isEmpty(), "Pickaxe 3D overlay should always be present");
             }
         }
+    }
+
+    @Test
+    void sakibareAndPseudo3ReliabilitiesMatchBalancedTargets() {
+        Random rng = new Random(2026L);
+        int spins = 200_000;
+        int sakibareTotal = 0;
+        int sakibareWins = 0;
+        int pseudo3Total = 0;
+        int pseudo3Wins = 0;
+
+        for (int i = 0; i < spins; i++) {
+            MiningPachinkoSpec.SpinResult res = MiningPachinkoSpec.drawSpin(rng, MiningPachinkoSpec.Mode.OVERWORLD_NORMAL);
+            MiningPachinkoStaging.ReserveEntry entry = MiningPachinkoStaging.buildReserveEntry(
+                    rng, res, MiningPachinkoSpec.Mode.OVERWORLD_NORMAL
+            );
+            if (entry.sakibare()) {
+                sakibareTotal++;
+                if (entry.jackpot()) sakibareWins++;
+            }
+            if (entry.pseudoCount() == 3) {
+                pseudo3Total++;
+                if (entry.jackpot()) pseudo3Wins++;
+            }
+        }
+
+        double sakibareRel = (double) sakibareWins / sakibareTotal;
+        double pseudo3Rel = (double) pseudo3Wins / pseudo3Total;
+        assertTrue(sakibareRel > 0.37 && sakibareRel < 0.50,
+                "Sakibare reliability should be ~43% (actual: " + sakibareRel + ")");
+        assertTrue(pseudo3Rel > 0.42 && pseudo3Rel < 0.58,
+                "Pseudo-3 reliability should be ~50% (actual: " + pseudo3Rel + ")");
+        assertEquals(15, MiningPachinkoSpec.ATTACKER_PAYOUT);
+        assertEquals(10, MiningPachinkoSpec.ATTACKER_BALLS_PER_ROUND);
+        assertEquals(3, MiningPachinkoSpec.NORMAL_ROUNDS);
     }
 }

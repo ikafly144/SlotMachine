@@ -47,7 +47,7 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
     private static final int TNT_EXPLODE_TICK = 20;
     private static final int BONUS_JUDGE_TICKS = 36;
     private static final int JACKPOT_INTRO_TICKS = 34;
-    private static final int JACKPOT_ROUND_TIMEOUT_TICKS = 150;
+    private static final int JACKPOT_ROUND_TIMEOUT_TICKS = 180;
     private static final int LT_PROMOTE_TICKS = 46;
     private static final int JACKPOT_END_TICKS = 26;
     private static final int RUSH_RESULT_TICKS = 66;
@@ -70,7 +70,7 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
     private boolean prevInputJump = false;
 
     public enum DebugForce {
-        RUSH_ENTRY_4R,
+        RUSH_ENTRY_3R,
         GOLD_RUSH_6R,
         DIAMOND_LT_10R,
         SAKIBARE_HIT,
@@ -875,8 +875,8 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
 
     private MiningPachinkoStaging.ReserveEntry buildForcedReserve(DebugForce force, MiningPachinkoSpec.Mode drawMode) {
         return switch (force) {
-            case RUSH_ENTRY_4R -> new MiningPachinkoStaging.ReserveEntry(
-                    true, true, MiningPachinkoSpec.BonusType.RUSH_ENTRY_4R,
+            case RUSH_ENTRY_3R -> new MiningPachinkoStaging.ReserveEntry(
+                    true, true, MiningPachinkoSpec.BonusType.RUSH_ENTRY_3R,
                     MiningPachinkoStaging.ReserveColor.RED, false, 2,
                     MiningPachinkoSpec.PickaxeTier.DIAMOND, MiningPachinkoSpec.CaveBiome.LUSH_CAVE,
                     MiningPachinkoSpec.StructureReach.RUINED_PORTAL, MiningPachinkoSpec.OreResult.DIAMOND,
@@ -901,14 +901,14 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
                             ? MiningPachinkoSpec.BonusType.NETHER_LT_10R
                             : (drawMode == MiningPachinkoSpec.Mode.DEEPSLATE_RUSH
                             ? MiningPachinkoSpec.BonusType.DIAMOND_RUSH_10R
-                            : MiningPachinkoSpec.BonusType.RUSH_ENTRY_4R),
+                            : MiningPachinkoSpec.BonusType.RUSH_ENTRY_3R),
                     MiningPachinkoStaging.ReserveColor.RED, true, 2,
                     MiningPachinkoSpec.PickaxeTier.DIAMOND, MiningPachinkoSpec.CaveBiome.AMETHYST_GEODE,
                     MiningPachinkoSpec.StructureReach.ANCIENT_CITY, MiningPachinkoSpec.OreResult.DIAMOND,
                     true, false, 7, drawMode
             );
             case PSEUDO3_HIT -> new MiningPachinkoStaging.ReserveEntry(
-                    true, true, MiningPachinkoSpec.BonusType.RUSH_ENTRY_4R,
+                    true, true, MiningPachinkoSpec.BonusType.RUSH_ENTRY_3R,
                     MiningPachinkoStaging.ReserveColor.GOLD, false, 3,
                     MiningPachinkoSpec.PickaxeTier.DIAMOND, MiningPachinkoSpec.CaveBiome.LUSH_CAVE,
                     MiningPachinkoSpec.StructureReach.ANCIENT_CITY, MiningPachinkoSpec.OreResult.DIAMOND,
@@ -919,7 +919,7 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
                             ? MiningPachinkoSpec.BonusType.NETHER_LT_10R
                             : (drawMode == MiningPachinkoSpec.Mode.DEEPSLATE_RUSH
                             ? MiningPachinkoSpec.BonusType.DIAMOND_RUSH_10R
-                            : MiningPachinkoSpec.BonusType.RUSH_ENTRY_4R),
+                            : MiningPachinkoSpec.BonusType.RUSH_ENTRY_3R),
                     MiningPachinkoStaging.ReserveColor.RED, false, 2,
                     MiningPachinkoSpec.PickaxeTier.DIAMOND, MiningPachinkoSpec.CaveBiome.NONE,
                     MiningPachinkoSpec.StructureReach.MINESHAFT, MiningPachinkoSpec.OreResult.DIAMOND,
@@ -1275,7 +1275,7 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
                 if (forceResultRevive) {
                     debugForce = null;
                 }
-                state.resultTntRevival = forceResultRevive || rng.nextInt(100) < 4;
+                state.resultTntRevival = forceResultRevive || rng.nextInt(100) < MiningPachinkoSpec.RESULT_TNT_REVIVAL_PERCENT;
                 state.phase = MiningPachinkoState.Phase.RUSH_RESULT;
                 state.phaseTicks = 0;
                 context.playSound(state.rushStreak <= 1 ? SlotSound.PACHINKO_RUSH_END_RUNOUT : SlotSound.PACHINKO_RUSH_END_CLEAR);
@@ -1338,7 +1338,7 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
     private void enterJackpotSequence(MachineContext context) {
         MiningPachinkoSpec.BonusType bonus = state.currentSpinBonus;
         if (bonus == MiningPachinkoSpec.BonusType.NONE) {
-            bonus = MiningPachinkoSpec.BonusType.NORMAL_4R;
+            bonus = MiningPachinkoSpec.BonusType.NORMAL_3R;
         }
         state.jackpotBonusType = bonus;
         state.jackpotTotalRounds = bonus.rounds();
