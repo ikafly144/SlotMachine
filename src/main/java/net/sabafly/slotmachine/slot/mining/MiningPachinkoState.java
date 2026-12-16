@@ -47,7 +47,8 @@ public class MiningPachinkoState {
         JACKPOT_ROUND,
         LT_PROMOTE,
         JACKPOT_END,
-        RUSH_RESULT
+        RUSH_RESULT,
+        YUTIME_ENTRY
     }
 
     public long coin;
@@ -55,6 +56,8 @@ public class MiningPachinkoState {
     public long payOut;
     public long gameCount;
     public long gamesSinceLastBonus = 0L;
+    public int yutimeNormalSpins = 0;
+    public boolean yutimeActive = false;
 
     public boolean shooting = false;
     public boolean seated = false;
@@ -160,6 +163,8 @@ public class MiningPachinkoState {
         c.payOut = payOut;
         c.gameCount = gameCount;
         c.gamesSinceLastBonus = gamesSinceLastBonus;
+        c.yutimeNormalSpins = yutimeNormalSpins;
+        c.yutimeActive = yutimeActive;
         c.shooting = shooting;
         c.seated = seated;
         c.shootLane = shootLane;
@@ -366,6 +371,8 @@ public class MiningPachinkoState {
         if (payOut < 0) payOut = 0;
         if (gameCount < 0) gameCount = 0;
         if (gamesSinceLastBonus < 0) gamesSinceLastBonus = 0;
+        if (yutimeNormalSpins < 0) yutimeNormalSpins = 0;
+        if (!mode.isRush()) yutimeActive = false;
         if (depthY < -64 || depthY > 128) depthY = defaultDepthForMode(mode);
         if (activeReserve != null) {
             activeReserve = sanitizeReserve(activeReserve);

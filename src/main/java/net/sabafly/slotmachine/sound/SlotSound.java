@@ -500,6 +500,16 @@ public class SlotSound {
             new Note(NOTE_BASS, 0.749154f, 1, 0.95f)
     ));
 
+    public static final SlotSound MINING_YUTIME_TRIGGER = new SlotSound(List.of(
+            new Note(ANVIL_LAND, 0.85f, 0, 1.15f),
+            new Note(BEACON_ACTIVATE, 1.35f, 2, 1.25f),
+            new Note(NOTE_CHIME, 1.334840f, 3, 1.20f),
+            new Note(NOTE_CHIME, 1.587401f, 3, 1.25f),
+            new Note(NOTE_BELL, 1.781797f, 3, 1.30f),
+            new Note(NOTE_BELL, 2.000000f, 3, 1.40f),
+            new Note(FIREWORK_BLAST, 1.25f, 2, 1.05f)
+    ));
+
 
     // === My Illusion V Dedicated SE & BGM (Note-name multi-track NoteBlock scores) ===
     public static final SlotSound MY_ILLUSION_PREMIUM = ScoreBuilder.create()

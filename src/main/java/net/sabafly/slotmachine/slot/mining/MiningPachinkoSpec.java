@@ -38,6 +38,12 @@ public final class MiningPachinkoSpec {
     public static final int ST_LAST_TENSION_SPINS = 5;
     public static final int RESULT_TNT_REVIVAL_PERCENT = 2;
 
+    // Yutime (遊タイム / ceiling rescue): 500 normal spins -> 100-spin Deepslate RUSH long ST (~97.7% hit rate)
+    public static final int YUTIME_TRIGGER_SPINS = 500;
+    public static final int YUTIME_ST_SPINS = 100;
+    public static final int YUTIME_COUNTDOWN_START = 100;
+    public static final int YUTIME_EMPHASIS_THRESHOLD = 30;
+
     // Payouts (consistent with existing pachinko)
     public static final int HESO_PAYOUT = PachinkoSpec.HESO_PAYOUT;
     public static final int DENCHU_PAYOUT = PachinkoSpec.DENCHU_PAYOUT;

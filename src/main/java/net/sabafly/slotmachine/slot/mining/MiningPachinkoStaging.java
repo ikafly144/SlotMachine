@@ -160,11 +160,15 @@ public final class MiningPachinkoStaging {
         }
 
         public ReserveEntry withColor(ReserveColor newColor) {
+            ReserveColor effectivePromote = (inSpinPromoteTo != null && newColor != null
+                    && inSpinPromoteTo.ordinal() > newColor.ordinal())
+                    ? inSpinPromoteTo
+                    : null;
             return new ReserveEntry(
                     jackpot, reach, bonusType, newColor, sakibare, pseudoCount, pickaxe, triggerBiome,
                     structure, ore, hasPushChance, tntRevival, reachDigit, drawnMode, countedForRate,
                     suddenEvent != null ? suddenEvent : MiningPachinkoSpec.SuddenEvent.NONE,
-                    countdown, countdownZero, inSpinPromoteTo, digitRewriteToSeven, multiLineUpgrade,
+                    countdown, countdownZero, effectivePromote, digitRewriteToSeven, multiLineUpgrade,
                     pushMashMode, pFlash
             );
         }
@@ -260,6 +264,21 @@ public final class MiningPachinkoStaging {
             i2 = wrapIndex(findIndexOfDigit(2, reachDigit) + 1);
         }
         return finishReachIndices(i0, i2, reachDigit, win);
+    }
+
+    /**
+     * Returns whether {@code REEL_STRIPS} has at least one (left, right) pair with 2+ paylines containing {@code digit}.
+     */
+    public static boolean hasMultiLineCandidate(int digit) {
+        for (int i0 = 0; i0 < REEL_LEN; i0++) {
+            for (int i2 = 0; i2 < REEL_LEN; i2++) {
+                List<PayLine> lines = evaluateReachLines(i0, i2);
+                if (lines.size() >= 2 && containsReachDigitOnLines(i0, lines, digit)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**
@@ -521,6 +540,14 @@ public final class MiningPachinkoStaging {
                     multiLineUpgrade = true;
                 }
             }
+        }
+
+        // Ensure multiLineUpgrade always uses a digit that actually supports 2+ paylines in REEL_STRIPS
+        if (multiLineUpgrade && !digitRewriteToSeven && !hasMultiLineCandidate(reachDigit)) {
+            int[] oddSupported = {1, 3, 7, 9};
+            int[] evenSupported = {2, 4, 6, 8};
+            int[] pool = (reachDigit % 2 == 1) ? oddSupported : evenSupported;
+            reachDigit = pool[rng.nextInt(pool.length)];
         }
 
         // 14. Instant Win Announcement (一発告知: レインボーPフラッシュ＋キュイン音) — 100% jackpot guarantee!
