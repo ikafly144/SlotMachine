@@ -22,17 +22,17 @@ An interactive Japanese arcade plugin for **Paper**, **Purpur**, and **Folia** s
 | **Illusion** | `slotmachine:illusion` | 3-reel, 5-line classic pachislot with settings 1–6, `MAGIC! CHANCE` lamp announcements, BIG/REG bonuses, 4.1s wait, note-block BGM/SE, glowing screen, and 3D medal tray display. |
 | **My Illusion V** | `slotmachine:my_illusion_v` | Balance-focused Illusion variant with centered `MAGIC! CHANCE` window, rainbow/step-up/character premium announcements, and dedicated bonus BGM & ending jingle. |
 | **Funky Illusion 2** | `slotmachine:funky_illusion_2` | BIG-heavy Illusion variant with 3D emblem lamp, machinegun/eleki/drift premium effects, and dedicated bonus BGM & ending jingle. |
-| **Pachinko** | `slotmachine:pachinko` | 2D physics pachinko with nails, start pocket, attacker, settings 1–6, 4R/10R right-shoot jackpots with 10-spin ST, glowing screen, and medal-to-ball conversion. |
-| **P MINING RUSH** | `slotmachine:pachinko_mining` | Minecraft mining-themed Light-Middle LT pachinko (1/199) featuring first-person block digging, 2-stage RUSH (15 balls x 10 counts/R, 55% entry 3R -> Overworld Deepslate ST 30 at 1/27 [Gold Rush 6R 73% / Diamond Rush 10R 27%] -> Nether LT ST 50 at 1/25 ALL 10R), 3D pickaxe mechanism, entry Sakibare, pseudo-continuous steps, cave biome zones, structure SP reaches, and TNT explosion revivals. |
+| **P WITHER BATTLE** | `slotmachine:wither_pachinko` | 2D physics pachinko with nails, start pocket, attacker, settings 1–6, 4R/10R right-shoot jackpots with 10-spin ST, glowing screen, and medal-to-ball conversion. |
+| **P MINING RUSH** | `slotmachine:pachinko_mining` | Minecraft mining-themed Light-Middle LT pachinko (1/199) featuring first-person block digging, 2-stage RUSH (15 balls x 10 counts/R, 55% entry 3R -> Overworld Deepslate ST 30 at 1/27 [Gold Rush 6R 73% / Diamond Rush 10R 27%] -> Nether LT ST 50 at 1/25 ALL 10R), 3D pickaxe mechanism, entry Sakibare, in-spin reserve strike promotions, countdown premonitions, pseudo-continuous steps, cave biome zones, 3-act structure SP reaches, 7-digit rewrite & multi-line upgrades, PUSH mash/hold aura charge, zoom/shake light-flood block-break reveals, rainbow P-Flash instant wins, and TNT explosion revivals. |
 | **Prize Counter** | `slotmachine:prize_counter` | Physical parlor-style service window. Click to open the paginated prize exchange menu using saved medals. |
 | **Exchange Booth** | `slotmachine:exchange_booth` | TUC-style teller window. Click to cash out special prizes into Vault currency. |
 
-### 2-Block Tall Mode (Upper Data Counter & Slump Graph)
+### 2-Block Tall Mode (Compact Upper Data Counter & Slump Graph)
 
-Illusion and Pachinko cabinets can be expanded vertically to **2 blocks tall** from the Admin Wand menu (when the block above the cabinet is open):
+Illusion and Pachinko cabinets can be expanded vertically to **2 blocks tall** from the Admin Wand menu (when the block above the cabinet is open), mounting a compact parlor-style data counter above the cabinet:
 
-- **Main View (Page 1/2)**: Displays `BB`, `RB`, current games since last bonus (`NOW`), combined bonus probability, current net difference (`DIFF`), and a color-coded **slump graph** with a 0-line.
-- **Detail View (Page 2/2)**: Click the upper panel to switch to detailed statistics (`GAMES`, `BB`/`RB` individual rates, `IN`, `OUT`, `DIFF`, and `PAYOUT %`).
+- **Main View (Page 1)**: Displays `BB` / `HIT`, `RB` / `RUSH`, current games since last bonus (`NOW`), combined bonus probability, current net difference (`DIFF`), and a color-coded **slump graph** with a 0-line.
+- **Detail & History Views (Pages 2–3)**: Click the upper panel to cycle through detailed statistics (`GAMES`, individual rates, `IN`, `OUT`, `DIFF`, `PAYOUT %`) and pachinko hit history.
 - Slump graph history is persisted to the database and cleared when **Reset Stats & Chart** is used in the Admin Wand menu.
 
 ## How to Play

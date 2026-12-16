@@ -126,6 +126,26 @@ public class MiningPachinkoState {
     public int sceneRevealDuration = 14;
     public boolean doubleReach = false;
 
+    // Excitement features (Countdown, In-Spin Reserve Strike, 7-Rewrite/Multi-Line, PUSH Mash Aura, P-Flash)
+    public boolean countdownActive = false;
+    public int countdownValue = 0;
+    public boolean countdownReachesZero = false;
+    public int countdownStepTicks = 0;
+    public boolean reserveStrikePending = false;
+    public int reserveStrikeTicks = 0;
+    public @Nullable MiningPachinkoStaging.ReserveColor reserveStrikeTargetColor = null;
+    public boolean digitRewriteToSeven = false;
+    public boolean digitRewriteTriggered = false;
+    public int digitRewriteFlashTicks = 0;
+    public boolean multiLineUpgrade = false;
+    public boolean multiLineUpgradeTriggered = false;
+    public boolean pFlashPending = false;
+    public int pFlashTicks = 0;
+    public boolean pushMashMode = false;
+    public int pushCharge = 0;
+    public int pushAuraTier = 0;
+    public int pushMaxAuraTier = 2;
+
     // Jackpot round tracking
     public MiningPachinkoSpec.BonusType jackpotBonusType = MiningPachinkoSpec.BonusType.NONE;
     public int jackpotTotalRounds = 0;
@@ -197,6 +217,24 @@ public class MiningPachinkoState {
         c.sceneRevealTicks = sceneRevealTicks;
         c.sceneRevealDuration = sceneRevealDuration;
         c.doubleReach = doubleReach;
+        c.countdownActive = countdownActive;
+        c.countdownValue = countdownValue;
+        c.countdownReachesZero = countdownReachesZero;
+        c.countdownStepTicks = countdownStepTicks;
+        c.reserveStrikePending = reserveStrikePending;
+        c.reserveStrikeTicks = reserveStrikeTicks;
+        c.reserveStrikeTargetColor = reserveStrikeTargetColor;
+        c.digitRewriteToSeven = digitRewriteToSeven;
+        c.digitRewriteTriggered = digitRewriteTriggered;
+        c.digitRewriteFlashTicks = digitRewriteFlashTicks;
+        c.multiLineUpgrade = multiLineUpgrade;
+        c.multiLineUpgradeTriggered = multiLineUpgradeTriggered;
+        c.pFlashPending = pFlashPending;
+        c.pFlashTicks = pFlashTicks;
+        c.pushMashMode = pushMashMode;
+        c.pushCharge = pushCharge;
+        c.pushAuraTier = pushAuraTier;
+        c.pushMaxAuraTier = pushMaxAuraTier;
         c.jackpotBonusType = jackpotBonusType;
         c.jackpotTotalRounds = jackpotTotalRounds;
         c.jackpotCurrentRound = jackpotCurrentRound;
@@ -311,6 +349,14 @@ public class MiningPachinkoState {
         if (tunnelAdvanceDuration <= 0) tunnelAdvanceDuration = 10;
         if (sceneRevealTicks < 0) sceneRevealTicks = 0;
         if (sceneRevealDuration <= 0) sceneRevealDuration = 14;
+        if (countdownValue < 0 || countdownValue > 3) countdownValue = 0;
+        if (countdownStepTicks < 0) countdownStepTicks = 0;
+        if (reserveStrikeTicks < 0) reserveStrikeTicks = 0;
+        if (digitRewriteFlashTicks < 0) digitRewriteFlashTicks = 0;
+        if (pFlashTicks < 0) pFlashTicks = 0;
+        if (pushCharge < 0) pushCharge = 0;
+        if (pushAuraTier < 0 || pushAuraTier > 4) pushAuraTier = 0;
+        if (pushMaxAuraTier < 0 || pushMaxAuraTier > 4) pushMaxAuraTier = 2;
         if (rushStreak < 0) rushStreak = 0;
         if (rushTotalPayout < 0) rushTotalPayout = 0;
         if (stRemaining < 0) stRemaining = 0;
@@ -369,7 +415,14 @@ public class MiningPachinkoState {
                 digit,
                 e.drawnMode() != null ? e.drawnMode() : MiningPachinkoSpec.Mode.OVERWORLD_NORMAL,
                 e.countedForRate(),
-                e.suddenEvent() != null ? e.suddenEvent() : MiningPachinkoSpec.SuddenEvent.NONE
+                e.suddenEvent() != null ? e.suddenEvent() : MiningPachinkoSpec.SuddenEvent.NONE,
+                e.countdown(),
+                e.countdownZero(),
+                e.inSpinPromoteTo(),
+                e.digitRewriteToSeven(),
+                e.multiLineUpgrade(),
+                e.pushMashMode(),
+                e.pFlash()
         );
     }
 }
