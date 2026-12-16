@@ -465,6 +465,51 @@ public class SlotSound {
             new Note(NOTE_CHIME, 1.587401f, 2, 0.75f)
     ));
 
+    public static final SlotSound MINING_P_FLASH = new SlotSound(List.of(
+            new Note(BEACON_ACTIVATE, 1.60f, 0, 1.25f),
+            new Note(NOTE_BELL, 1.587401f, 1, 1.30f),
+            new Note(NOTE_BELL, 1.781797f, 2, 1.35f),
+            new Note(NOTE_BELL, 2.000000f, 2, 1.40f),
+            new Note(NOTE_BELL, 1.781797f, 2, 1.35f),
+            new Note(NOTE_BELL, 2.000000f, 2, 1.45f),
+            new Note(FIREWORK_BLAST, 1.40f, 1, 1.10f),
+            new Note(Key.key("entity.player.levelup"), 1.35f, 2, 1.15f)
+    ));
+
+    public static final SlotSound MINING_COUNTDOWN_TICK = new SlotSound(List.of(
+            new Note(Key.key("block.piston.extend"), 1.25f, 0, 0.85f),
+            new Note(NOTE_BELL, 1.189207f, 0, 0.95f)
+    ));
+
+    public static final SlotSound MINING_RESERVE_HIT = new SlotSound(List.of(
+            new Note(ANVIL_LAND, 1.35f, 0, 0.95f),
+            new Note(NOTE_CHIME, 1.498307f, 1, 1.05f),
+            new Note(NOTE_BELL, 1.781797f, 2, 1.10f)
+    ));
+
+    public static final SlotSound MINING_LINE_UPGRADE = new SlotSound(List.of(
+            new Note(FIREWORK_BLAST, 1.35f, 0, 1.00f),
+            new Note(NOTE_CHIME, 1.414214f, 1, 1.15f),
+            new Note(NOTE_BELL, 1.681793f, 2, 1.20f),
+            new Note(NOTE_BELL, 2.000000f, 2, 1.30f)
+    ));
+
+    public static final SlotSound MINING_CRACK_STRAIN = new SlotSound(List.of(
+            new Note(STONE_BREAK, 0.65f, 0, 1.05f),
+            new Note(PISTON_CONTRACT, 0.70f, 1, 0.90f),
+            new Note(NOTE_BASS, 0.749154f, 1, 0.95f)
+    ));
+
+    public static final SlotSound MINING_YUTIME_TRIGGER = new SlotSound(List.of(
+            new Note(ANVIL_LAND, 0.85f, 0, 1.15f),
+            new Note(BEACON_ACTIVATE, 1.35f, 2, 1.25f),
+            new Note(NOTE_CHIME, 1.334840f, 3, 1.20f),
+            new Note(NOTE_CHIME, 1.587401f, 3, 1.25f),
+            new Note(NOTE_BELL, 1.781797f, 3, 1.30f),
+            new Note(NOTE_BELL, 2.000000f, 3, 1.40f),
+            new Note(FIREWORK_BLAST, 1.25f, 2, 1.05f)
+    ));
+
 
     // === My Illusion V Dedicated SE & BGM (Note-name multi-track NoteBlock scores) ===
     public static final SlotSound MY_ILLUSION_PREMIUM = ScoreBuilder.create()

@@ -2,6 +2,8 @@
 // Copyright (C) 2026 ikafly144
 package net.sabafly.slotmachine.slot.mining;
 
+import org.jetbrains.annotations.Nullable;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.random.RandomGenerator;
@@ -9,7 +11,8 @@ import java.util.random.RandomGenerator;
 /**
  * Presentation choreography generator for P MINING RUSH.
  * Generates Sakibare (入賞時先バレ), Pseudo-continuous (疑似連), Cave Biome zones,
- * Structure SP reaches, Pickaxe tiers, and TNT Revival flags consistently from spin outcomes.
+ * Structure SP reaches, Pickaxe tiers, TNT Revival, Countdown, In-spin Reserve Strike,
+ * 7-Digit Rewrite / Multi-Line Upgrade, PUSH Mash Aura Charge, and P-Flash Instant Win.
  */
 public final class MiningPachinkoStaging {
     public static final int REEL_LEN = 9;
@@ -71,8 +74,38 @@ public final class MiningPachinkoStaging {
             int reachDigit,
             MiningPachinkoSpec.Mode drawnMode,
             boolean countedForRate,
-            MiningPachinkoSpec.SuddenEvent suddenEvent
+            MiningPachinkoSpec.SuddenEvent suddenEvent,
+            boolean countdown,
+            boolean countdownZero,
+            @Nullable ReserveColor inSpinPromoteTo,
+            boolean digitRewriteToSeven,
+            boolean multiLineUpgrade,
+            boolean pushMashMode,
+            boolean pFlash
     ) {
+        public ReserveEntry(
+                boolean jackpot,
+                boolean reach,
+                MiningPachinkoSpec.BonusType bonusType,
+                ReserveColor color,
+                boolean sakibare,
+                int pseudoCount,
+                MiningPachinkoSpec.PickaxeTier pickaxe,
+                MiningPachinkoSpec.CaveBiome triggerBiome,
+                MiningPachinkoSpec.StructureReach structure,
+                MiningPachinkoSpec.OreResult ore,
+                boolean hasPushChance,
+                boolean tntRevival,
+                int reachDigit,
+                MiningPachinkoSpec.Mode drawnMode,
+                boolean countedForRate,
+                MiningPachinkoSpec.SuddenEvent suddenEvent
+        ) {
+            this(jackpot, reach, bonusType, color, sakibare, pseudoCount, pickaxe, triggerBiome,
+                    structure, ore, hasPushChance, tntRevival, reachDigit, drawnMode, countedForRate,
+                    suddenEvent, false, false, null, false, false, false, false);
+        }
+
         public ReserveEntry(
                 boolean jackpot,
                 boolean reach,
@@ -92,7 +125,7 @@ public final class MiningPachinkoStaging {
         ) {
             this(jackpot, reach, bonusType, color, sakibare, pseudoCount, pickaxe, triggerBiome,
                     structure, ore, hasPushChance, tntRevival, reachDigit, drawnMode, countedForRate,
-                    MiningPachinkoSpec.SuddenEvent.NONE);
+                    MiningPachinkoSpec.SuddenEvent.NONE, false, false, null, false, false, false, false);
         }
 
         public ReserveEntry(
@@ -113,23 +146,52 @@ public final class MiningPachinkoStaging {
         ) {
             this(jackpot, reach, bonusType, color, sakibare, pseudoCount, pickaxe, triggerBiome,
                     structure, ore, hasPushChance, tntRevival, reachDigit, drawnMode, false,
-                    MiningPachinkoSpec.SuddenEvent.NONE);
+                    MiningPachinkoSpec.SuddenEvent.NONE, false, false, null, false, false, false, false);
         }
 
         public ReserveEntry withCountedForRate(boolean counted) {
             return new ReserveEntry(
                     jackpot, reach, bonusType, color, sakibare, pseudoCount, pickaxe, triggerBiome,
                     structure, ore, hasPushChance, tntRevival, reachDigit, drawnMode, counted,
-                    suddenEvent != null ? suddenEvent : MiningPachinkoSpec.SuddenEvent.NONE
+                    suddenEvent != null ? suddenEvent : MiningPachinkoSpec.SuddenEvent.NONE,
+                    countdown, countdownZero, inSpinPromoteTo, digitRewriteToSeven, multiLineUpgrade,
+                    pushMashMode, pFlash
             );
         }
 
         public ReserveEntry withColor(ReserveColor newColor) {
+            ReserveColor effectivePromote = (inSpinPromoteTo != null && newColor != null
+                    && inSpinPromoteTo.ordinal() > newColor.ordinal())
+                    ? inSpinPromoteTo
+                    : null;
             return new ReserveEntry(
                     jackpot, reach, bonusType, newColor, sakibare, pseudoCount, pickaxe, triggerBiome,
                     structure, ore, hasPushChance, tntRevival, reachDigit, drawnMode, countedForRate,
-                    suddenEvent != null ? suddenEvent : MiningPachinkoSpec.SuddenEvent.NONE
+                    suddenEvent != null ? suddenEvent : MiningPachinkoSpec.SuddenEvent.NONE,
+                    countdown, countdownZero, effectivePromote, digitRewriteToSeven, multiLineUpgrade,
+                    pushMashMode, pFlash
             );
+        }
+
+        /**
+         * Counts the number of distinct hot excitement cues stacked on this spin.
+         */
+        public int hotCueCount() {
+            int count = 0;
+            if (sakibare) count++;
+            if (color != null && color.isHot()) {
+                // Sakibare defaults to RED reserve, so only GOLD/RAINBOW adds a second distinct cue on top of Sakibare
+                if (!sakibare || color == ReserveColor.GOLD || color == ReserveColor.RAINBOW) {
+                    count++;
+                }
+            }
+            if (pseudoCount >= 3) count++;
+            if (countdown && countdownZero) count++;
+            if (digitRewriteToSeven) count++;
+            if (multiLineUpgrade) count++;
+            if (inSpinPromoteTo != null && inSpinPromoteTo.isHot()) count++;
+            if (pFlash) count++;
+            return count;
         }
     }
 
@@ -201,6 +263,60 @@ public final class MiningPachinkoStaging {
             i0 = wrapIndex(findIndexOfDigit(0, reachDigit) - 1);
             i2 = wrapIndex(findIndexOfDigit(2, reachDigit) + 1);
         }
+        return finishReachIndices(i0, i2, reachDigit, win);
+    }
+
+    /**
+     * Returns whether {@code REEL_STRIPS} has at least one (left, right) pair with 2+ paylines containing {@code digit}.
+     */
+    public static boolean hasMultiLineCandidate(int digit) {
+        for (int i0 = 0; i0 < REEL_LEN; i0++) {
+            for (int i2 = 0; i2 < REEL_LEN; i2++) {
+                List<PayLine> lines = evaluateReachLines(i0, i2);
+                if (lines.size() >= 2 && containsReachDigitOnLines(i0, lines, digit)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Picks left/right indices that guarantee at least 2 active paylines containing {@code reachDigit}
+     * (used by the Multi-Line Upgrade excitement feature).
+     */
+    public static int[] pickMultiLineReachIndices(RandomGenerator rng, int reachDigit, boolean win) {
+        List<int[]> candidates = new ArrayList<>();
+        for (int i0 = 0; i0 < REEL_LEN; i0++) {
+            for (int i2 = 0; i2 < REEL_LEN; i2++) {
+                List<PayLine> lines = evaluateReachLines(i0, i2);
+                if (lines.size() >= 2 && containsReachDigitOnLines(i0, lines, reachDigit)) {
+                    candidates.add(new int[]{i0, i2});
+                }
+            }
+        }
+        if (!candidates.isEmpty()) {
+            int[] pair = candidates.get(rng.nextInt(candidates.size()));
+            return finishReachIndices(pair[0], pair[1], reachDigit, win);
+        }
+        return pickReachTargetIndices(rng, reachDigit, win);
+    }
+
+    private static boolean containsReachDigitOnLines(int i0, List<PayLine> lines, int digit) {
+        for (PayLine line : lines) {
+            int d = switch (line) {
+                case CENTER -> digitAt(0, i0);
+                case DIAG_DOWN -> digitAt(0, i0 - 1);
+                case DIAG_UP -> digitAt(0, i0 + 1);
+            };
+            if (d == digit) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static int[] finishReachIndices(int i0, int i2, int reachDigit, boolean win) {
         int winMid = findIndexOfDigit(1, reachDigit);
         if (win) {
             return new int[]{i0, winMid, i2};
@@ -243,34 +359,59 @@ public final class MiningPachinkoStaging {
         boolean reach = result.reach();
         MiningPachinkoSpec.BonusType bonus = result.bonusType();
 
-        // 1. Entry Sakibare (入賞時先バレ): 60% on jackpot, 0.4% on normal miss -> ~43.1% reliability at 1/199
+        // 1. Entry Sakibare (入賞時先バレ): 55% on jackpot, 0.22% on normal miss -> ~55.8% single reliability at 1/199
         boolean sakibare = jackpot
-                ? rng.nextInt(100) < 60
-                : (mode == MiningPachinkoSpec.Mode.OVERWORLD_NORMAL ? rng.nextInt(1000) < 4 : rng.nextInt(100) < 2);
+                ? rng.nextInt(100) < 55
+                : (mode == MiningPachinkoSpec.Mode.OVERWORLD_NORMAL ? rng.nextInt(10000) < 22 : rng.nextInt(200) < 3);
 
-        // 2. Reserve color
+        // 2. Reserve color (rebalanced: Red ~45%, Gold ~75%, Rainbow 100%)
         ReserveColor color = pickReserveColor(rng, jackpot, reach, sakibare, bonus);
 
-        // 3. Pseudo-continuous count (疑似連 0..3): ~50% reliability at pseudo-3 in normal mode
+        // 3. In-spin Pickaxe Reserve Hammer Promotion (変動中「ピッケル保留叩き昇格」)
+        ReserveColor inSpinPromoteTo = null;
+        if (!sakibare && color.ordinal() < ReserveColor.GOLD.ordinal()) {
+            if (jackpot && rng.nextInt(100) < 42) {
+                ReserveColor cap = (bonus == MiningPachinkoSpec.BonusType.DIAMOND_RUSH_10R
+                        || bonus == MiningPachinkoSpec.BonusType.NETHER_LT_10R)
+                        ? ReserveColor.RAINBOW
+                        : ReserveColor.GOLD;
+                int steps = rng.nextInt(100) < 60 ? 2 : 1;
+                ReserveColor target = color.promote(steps, cap);
+                if (target.ordinal() < ReserveColor.RED.ordinal()) {
+                    target = ReserveColor.RED;
+                }
+                if (target != color) {
+                    inSpinPromoteTo = target;
+                }
+            } else if (!jackpot && rng.nextInt(1000) < 12) {
+                ReserveColor cap = (reach && rng.nextInt(100) < 10) ? ReserveColor.RED : ReserveColor.GREEN;
+                ReserveColor target = color.promote(1, cap);
+                if (target != color) {
+                    inSpinPromoteTo = target;
+                }
+            }
+        }
+
+        // 4. Pseudo-continuous count (疑似連 0..3): ~51% reliability at pseudo-3 in normal mode
         int pseudoCount = 0;
         if (mode != MiningPachinkoSpec.Mode.NETHER_LT) {
             if (jackpot) {
                 int r = rng.nextInt(100);
-                pseudoCount = r < 55 ? 3 : (r < 85 ? 2 : 1);
+                pseudoCount = r < 58 ? 3 : (r < 85 ? 2 : 1);
             } else if (sakibare) {
-                pseudoCount = rng.nextInt(100) < 60 ? 3 : 2;
+                pseudoCount = rng.nextInt(100) < 20 ? 3 : 2;
             } else if (reach) {
-                int r = rng.nextInt(200);
-                pseudoCount = r == 0 ? 3 : (r < 45 ? 2 : (r < 120 ? 1 : 0));
-            } else if (rng.nextInt(100) < 6) {
+                int r = rng.nextInt(1000);
+                pseudoCount = r < 20 ? 3 : (r < 220 ? 2 : (r < 550 ? 1 : 0));
+            } else if (rng.nextInt(100) < 5) {
                 pseudoCount = 1; // occasional fake 1-step pseudo
             }
         }
 
-        // 4. Pickaxe tier
+        // 5. Pickaxe tier
         MiningPachinkoSpec.PickaxeTier pickaxe = pickPickaxe(rng, jackpot, reach, sakibare, mode, bonus);
 
-        // 5. Cave biome zone trigger (only in OVERWORLD_NORMAL)
+        // 6. Cave biome zone trigger (only in OVERWORLD_NORMAL)
         MiningPachinkoSpec.CaveBiome triggerBiome = MiningPachinkoSpec.CaveBiome.NONE;
         if (mode == MiningPachinkoSpec.Mode.OVERWORLD_NORMAL) {
             if (jackpot && rng.nextInt(100) < 45) {
@@ -290,20 +431,21 @@ public final class MiningPachinkoStaging {
             }
         }
 
-        // 6. Structure SP reach
+        // 7. Structure SP reach
         MiningPachinkoSpec.StructureReach structure = MiningPachinkoSpec.StructureReach.NONE;
         if (reach || sakibare) {
             structure = pickStructure(rng, jackpot, sakibare, pseudoCount, mode, bonus);
         }
 
-        // 7. Ore revealed from the mined block
+        // 8. Ore revealed from the mined block
         MiningPachinkoSpec.OreResult ore = pickOre(rng, jackpot, mode, bonus);
 
-        // 8. Push chance & TNT revival
+        // 9. Push chance, PUSH mash aura mode & TNT revival
         boolean hasPushChance = (reach || sakibare) && (jackpot || rng.nextInt(100) < 55);
+        boolean pushMashMode = hasPushChance && (jackpot ? rng.nextInt(100) < 70 : rng.nextInt(100) < 45);
         boolean tntRevival = jackpot && rng.nextInt(100) < (mode == MiningPachinkoSpec.Mode.NETHER_LT ? 10 : 12);
 
-        // 9. Sudden blackout / surprise event (~18% of jackpots; Warden Darkness & Torch Blackout also have rare misses)
+        // 10. Sudden blackout / surprise event (~18% of jackpots; Warden Darkness & Torch Blackout also have rare misses)
         MiningPachinkoSpec.SuddenEvent suddenEvent = MiningPachinkoSpec.SuddenEvent.NONE;
         if (jackpot && !tntRevival) {
             int sr = rng.nextInt(100);
@@ -322,23 +464,100 @@ public final class MiningPachinkoStaging {
             }
         } else if (!jackpot) {
             int mr = rng.nextInt(1000);
-            if (mr < 9) {
+            if (mr < 6) {
                 suddenEvent = MiningPachinkoSpec.SuddenEvent.WARDEN_DARKNESS;
                 pseudoCount = 0;
-            } else if (mr < 22) {
+            } else if (mr < 15) {
                 suddenEvent = MiningPachinkoSpec.SuddenEvent.TORCH_BLACKOUT;
                 pseudoCount = 0;
             }
         }
 
-        // 10. Reach digit (7 for Diamond/Nether LT/Blackout, odd for Rush, even for normal 4R)
+        // 11. Countdown Premonition (カウントダウン予告): reaching 0 is ~70% single reliability in normal mode
+        boolean countdown = false;
+        boolean countdownZero = false;
+        if (suddenEvent == MiningPachinkoSpec.SuddenEvent.NONE) {
+            if (jackpot) {
+                int cr = rng.nextInt(100);
+                if (cr < 38) {
+                    countdown = true;
+                    countdownZero = true;
+                } else if (cr < 42) {
+                    countdown = true;
+                    countdownZero = false;
+                }
+            } else if (mode == MiningPachinkoSpec.Mode.OVERWORLD_NORMAL) {
+                int cr = rng.nextInt(10000);
+                if (cr < 8) {
+                    countdown = true;
+                    countdownZero = true;
+                } else if (cr < 128) {
+                    countdown = true;
+                    countdownZero = false;
+                }
+            } else {
+                int cr = rng.nextInt(1000);
+                if (cr < 15) {
+                    countdown = true;
+                    countdownZero = true;
+                } else if (cr < 55) {
+                    countdown = true;
+                    countdownZero = false;
+                }
+            }
+        }
+
+        // 12. Reach digit (7 for Diamond/Nether LT/Blackout, odd for Rush, even for normal 3R)
         int reachDigit = suddenEvent == MiningPachinkoSpec.SuddenEvent.BLACKOUT
                 ? 7
                 : pickReachDigit(rng, jackpot, bonus);
 
+        // 13. 7-Digit Rewrite & Multi-Line Upgrade (~75–80% single reliability in normal mode)
+        boolean effectiveReach = reach || sakibare || countdownZero;
+        boolean digitRewriteToSeven = false;
+        boolean multiLineUpgrade = false;
+        if (effectiveReach && suddenEvent == MiningPachinkoSpec.SuddenEvent.NONE) {
+            if (jackpot) {
+                if (bonus != MiningPachinkoSpec.BonusType.NORMAL_3R && rng.nextInt(100) < 32) {
+                    digitRewriteToSeven = true;
+                    reachDigit = 7;
+                }
+                if (rng.nextInt(100) < 35) {
+                    multiLineUpgrade = true;
+                }
+            } else if (mode == MiningPachinkoSpec.Mode.OVERWORLD_NORMAL) {
+                if (rng.nextInt(2000) < 3) {
+                    digitRewriteToSeven = true;
+                }
+                if (rng.nextInt(1000) < 6) {
+                    multiLineUpgrade = true;
+                }
+            } else {
+                if (rng.nextInt(1000) < 15) {
+                    digitRewriteToSeven = true;
+                }
+                if (rng.nextInt(1000) < 20) {
+                    multiLineUpgrade = true;
+                }
+            }
+        }
+
+        // Ensure multiLineUpgrade always uses a digit that actually supports 2+ paylines in REEL_STRIPS
+        if (multiLineUpgrade && !digitRewriteToSeven && !hasMultiLineCandidate(reachDigit)) {
+            int[] oddSupported = {1, 3, 7, 9};
+            int[] evenSupported = {2, 4, 6, 8};
+            int[] pool = (reachDigit % 2 == 1) ? oddSupported : evenSupported;
+            reachDigit = pool[rng.nextInt(pool.length)];
+        }
+
+        // 14. Instant Win Announcement (一発告知: レインボーPフラッシュ＋キュイン音) — 100% jackpot guarantee!
+        boolean pFlash = jackpot && !tntRevival
+                && suddenEvent == MiningPachinkoSpec.SuddenEvent.NONE
+                && rng.nextInt(100) < 22;
+
         return new ReserveEntry(
                 jackpot,
-                reach || sakibare,
+                effectiveReach,
                 bonus,
                 color,
                 sakibare,
@@ -352,7 +571,14 @@ public final class MiningPachinkoStaging {
                 reachDigit,
                 mode,
                 false,
-                suddenEvent
+                suddenEvent,
+                countdown,
+                countdownZero,
+                inSpinPromoteTo,
+                digitRewriteToSeven,
+                multiLineUpgrade,
+                pushMashMode,
+                pFlash
         );
     }
 
@@ -363,25 +589,32 @@ public final class MiningPachinkoStaging {
             boolean sakibare,
             MiningPachinkoSpec.BonusType bonus
     ) {
-        if (jackpot && (bonus == MiningPachinkoSpec.BonusType.DIAMOND_RUSH_10R || bonus == MiningPachinkoSpec.BonusType.NETHER_LT_10R)
-                && rng.nextInt(100) < 30) {
-            return ReserveColor.RAINBOW;
-        }
-        if (sakibare) {
-            return (jackpot && rng.nextInt(100) < 25) ? ReserveColor.GOLD : ReserveColor.RED;
-        }
         if (jackpot) {
+            if ((bonus == MiningPachinkoSpec.BonusType.DIAMOND_RUSH_10R || bonus == MiningPachinkoSpec.BonusType.NETHER_LT_10R)
+                    && rng.nextInt(100) < 30) {
+                return ReserveColor.RAINBOW;
+            }
+            if (bonus == MiningPachinkoSpec.BonusType.RUSH_ENTRY_3R && rng.nextInt(100) < 8) {
+                return ReserveColor.RAINBOW;
+            }
+            if (sakibare) {
+                return rng.nextInt(100) < 35 ? ReserveColor.GOLD : ReserveColor.RED;
+            }
             int r = rng.nextInt(100);
-            if (r < 15) return ReserveColor.GOLD;
-            if (r < 55) return ReserveColor.RED;
-            if (r < 85) return ReserveColor.GREEN;
+            if (r < 26) return ReserveColor.GOLD;
+            if (r < 66) return ReserveColor.RED;
+            if (r < 86) return ReserveColor.GREEN;
             return ReserveColor.BLUE;
         }
+        if (sakibare) {
+            return rng.nextInt(100) < 8 ? ReserveColor.GOLD : ReserveColor.RED;
+        }
         if (reach) {
-            int r = rng.nextInt(100);
+            int r = rng.nextInt(1000);
+            if (r < 3) return ReserveColor.GOLD;
             if (r < 15) return ReserveColor.RED;
-            if (r < 45) return ReserveColor.GREEN;
-            if (r < 80) return ReserveColor.BLUE;
+            if (r < 320) return ReserveColor.GREEN;
+            if (r < 720) return ReserveColor.BLUE;
             return ReserveColor.WHITE;
         }
         return rng.nextInt(100) < 12 ? ReserveColor.BLUE : ReserveColor.WHITE;
@@ -419,7 +652,10 @@ public final class MiningPachinkoStaging {
         if (mode == MiningPachinkoSpec.Mode.DEEPSLATE_RUSH) {
             return rng.nextBoolean() ? MiningPachinkoSpec.PickaxeTier.IRON : MiningPachinkoSpec.PickaxeTier.GOLDEN;
         }
-        return rng.nextInt(100) < 35 ? MiningPachinkoSpec.PickaxeTier.IRON : MiningPachinkoSpec.PickaxeTier.STONE;
+        int r = rng.nextInt(100);
+        if (r < 25) return MiningPachinkoSpec.PickaxeTier.WOODEN;
+        if (r < 75) return MiningPachinkoSpec.PickaxeTier.STONE;
+        return MiningPachinkoSpec.PickaxeTier.IRON;
     }
 
     private static MiningPachinkoSpec.StructureReach pickStructure(

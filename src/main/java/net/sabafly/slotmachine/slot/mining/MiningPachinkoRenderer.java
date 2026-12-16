@@ -308,7 +308,7 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
         // Front target block sprite (hidden during STRUCTURE_SP, PUSH_CHANCE over structure, and REACH_REVEAL start)
         boolean structureDuringPush = s.phase == MiningPachinkoState.Phase.PUSH_CHANCE
                 && s.currentStructure != MiningPachinkoSpec.StructureReach.NONE;
-        boolean hideGenericBlock = (s.phase == MiningPachinkoState.Phase.STRUCTURE_SP && s.pickaxeDropTicks == 0)
+        boolean hideGenericBlock = (s.phase == MiningPachinkoState.Phase.STRUCTURE_SP && !(s.pickaxeDropTicks > 0 && s.phaseTicks == 0))
                 || structureDuringPush
                 || (s.phase == MiningPachinkoState.Phase.REACH_REVEAL && reachFadeReturn <= 0.01f);
         if (!hideGenericBlock) {
@@ -330,11 +330,12 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
             case TNT_REVIVAL -> drawTntRevivalOverlay(g, s);
             case BONUS_JUDGE -> drawBonusJudgeOverlay(g, s, tick);
             case LT_PROMOTE -> drawLtPromoteOverlay(g, tick);
+            case YUTIME_ENTRY -> drawYutimeEntryOverlay(g, tick);
             case PUSH_CHANCE -> {
                 if (structureDuringPush) {
                     drawStructureOverlay(g, s, tick, true);
                 }
-                drawPushButtonOverlay(g, tick);
+                drawPushButtonOverlay(g, s, tick);
             }
             default -> {
             }
@@ -344,7 +345,8 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
         if (s.phase != MiningPachinkoState.Phase.PUSH_CHANCE
                 && s.phase != MiningPachinkoState.Phase.LT_PROMOTE
                 && s.phase != MiningPachinkoState.Phase.BONUS_JUDGE
-                && s.phase != MiningPachinkoState.Phase.SUDDEN_EVENT) {
+                && s.phase != MiningPachinkoState.Phase.SUDDEN_EVENT
+                && s.phase != MiningPachinkoState.Phase.YUTIME_ENTRY) {
             if (s.phase == MiningPachinkoState.Phase.REACH_REVEAL) {
                 if (reachFadeReturn > 0.01f) {
                     Composite prevComp = g.getComposite();
@@ -362,9 +364,22 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
             drawSuddenEventOverlay(g, s, tick);
         }
 
-        // Top-of-LCD compact depth Y strip (hidden during sudden blackout/darkness)
+        // Top-of-LCD compact depth Y strip + Countdown / Yutime badge (hidden during sudden blackout/darkness)
         if (s.phase != MiningPachinkoState.Phase.SUDDEN_EVENT) {
             drawDepthHudStrip(g, s);
+            if (s.countdownActive) {
+                drawCountdownOverlay(g, s, tick);
+            } else if (s.mode == MiningPachinkoSpec.Mode.OVERWORLD_NORMAL) {
+                int ytRem = MiningPachinkoSpec.YUTIME_TRIGGER_SPINS - s.yutimeNormalSpins;
+                if (ytRem >= 1 && ytRem <= MiningPachinkoSpec.YUTIME_COUNTDOWN_START) {
+                    drawYutimeCountdownBadge(g, ytRem, tick);
+                }
+            }
+        }
+
+        // 7-Digit Rewrite / Multi-Line Upgrade lightning slash flash
+        if (s.digitRewriteFlashTicks > 0) {
+            drawLightningRewriteFlash(g, s, tick);
         }
 
         // Left-shoot warning border
@@ -382,6 +397,11 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
             g.fillRect(LCD_X, LCD_Y, LCD_W, LCD_H);
         }
 
+        // Rainbow P-Flash instant win announcement overlay
+        if (s.pFlashTicks > 0) {
+            drawPFlashOverlay(g, s, tick);
+        }
+
         g.setClip(prevClip);
 
         // LCD bezel border
@@ -392,8 +412,22 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
                     ? new Color(s.activeBiome.accentRgb())
                     : new Color(0x94, 0xA3, 0xB8);
         };
-        if (s.sakibareFlashTicks > 0 && ((tick / 2) % 2 == 0)) {
+        if (s.pFlashTicks > 0) {
+            bezel = rainbowColor(tick * 2);
+        } else if (s.sakibareFlashTicks > 0 && ((tick / 2) % 2 == 0)) {
             bezel = new Color(0xFF, 0x22, 0x22);
+        } else if (s.phase == MiningPachinkoState.Phase.YUTIME_ENTRY) {
+            bezel = ((tick / 2) % 2 == 0) ? GOLD_COLOR : new Color(0x38, 0xBD, 0xF8);
+        } else if (s.phase == MiningPachinkoState.Phase.STRUCTURE_SP && !(s.pickaxeDropTicks > 0 && s.phaseTicks == 0)) {
+            int stage3Tick = s.mode.isRush() ? 38 : 69;
+            if (s.phaseTicks >= stage3Tick && ((tick / 2) % 2 == 0)) {
+                bezel = GOLD_COLOR;
+            }
+        } else if (s.mode == MiningPachinkoSpec.Mode.OVERWORLD_NORMAL) {
+            int ytRem = MiningPachinkoSpec.YUTIME_TRIGGER_SPINS - s.yutimeNormalSpins;
+            if (ytRem >= 1 && ytRem <= MiningPachinkoSpec.YUTIME_EMPHASIS_THRESHOLD && ((tick / 4) % 2 == 0)) {
+                bezel = ytRem <= 10 ? new Color(0xEF, 0x44, 0x44) : GOLD_COLOR;
+            }
         }
         g.setColor(bezel);
         g.drawRect(LCD_X - 1, LCD_Y - 1, LCD_W + 1, LCD_H + 1);
@@ -615,12 +649,15 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
                     : Math.max(0, Math.min(4, (s.phaseTicks * 5) / Math.max(1, MiningPachinkoEngine.ORE_MINE_TICKS)));
             case REACH_ANNOUNCE -> Math.max(2, Math.min(4, 2 + (s.phaseTicks * 3) / 24));
             case STRUCTURE_SP -> {
-                if (s.pickaxeDropTicks > 0) {
+                if (s.pickaxeDropTicks > 0 && s.phaseTicks == 0) {
                     yield -1;
                 }
                 int dur = s.mode.isRush() ? MiningPachinkoEngine.STRUCTURE_SP_RUSH_TICKS : MiningPachinkoEngine.STRUCTURE_SP_TICKS;
                 yield Math.max(0, Math.min(4, (s.phaseTicks * 5) / dur));
             }
+            case REACH_REVEAL -> s.phaseTicks < MiningPachinkoEngine.REACH_REVEAL_SHATTER_TICK
+                    ? Math.max(0, Math.min(4, (s.phaseTicks * 5) / Math.max(1, MiningPachinkoEngine.REACH_REVEAL_SHATTER_TICK)))
+                    : -1;
             case JACKPOT_ROUND -> Math.max(0, Math.min(4, ((s.phaseTicks % 7) * 5) / 6));
             default -> -1;
         };
@@ -690,7 +727,7 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
     }
 
     private void drawStructureOverlay(Graphics2D g, MiningPachinkoState s, long tick, boolean forceFinalStage) {
-        if (!forceFinalStage && s.pickaxeDropTicks > 0) {
+        if (!forceFinalStage && s.pickaxeDropTicks > 0 && s.phaseTicks == 0) {
             // Wait for pickaxe mechanism slam & retreat before revealing the structure scene
             return;
         }
@@ -700,9 +737,12 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
             drawEmergingSprite(g, structImg, reveal);
         }
 
-        int dur = s.mode.isRush() ? MiningPachinkoEngine.STRUCTURE_SP_RUSH_TICKS : MiningPachinkoEngine.STRUCTURE_SP_TICKS;
+        boolean rush = s.mode.isRush();
+        int dur = rush ? MiningPachinkoEngine.STRUCTURE_SP_RUSH_TICKS : MiningPachinkoEngine.STRUCTURE_SP_TICKS;
+        int stage2Tick = rush ? 18 : 33;
+        int stage3Tick = rush ? 38 : 69;
         int stageIdx = forceFinalStage ? 2
-                : ((s.phaseTicks < dur / 3) ? 0 : ((s.phaseTicks < (dur * 2) / 3) ? 1 : 2));
+                : ((s.phaseTicks < stage2Tick) ? 0 : ((s.phaseTicks < stage3Tick) ? 1 : 2));
         int cx = LCD_X + LCD_W / 2;
         int cy = LCD_Y + 37;
         boolean pulse = ((tick / 2) % 2 == 0);
@@ -791,6 +831,16 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
             }
         }
 
+        // Act 3 climax heartbeat border glow
+        if (stageIdx == 2 && !forceFinalStage) {
+            int glowAlpha = pulse ? 145 : 75;
+            Color accent = new Color(s.currentStructure.accentRgb());
+            g.setColor(new Color(accent.getRed(), accent.getGreen(), accent.getBlue(), glowAlpha));
+            g.setStroke(new BasicStroke(2f));
+            g.drawRect(LCD_X + 1, LCD_Y + HUD_STRIP_H + 1, LCD_W - 2, LCD_H - HUD_STRIP_H - 2);
+            g.setStroke(new BasicStroke(1f));
+        }
+
         // Centered 3-step progress dots (zero text caption)
         int dotsW = 24;
         int dotsX = LCD_X + (LCD_W - dotsW) / 2;
@@ -815,25 +865,89 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
         }
         int cx = LCD_X + LCD_W / 2;
         int cy = LCD_Y + LCD_H / 2 + 2;
-        double emerge = Math.min(1.0, (double) s.phaseTicks / 8.0);
-        double easedEmerge = 1.0 - Math.pow(1.0 - emerge, 2.0);
         boolean pulse = ((tick / 2) % 2 == 0);
+
+        // Phase A: Dramatic pre-shatter zoom (1.0x -> 1.35x) + screen shake + cracks + leaking light rays
+        if (s.phaseTicks < MiningPachinkoEngine.REACH_REVEAL_SHATTER_TICK) {
+            double p = (double) s.phaseTicks / Math.max(1, MiningPachinkoEngine.REACH_REVEAL_SHATTER_TICK);
+            double zoom = 1.0 + 0.35 * p;
+            int size = (int) Math.round(40 * zoom);
+            int amp = p > 0.65 ? 3 : (p > 0.30 ? 2 : 1);
+            int sx = ((s.phaseTicks % 2 == 0) ? amp : -amp);
+            int sy = (((s.phaseTicks / 2) % 2 == 0) ? Math.max(1, amp - 1) : -Math.max(1, amp - 1));
+            int bx = cx - size / 2 + sx;
+            int by = cy - size / 2 + sy;
+
+            BufferedImage blockSprite = blockSpriteForMode(s.mode);
+            if (blockSprite != null) {
+                g.drawImage(blockSprite, bx, by, size, size, null);
+            } else {
+                g.setColor(new Color(0x6B, 0x72, 0x80));
+                g.fillRect(bx, by, size, size);
+            }
+            int stage = Math.max(0, Math.min(4, (int) (p * 5.0)));
+            drawGlowingCracks(g, s, bx, by, size, stage, tick);
+
+            // Light rays leaking out through the widening cracks
+            Color rayCol = s.pFlashTicks > 0
+                    ? rainbowColor(tick * 2)
+                    : (s.revealWin || (s.digestingReserveColor != null && s.digestingReserveColor.isHot())
+                    ? (s.revealDigit == 7 ? new Color(0x38, 0xBD, 0xF8) : GOLD_COLOR)
+                    : new Color(0xE2, 0xE8, 0xF0));
+            int rayAlpha = Math.min(230, (int) Math.round(65 + 165 * p));
+            g.setColor(new Color(rayCol.getRed(), rayCol.getGreen(), rayCol.getBlue(), rayAlpha));
+            int rayLen = (int) Math.round(10 + p * 30);
+            int numRays = p > 0.5 ? 8 : 4;
+            for (int i = 0; i < numRays; i++) {
+                double ang = (i * (Math.PI * 2.0 / numRays)) + (s.phaseTicks * 0.06);
+                int x2 = cx + sx + (int) Math.round(Math.cos(ang) * rayLen);
+                int y2 = cy + sy + (int) Math.round(Math.sin(ang) * rayLen);
+                g.drawLine(cx + sx, cy + sy, x2, y2);
+            }
+
+            // Blinding core light leak in final ticks before shatter
+            if (p > 0.72) {
+                double burstP = (p - 0.72) / 0.28;
+                int coreR = (int) Math.round(6 + burstP * 24);
+                int coreAlpha = Math.min(235, (int) Math.round(burstP * 235));
+                g.setColor(new Color(255, 255, 240, coreAlpha));
+                g.fillOval(cx + sx - coreR, cy + sy - coreR, coreR * 2, coreR * 2);
+            }
+            g.setColor(new Color(0, 0, 0, 150));
+            g.drawRect(bx, by, size - 1, size - 1);
+            return;
+        }
+
+        // Phase B: Block shattered! Light flood + outward debris + giant outcome digit
+        int postTicks = s.phaseTicks - MiningPachinkoEngine.REACH_REVEAL_SHATTER_TICK;
+        double emerge = Math.min(1.0, (double) postTicks / 8.0);
+        double easedEmerge = 1.0 - Math.pow(1.0 - emerge, 2.0);
 
         float digitAlpha = (1.0f - reachFadeReturn) * (float) Math.min(1.0, 0.25 + 0.75 * easedEmerge);
         double digitScale = reachFadeReturn > 0.0f
                 ? (1.0 - 0.45 * reachFadeReturn)
                 : (0.42 + 0.58 * easedEmerge);
 
+        // Full-LCD light flood bursting from the shattered block on wins
+        if (s.revealWin && postTicks < 10) {
+            int floodAlpha = Math.max(0, 210 - postTicks * 21);
+            Color floodCol = s.pFlashTicks > 0
+                    ? rainbowColor(tick * 3)
+                    : (s.revealDigit == 7 ? new Color(0x7D, 0xD3, 0xFC) : new Color(0xFE, 0xF0, 0x8A));
+            g.setColor(new Color(floodCol.getRed(), floodCol.getGreen(), floodCol.getBlue(), floodAlpha));
+            g.fillRect(LCD_X, LCD_Y, LCD_W, LCD_H);
+        }
+
         // 1. Outward flying shattered block chunks during opening break
-        if (s.phaseTicks < 10) {
+        if (postTicks < 10) {
             Color debrisCol = s.mode == MiningPachinkoSpec.Mode.NETHER_LT
                     ? new Color(0x99, 0x1B, 0x1B, 210)
                     : (s.mode == MiningPachinkoSpec.Mode.DEEPSLATE_RUSH
                     ? new Color(0x33, 0x41, 0x55, 210)
                     : new Color(0x64, 0x74, 0x8B, 210));
             g.setColor(debrisCol);
-            int dist = 10 + s.phaseTicks * 3;
-            int chunk = Math.max(3, 8 - s.phaseTicks / 2);
+            int dist = 10 + postTicks * 3;
+            int chunk = Math.max(3, 8 - postTicks / 2);
             g.fillRect(cx - dist, cy - dist / 2, chunk, chunk);
             g.fillRect(cx + dist - chunk, cy - dist / 2, chunk, chunk);
             g.fillRect(cx - dist + 2, cy + dist / 2 - chunk, chunk, chunk);
@@ -955,15 +1069,136 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
         g.drawString("LT", LCD_X + 33, LCD_Y + 38);
     }
 
-    private void drawPushButtonOverlay(Graphics2D g, long tick) {
+    private void drawYutimeEntryOverlay(Graphics2D g, long tick) {
+        int cx = LCD_X + LCD_W / 2;
+        int cy = LCD_Y + LCD_H / 2;
+        boolean pulse = (tick / 2) % 2 == 0;
+        g.setColor(new Color(0x08, 0x1A, 0x33, 215));
+        g.fillRect(LCD_X, LCD_Y, LCD_W, LCD_H);
+        int r = 8 + (int) ((tick * 4) % 32);
+        g.setColor(pulse ? GOLD_COLOR : new Color(0x38, 0xBD, 0xF8));
+        g.setStroke(new BasicStroke(2f));
+        g.drawOval(cx - r, cy - r, r * 2, r * 2);
+        g.setStroke(new BasicStroke(1f));
+        g.setFont(BANNER_FONT);
+        g.setColor(pulse ? GOLD_COLOR : Color.WHITE);
+        g.drawString("YUTIME", LCD_X + 22, LCD_Y + 33);
+        g.setFont(TINY_FONT);
+        g.setColor(new Color(0x38, 0xBD, 0xF8));
+        g.drawString("ST " + MiningPachinkoSpec.YUTIME_ST_SPINS, LCD_X + 27, LCD_Y + 46);
+    }
+
+    private void drawYutimeCountdownBadge(Graphics2D g, int remaining, long tick) {
+        boolean emphasize = remaining <= MiningPachinkoSpec.YUTIME_EMPHASIS_THRESHOLD;
+        boolean pulse = (tick / 3) % 2 == 0;
+        int bw = remaining >= 100 ? 31 : 27;
+        int bx = LCD_X + LCD_W - bw - 1;
+        int by = LCD_Y + 1;
+        g.setColor(emphasize && pulse ? new Color(0x7F, 0x1D, 0x1D, 225) : new Color(0x09, 0x0D, 0x18, 200));
+        g.fillRoundRect(bx, by, bw, 8, 2, 2);
+        Color fg = emphasize
+                ? (pulse ? GOLD_COLOR : new Color(0xEF, 0x44, 0x44))
+                : new Color(0x38, 0xBD, 0xF8);
+        g.setColor(fg);
+        g.drawRoundRect(bx, by, bw - 1, 7, 2, 2);
+        g.setFont(TINY_FONT);
+        g.drawString("YT:" + remaining, bx + 2, by + 7);
+    }
+
+    private void drawPushButtonOverlay(Graphics2D g, MiningPachinkoState s, long tick) {
         ButtonAction b = ButtonAction.PUSH_BUTTON;
         boolean pulse = (tick / 3) % 2 == 0;
-        g.setColor(pulse ? new Color(0xEF, 0x44, 0x44) : new Color(0xB9, 0x1C, 0x1C));
-        g.fillRoundRect(b.x, b.y, b.width, b.height, 6, 6);
-        g.setColor(pulse ? Color.YELLOW : Color.WHITE);
-        g.drawRoundRect(b.x, b.y, b.width - 1, b.height - 1, 6, 6);
+        if (s.pushMashMode) {
+            Color aura = pushAuraColor(s.pushAuraTier, tick);
+            // Outer aura ring around PUSH button escalating Blue -> Green -> Red -> Gold -> Rainbow
+            int pad = pulse ? 4 : 2;
+            g.setColor(new Color(aura.getRed(), aura.getGreen(), aura.getBlue(), pulse ? 190 : 125));
+            g.fillRoundRect(b.x - pad, b.y - pad, b.width + pad * 2, b.height + pad * 2, 8, 8);
+            g.setColor(new Color(0x11, 0x18, 0x27, 230));
+            g.fillRoundRect(b.x, b.y, b.width, b.height, 6, 6);
+            g.setColor(aura);
+            g.drawRoundRect(b.x, b.y, b.width - 1, b.height - 1, 6, 6);
+            g.setFont(BANNER_FONT);
+            g.setColor(pulse ? Color.WHITE : aura);
+            g.drawString("MASH!", b.x + 8, b.y + 11);
+            // Charge progress bar inside bottom of button
+            int barX = b.x + 4;
+            int barY = b.y + 15;
+            int barW = b.width - 8;
+            int fillW = (barW * Math.min(MiningPachinkoEngine.PUSH_CHARGE_MAX, s.pushCharge))
+                    / Math.max(1, MiningPachinkoEngine.PUSH_CHARGE_MAX);
+            g.setColor(new Color(0x33, 0x41, 0x55));
+            g.fillRect(barX, barY, barW, 4);
+            g.setColor(aura);
+            g.fillRect(barX, barY, fillW, 4);
+        } else {
+            g.setColor(pulse ? new Color(0xEF, 0x44, 0x44) : new Color(0xB9, 0x1C, 0x1C));
+            g.fillRoundRect(b.x, b.y, b.width, b.height, 6, 6);
+            g.setColor(pulse ? Color.YELLOW : Color.WHITE);
+            g.drawRoundRect(b.x, b.y, b.width - 1, b.height - 1, 6, 6);
+            g.setFont(BANNER_FONT);
+            g.drawString("PUSH", b.x + 10, b.y + 14);
+        }
+    }
+
+    private Color pushAuraColor(int tier, long tick) {
+        return switch (tier) {
+            case 4 -> rainbowColor(tick * 2);
+            case 3 -> GOLD_COLOR;
+            case 2 -> new Color(0xEF, 0x44, 0x44);
+            case 1 -> new Color(0x4A, 0xDE, 0x80);
+            default -> new Color(0x38, 0xBD, 0xF8);
+        };
+    }
+
+    private static Color rainbowColor(long step) {
+        float hue = ((step * 18) % 360) / 360f;
+        return Color.getHSBColor(hue, 0.92f, 1.0f);
+    }
+
+    private void drawCountdownOverlay(Graphics2D g, MiningPachinkoState s, long tick) {
+        int bx = LCD_X + LCD_W - 19;
+        int by = LCD_Y + 1;
+        boolean isZero = s.countdownValue == 0;
+        boolean pulse = (tick / 2) % 2 == 0;
+        Color fg = switch (s.countdownValue) {
+            case 0 -> pulse ? Color.WHITE : GOLD_COLOR;
+            case 1 -> new Color(0xEF, 0x44, 0x44);
+            case 2 -> GOLD_COLOR;
+            default -> new Color(0x38, 0xBD, 0xF8);
+        };
+        g.setColor(new Color(0x09, 0x0D, 0x18, 215));
+        g.fillRoundRect(bx, by, 18, 12, 3, 3);
+        g.setColor(fg);
+        g.drawRoundRect(bx, by, 17, 11, 3, 3);
         g.setFont(BANNER_FONT);
-        g.drawString("PUSH", b.x + 10, b.y + 14);
+        g.drawString(isZero ? "0!" : Integer.toString(s.countdownValue), bx + (isZero ? 4 : 6), by + 9);
+    }
+
+    private void drawLightningRewriteFlash(Graphics2D g, MiningPachinkoState s, long tick) {
+        int alpha = Math.min(235, s.digitRewriteFlashTicks * 16);
+        Color bolt = ((tick / 2) % 2 == 0)
+                ? new Color(0x38, 0xBD, 0xF8, alpha)
+                : new Color(0xFA, 0xCC, 0x15, alpha);
+        g.setColor(bolt);
+        g.setStroke(new BasicStroke(2f));
+        int[] xs = {LCD_X + 6, LCD_X + 28, LCD_X + 22, LCD_X + 54, LCD_X + 48, LCD_X + LCD_W - 6};
+        int[] ys = {LCD_Y + 14, LCD_Y + 28, LCD_Y + 34, LCD_Y + 46, LCD_Y + 52, LCD_Y + LCD_H - 8};
+        g.drawPolyline(xs, ys, xs.length);
+        g.setColor(new Color(255, 255, 255, Math.min(200, alpha)));
+        g.setStroke(new BasicStroke(1f));
+        g.drawPolyline(xs, ys, xs.length);
+    }
+
+    private void drawPFlashOverlay(Graphics2D g, MiningPachinkoState s, long tick) {
+        Color rb = rainbowColor(tick * 2);
+        int washAlpha = Math.min(130, s.pFlashTicks * 4);
+        g.setColor(new Color(rb.getRed(), rb.getGreen(), rb.getBlue(), washAlpha));
+        g.fillRect(LCD_X, LCD_Y, LCD_W, LCD_H);
+        g.setColor(rb);
+        g.setStroke(new BasicStroke(2.5f));
+        g.drawRect(LCD_X + 1, LCD_Y + 1, LCD_W - 2, LCD_H - 2);
+        g.setStroke(new BasicStroke(1f));
     }
 
     private void drawSuddenEventOverlay(Graphics2D g, MiningPachinkoState s, long tick) {
@@ -1229,6 +1464,15 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
             g.fillOval(51, 90, 11, 11);
             g.setColor(Color.WHITE);
             g.fillRect(54, 92, 2, 2);
+            if (s.reserveStrikeTicks > 0) {
+                int r = 9 + (16 - s.reserveStrikeTicks);
+                int alpha = Math.min(230, s.reserveStrikeTicks * 16);
+                g.setColor(new Color(0xFA, 0xCC, 0x15, alpha));
+                g.drawOval(56 - r, 95 - r, r * 2, r * 2);
+                g.setColor(new Color(255, 255, 255, alpha));
+                g.drawLine(56 - r, 95, 56 + r, 95);
+                g.drawLine(56, 95 - r, 56, 95 + r);
+            }
         }
     }
 
@@ -1282,7 +1526,9 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
 
     private void drawReactiveLeds(Graphics2D g, MiningPachinkoState s, long tick) {
         Color led;
-        if (s.leftShootWarningTicks > 0) {
+        if (s.pFlashTicks > 0) {
+            led = rainbowColor(tick * 2);
+        } else if (s.leftShootWarningTicks > 0) {
             led = ((tick / 3) % 2 == 0) ? new Color(0xEF, 0x44, 0x44) : GOLD_COLOR;
         } else if (s.sakibareFlashTicks > 0) {
             led = ((tick / 2) % 2 == 0) ? new Color(0xFF, 0x1E, 0x1E) : new Color(0xFA, 0xCC, 0x15);

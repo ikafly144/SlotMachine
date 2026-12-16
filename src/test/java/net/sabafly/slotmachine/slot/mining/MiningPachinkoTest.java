@@ -367,11 +367,18 @@ class MiningPachinkoTest {
     @Test
     void sakibareAndPseudo3ReliabilitiesMatchBalancedTargets() {
         Random rng = new Random(2026L);
-        int spins = 200_000;
-        int sakibareTotal = 0;
-        int sakibareWins = 0;
-        int pseudo3Total = 0;
-        int pseudo3Wins = 0;
+        int spins = 250_000;
+        int sakibareTotal = 0, sakibareWins = 0;
+        int pseudo3Total = 0, pseudo3Wins = 0;
+        int redTotal = 0, redWins = 0;
+        int goldTotal = 0, goldWins = 0;
+        int rainbowTotal = 0, rainbowWins = 0;
+        int cdZeroTotal = 0, cdZeroWins = 0;
+        int rewriteTotal = 0, rewriteWins = 0;
+        int multiLineTotal = 0, multiLineWins = 0;
+        int pFlashTotal = 0, pFlashWins = 0;
+        int stack2Total = 0, stack2Wins = 0;
+        int stack3Total = 0, stack3Wins = 0;
 
         for (int i = 0; i < spins; i++) {
             MiningPachinkoSpec.SpinResult res = MiningPachinkoSpec.drawSpin(rng, MiningPachinkoSpec.Mode.OVERWORLD_NORMAL);
@@ -386,14 +393,75 @@ class MiningPachinkoTest {
                 pseudo3Total++;
                 if (entry.jackpot()) pseudo3Wins++;
             }
+            if (entry.color() == MiningPachinkoStaging.ReserveColor.RED) {
+                redTotal++;
+                if (entry.jackpot()) redWins++;
+            } else if (entry.color() == MiningPachinkoStaging.ReserveColor.GOLD) {
+                goldTotal++;
+                if (entry.jackpot()) goldWins++;
+            } else if (entry.color() == MiningPachinkoStaging.ReserveColor.RAINBOW) {
+                rainbowTotal++;
+                if (entry.jackpot()) rainbowWins++;
+            }
+            if (entry.countdown() && entry.countdownZero()) {
+                cdZeroTotal++;
+                if (entry.jackpot()) cdZeroWins++;
+            }
+            if (entry.digitRewriteToSeven()) {
+                rewriteTotal++;
+                if (entry.jackpot()) rewriteWins++;
+            }
+            if (entry.multiLineUpgrade()) {
+                multiLineTotal++;
+                if (entry.jackpot()) multiLineWins++;
+            }
+            if (entry.pFlash()) {
+                pFlashTotal++;
+                if (entry.jackpot()) pFlashWins++;
+            }
+            int cues = entry.hotCueCount();
+            if (cues >= 2) {
+                stack2Total++;
+                if (entry.jackpot()) stack2Wins++;
+            }
+            if (cues >= 3) {
+                stack3Total++;
+                if (entry.jackpot()) stack3Wins++;
+            }
         }
 
         double sakibareRel = (double) sakibareWins / sakibareTotal;
         double pseudo3Rel = (double) pseudo3Wins / pseudo3Total;
-        assertTrue(sakibareRel > 0.37 && sakibareRel < 0.50,
-                "Sakibare reliability should be ~43% (actual: " + sakibareRel + ")");
-        assertTrue(pseudo3Rel > 0.42 && pseudo3Rel < 0.58,
+        double redRel = (double) redWins / redTotal;
+        double goldRel = (double) goldWins / goldTotal;
+        double cdZeroRel = (double) cdZeroWins / cdZeroTotal;
+        double rewriteRel = (double) rewriteWins / rewriteTotal;
+        double multiLineRel = (double) multiLineWins / multiLineTotal;
+        double stack2Rel = (double) stack2Wins / stack2Total;
+        double stack3Rel = (double) stack3Wins / stack3Total;
+
+        assertTrue(sakibareRel > 0.48 && sakibareRel < 0.64,
+                "Sakibare reliability should be ~55% (actual: " + sakibareRel + ")");
+        assertTrue(pseudo3Rel > 0.43 && pseudo3Rel < 0.60,
                 "Pseudo-3 reliability should be ~50% (actual: " + pseudo3Rel + ")");
+        assertTrue(redRel > 0.36 && redRel < 0.56,
+                "Red reserve reliability should be ~45% (actual: " + redRel + ")");
+        assertTrue(goldRel > 0.65 && goldRel < 0.86,
+                "Gold reserve reliability should be ~75% (actual: " + goldRel + ")");
+        assertTrue(rainbowTotal > 0 && rainbowWins == rainbowTotal,
+                "Rainbow reserve must be 100% jackpot guarantee");
+        assertTrue(cdZeroRel > 0.60 && cdZeroRel < 0.82,
+                "Countdown 0 reliability should be ~70% (actual: " + cdZeroRel + ")");
+        assertTrue(rewriteRel > 0.65 && rewriteRel < 0.90,
+                "7-rewrite reliability should be ~75-85% (actual: " + rewriteRel + ")");
+        assertTrue(multiLineRel > 0.62 && multiLineRel < 0.88,
+                "Multi-line upgrade reliability should be ~70-85% (actual: " + multiLineRel + ")");
+        assertTrue(pFlashTotal > 0 && pFlashWins == pFlashTotal,
+                "P-Flash must be 100% jackpot guarantee");
+        assertTrue(stack2Rel > 0.78,
+                "2+ stacked hot cues reliability should be >= 78% (actual: " + stack2Rel + ")");
+        assertTrue(stack3Rel > 0.93,
+                "3+ stacked hot cues reliability should be >= 93% (actual: " + stack3Rel + ")");
         assertEquals(15, MiningPachinkoSpec.ATTACKER_PAYOUT);
         assertEquals(10, MiningPachinkoSpec.ATTACKER_BALLS_PER_ROUND);
         assertEquals(3, MiningPachinkoSpec.NORMAL_ROUNDS);
@@ -1589,5 +1657,407 @@ class MiningPachinkoTest {
                 .filter(l -> l.id().equals("header") && l.text() != null)
                 .map(l -> plain.serialize(l.text())).findFirst().orElse("");
         assertTrue(wStHeader.contains("残20"), "Wither ST mode must keep ST header: " + wStHeader);
+    }
+
+    @Test
+    void allFiveNewExcitementDebugFlagsWorkAndRenderCleanly() {
+        MiningPachinkoRenderer renderer = new MiningPachinkoRenderer();
+        record FlagCheck(MiningPachinkoEngine.DebugForce flag, SlotSound expectedSound) {}
+        List<FlagCheck> checks = List.of(
+                new FlagCheck(MiningPachinkoEngine.DebugForce.P_FLASH_HIT, SlotSound.MINING_P_FLASH),
+                new FlagCheck(MiningPachinkoEngine.DebugForce.COUNTDOWN_HIT, SlotSound.MINING_COUNTDOWN_TICK),
+                new FlagCheck(MiningPachinkoEngine.DebugForce.SEVEN_REWRITE_HIT, SlotSound.MINING_LINE_UPGRADE),
+                new FlagCheck(MiningPachinkoEngine.DebugForce.PUSH_MASH_HIT, SlotSound.MINING_P_FLASH),
+                new FlagCheck(MiningPachinkoEngine.DebugForce.RESERVE_STRIKE_HIT, SlotSound.MINING_RESERVE_HIT)
+        );
+
+        for (FlagCheck check : checks) {
+            MiningPachinkoState st = new MiningPachinkoState();
+            st.coin = 250;
+            st.lockedBallsPerMedal = 5;
+            st.hesoReserves.add(new MiningPachinkoStaging.ReserveEntry(
+                    false, false, MiningPachinkoSpec.BonusType.NONE,
+                    MiningPachinkoStaging.ReserveColor.WHITE, false, 0,
+                    MiningPachinkoSpec.PickaxeTier.STONE, MiningPachinkoSpec.CaveBiome.NONE,
+                    MiningPachinkoSpec.StructureReach.NONE, MiningPachinkoSpec.OreResult.STONE,
+                    false, false, 1, MiningPachinkoSpec.Mode.OVERWORLD_NORMAL
+            ));
+            MiningPachinkoEngine eng = new MiningPachinkoEngine(
+                    MiningPachinkoMachineType.ID, 3, st, new SlotStats(), () -> 5
+            );
+            eng.setDebugForce(check.flag());
+            RecordingContext ctx = new RecordingContext();
+            Random rng = new Random(999L + check.flag().ordinal());
+
+            boolean reachedJackpot = false;
+            boolean sawCrackStrain = false;
+            boolean sawReachReveal = false;
+            for (long t = 0; t < 1500; t++) {
+                eng.tickWithRandom(t, rng, ctx);
+                MiningPachinkoState snap = eng.getStateSnapshot();
+                if (snap.phase == MiningPachinkoState.Phase.PUSH_CHANCE) {
+                    eng.handleClick(45, 65, false, t * 50, ctx);
+                }
+                if (snap.phase == MiningPachinkoState.Phase.REACH_REVEAL) {
+                    sawReachReveal = true;
+                    // Render both pre-shatter zoom/shake/cracks and post-shatter light flood
+                    byte[] pixels = renderer.render(eng, t, -1, -1);
+                    assertEquals(128 * 128, pixels.length);
+                }
+                if (t % 10 == 0) {
+                    byte[] pixels = renderer.render(eng, t, -1, -1);
+                    assertEquals(128 * 128, pixels.length);
+                }
+                if (ctx.playedSounds.contains(SlotSound.MINING_CRACK_STRAIN)) {
+                    sawCrackStrain = true;
+                }
+                if (eng.isJackpotPhase()) {
+                    reachedJackpot = true;
+                    break;
+                }
+            }
+            assertTrue(reachedJackpot, "DebugForce " + check.flag() + " should reach jackpot");
+            assertTrue(ctx.playedSounds.contains(check.expectedSound()),
+                    "DebugForce " + check.flag() + " should play " + check.expectedSound());
+            assertTrue(sawReachReveal && sawCrackStrain,
+                    "DebugForce " + check.flag() + " should pass through zoom/crack-strain REACH_REVEAL");
+            if (check.flag() == MiningPachinkoEngine.DebugForce.SEVEN_REWRITE_HIT) {
+                assertEquals(7, eng.getStateSnapshot().currentReachDigit, "SEVEN_REWRITE_HIT should rewrite reach digit to 7");
+                assertTrue(eng.getStateSnapshot().doubleReach, "SEVEN_REWRITE_HIT should activate multi-line upgrade");
+            }
+            if (check.flag() == MiningPachinkoEngine.DebugForce.RESERVE_STRIKE_HIT) {
+                assertEquals(MiningPachinkoStaging.ReserveColor.GOLD, eng.getStateSnapshot().digestingReserveColor,
+                        "RESERVE_STRIKE_HIT should promote digesting reserve to GOLD");
+            }
+        }
+    }
+
+    @Test
+    void pushMashHoldChargesAuraAndAutoAdvancesOnTimeout() {
+        // 1. Mashing PUSH button charges pushCharge 0 -> 10, escalates pushAuraTier, and triggers P-Flash on jackpot
+        MiningPachinkoState mash = new MiningPachinkoState();
+        mash.phase = MiningPachinkoState.Phase.PUSH_CHANCE;
+        mash.pushMashMode = true;
+        mash.pushMaxAuraTier = 4;
+        mash.currentSpinJackpot = true;
+        mash.currentSpinReach = true;
+        mash.currentSpinBonus = MiningPachinkoSpec.BonusType.DIAMOND_RUSH_10R;
+        mash.currentPickaxe = MiningPachinkoSpec.PickaxeTier.GOLDEN;
+        MiningPachinkoEngine mashEngine = new MiningPachinkoEngine(
+                MiningPachinkoMachineType.ID, 3, mash, new SlotStats(), () -> 5
+        );
+        RecordingContext ctx = new RecordingContext();
+        MiningPachinkoRenderer renderer = new MiningPachinkoRenderer();
+        for (int i = 0; i < 4; i++) {
+            mashEngine.handleClick(45, 65, false, i * 100L, ctx);
+            assertEquals(MiningPachinkoState.Phase.PUSH_CHANCE, mashEngine.getStateSnapshot().phase);
+            assertEquals((i + 1) * 2, mashEngine.getStateSnapshot().pushCharge);
+            assertEquals(128 * 128, renderer.render(mashEngine, i, -1, -1).length);
+        }
+        // 5th click reaches PUSH_CHARGE_MAX (10), triggers P-Flash + enters REACH_REVEAL
+        mashEngine.handleClick(45, 65, false, 500L, ctx);
+        MiningPachinkoState afterMax = mashEngine.getStateSnapshot();
+        assertEquals(MiningPachinkoState.Phase.REACH_REVEAL, afterMax.phase);
+        assertEquals(4, afterMax.pushAuraTier);
+        assertTrue(ctx.playedSounds.contains(SlotSound.MINING_P_FLASH));
+        assertTrue(afterMax.currentPickaxe.ordinal() >= MiningPachinkoSpec.PickaxeTier.DIAMOND.ordinal());
+
+        // 2. Timeout auto-advances PUSH_CHANCE even if player never presses
+        MiningPachinkoState idlePush = new MiningPachinkoState();
+        idlePush.phase = MiningPachinkoState.Phase.PUSH_CHANCE;
+        idlePush.pushMashMode = true;
+        idlePush.currentSpinJackpot = false;
+        idlePush.currentSpinReach = true;
+        MiningPachinkoEngine timeoutEngine = new MiningPachinkoEngine(
+                MiningPachinkoMachineType.ID, 3, idlePush, new SlotStats(), () -> 5
+        );
+        Random rng = new Random(12L);
+        for (int t = 0; t < 80; t++) {
+            timeoutEngine.tickWithRandom(t, rng, ctx);
+            if (timeoutEngine.getStateSnapshot().phase == MiningPachinkoState.Phase.REACH_REVEAL) {
+                break;
+            }
+        }
+        assertEquals(MiningPachinkoState.Phase.REACH_REVEAL, timeoutEngine.getStateSnapshot().phase,
+                "PUSH mash mode must auto-advance to REACH_REVEAL on timeout");
+    }
+
+    @Test
+    void woodenPickaxeBiomeParticlesAndDisplayNamePolish() {
+        // 1. RUSH_ENTRY_3R displayName is standardized to English
+        assertEquals("3R RUSH ENTRY", MiningPachinkoSpec.BonusType.RUSH_ENTRY_3R.displayName());
+
+        // 2. WOODEN pickaxe appears in normal non-reach miss spins (~25%)
+        Random rng = new Random(77L);
+        int woodenCount = 0;
+        for (int i = 0; i < 400; i++) {
+            MiningPachinkoSpec.SpinResult miss = new MiningPachinkoSpec.SpinResult(false, false, MiningPachinkoSpec.BonusType.NONE);
+            MiningPachinkoStaging.ReserveEntry entry = MiningPachinkoStaging.buildReserveEntry(
+                    rng, miss, MiningPachinkoSpec.Mode.OVERWORLD_NORMAL
+            );
+            if (entry.pickaxe() == MiningPachinkoSpec.PickaxeTier.WOODEN) {
+                woodenCount++;
+            }
+        }
+        assertTrue(woodenCount > 60 && woodenCount < 140,
+                "WOODEN pickaxe should appear ~25% on normal non-reach misses (actual: " + woodenCount + "/400)");
+
+        // 3. Cave biomes emit distinct entry particles
+        record BiomeParticle(MiningPachinkoSpec.CaveBiome biome, String particle) {}
+        for (BiomeParticle bp : List.of(
+                new BiomeParticle(MiningPachinkoSpec.CaveBiome.DRIPSTONE_CAVE, "campfire_cosy_smoke"),
+                new BiomeParticle(MiningPachinkoSpec.CaveBiome.LUSH_CAVE, "happy_villager"),
+                new BiomeParticle(MiningPachinkoSpec.CaveBiome.AMETHYST_GEODE, "end_rod")
+        )) {
+            MiningPachinkoState st = new MiningPachinkoState();
+            st.coin = 250;
+            st.hesoReserves.add(new MiningPachinkoStaging.ReserveEntry(
+                    false, false, MiningPachinkoSpec.BonusType.NONE,
+                    MiningPachinkoStaging.ReserveColor.BLUE, false, 0,
+                    MiningPachinkoSpec.PickaxeTier.STONE, bp.biome(),
+                    MiningPachinkoSpec.StructureReach.NONE, MiningPachinkoSpec.OreResult.STONE,
+                    false, false, 2, MiningPachinkoSpec.Mode.OVERWORLD_NORMAL
+            ));
+            MiningPachinkoEngine eng = new MiningPachinkoEngine(
+                    MiningPachinkoMachineType.ID, 3, st, new SlotStats(), () -> 5
+            );
+            RecordingContext ctx = new RecordingContext();
+            eng.tickWithRandom(1L, rng, ctx);
+            assertTrue(ctx.particles.contains(bp.particle()),
+                    "Biome " + bp.biome() + " should emit " + bp.particle() + " (actual: " + ctx.particles + ")");
+        }
+
+        // 4. Legacy JSON without new excitement fields deserializes cleanly
+        String legacyJson = "{\"coin\":100,\"mode\":\"OVERWORLD_NORMAL\",\"phase\":\"IDLE\"}";
+        MiningPachinkoState parsed = MiningPachinkoState.fromJson(legacyJson);
+        assertEquals(100, parsed.coin);
+        assertFalse(parsed.countdownActive);
+        assertFalse(parsed.pushMashMode);
+        assertFalse(parsed.pFlashPending);
+        assertNull(parsed.reserveStrikeTargetColor);
+    }
+
+    @Test
+    void codeRabbitReviewFixesProtectReserveGradeSpProgressAndMultiLineDigits() {
+        Random rng = new Random(20261217L);
+
+        // 1. Reserve strike never downgrades an already-promoted GOLD reserve to RED, while GREEN -> RED still upgrades
+        MiningPachinkoStaging.ReserveEntry greenWithRedStrike = new MiningPachinkoStaging.ReserveEntry(
+                true, true, MiningPachinkoSpec.BonusType.RUSH_ENTRY_3R,
+                MiningPachinkoStaging.ReserveColor.GREEN, false, 0,
+                MiningPachinkoSpec.PickaxeTier.DIAMOND, MiningPachinkoSpec.CaveBiome.NONE,
+                MiningPachinkoSpec.StructureReach.NONE, MiningPachinkoSpec.OreResult.DIAMOND,
+                false, false, 7, MiningPachinkoSpec.Mode.OVERWORLD_NORMAL, false,
+                MiningPachinkoSpec.SuddenEvent.NONE, false, false,
+                MiningPachinkoStaging.ReserveColor.RED, false, false, false, false
+        );
+        // Simulate entry-time 2-step promotion GREEN -> GOLD
+        MiningPachinkoStaging.ReserveEntry promotedGold = greenWithRedStrike.withColor(MiningPachinkoStaging.ReserveColor.GOLD);
+        assertNull(promotedGold.inSpinPromoteTo(), "withColor(GOLD) should clear lower inSpinPromoteTo=RED");
+
+        // Even if a stale entry had color=GOLD and inSpinPromoteTo=RED directly, engine must never downgrade it
+        MiningPachinkoStaging.ReserveEntry staleGold = new MiningPachinkoStaging.ReserveEntry(
+                true, true, MiningPachinkoSpec.BonusType.RUSH_ENTRY_3R,
+                MiningPachinkoStaging.ReserveColor.GOLD, false, 0,
+                MiningPachinkoSpec.PickaxeTier.DIAMOND, MiningPachinkoSpec.CaveBiome.NONE,
+                MiningPachinkoSpec.StructureReach.NONE, MiningPachinkoSpec.OreResult.DIAMOND,
+                false, false, 7, MiningPachinkoSpec.Mode.OVERWORLD_NORMAL, false,
+                MiningPachinkoSpec.SuddenEvent.NONE, false, false,
+                MiningPachinkoStaging.ReserveColor.RED, false, false, false, false
+        );
+        MiningPachinkoState goldSt = new MiningPachinkoState();
+        goldSt.coin = 250;
+        goldSt.hesoReserves.add(staleGold);
+        MiningPachinkoEngine goldEng = new MiningPachinkoEngine(MiningPachinkoMachineType.ID, 3, goldSt, new SlotStats(), () -> 5);
+        RecordingContext goldCtx = new RecordingContext();
+        for (int t = 0; t < 20; t++) {
+            goldEng.tickWithRandom(t, rng, goldCtx);
+            assertEquals(MiningPachinkoStaging.ReserveColor.GOLD, goldEng.getStateSnapshot().digestingReserveColor,
+                    "GOLD reserve must never downgrade to RED during spin");
+        }
+        assertFalse(goldCtx.playedSounds.contains(SlotSound.MINING_RESERVE_HIT));
+
+        // Unpromoted GREEN -> RED still upgrades
+        MiningPachinkoState greenSt = new MiningPachinkoState();
+        greenSt.coin = 250;
+        greenSt.hesoReserves.add(greenWithRedStrike);
+        MiningPachinkoEngine greenEng = new MiningPachinkoEngine(MiningPachinkoMachineType.ID, 3, greenSt, new SlotStats(), () -> 5);
+        RecordingContext greenCtx = new RecordingContext();
+        for (int t = 0; t < 20; t++) {
+            greenEng.tickWithRandom(t, rng, greenCtx);
+        }
+        assertEquals(MiningPachinkoStaging.ReserveColor.RED, greenEng.getStateSnapshot().digestingReserveColor,
+                "GREEN reserve should upgrade to RED on reserve strike");
+        assertTrue(greenCtx.playedSounds.contains(SlotSound.MINING_RESERVE_HIT));
+
+        // 2. P-Flash in STRUCTURE_SP Act 3 does NOT rewind phaseTicks back to 0 (no Act 1 replay)
+        MiningPachinkoState spState = new MiningPachinkoState();
+        spState.coin = 250;
+        spState.mode = MiningPachinkoSpec.Mode.OVERWORLD_NORMAL;
+        spState.phase = MiningPachinkoState.Phase.STRUCTURE_SP;
+        spState.phaseTicks = 68; // Next tick hits Act 3 (69) and triggers P-Flash
+        spState.pickaxeDropTicks = 0;
+        spState.currentSpinJackpot = true;
+        spState.currentSpinReach = true;
+        spState.currentSpinHasPush = false;
+        spState.pFlashPending = true;
+        spState.currentStructure = MiningPachinkoSpec.StructureReach.ANCIENT_CITY;
+        spState.currentReachDigit = 7;
+        MiningPachinkoEngine spEng = new MiningPachinkoEngine(MiningPachinkoMachineType.ID, 3, spState, new SlotStats(), () -> 5);
+        RecordingContext spCtx = new RecordingContext();
+        spEng.tickWithRandom(1L, rng, spCtx); // tick 69 -> triggers P-Flash (sets pickaxeDropTicks=18)
+        assertTrue(spCtx.playedSounds.contains(SlotSound.MINING_P_FLASH));
+        assertTrue(spEng.getStateSnapshot().pickaxeDropTicks > 0);
+        int prevPhaseTicks = spEng.getStateSnapshot().phaseTicks;
+        for (int t = 2; t <= 12; t++) {
+            spEng.tickWithRandom(t, rng, spCtx);
+            int curTicks = spEng.getStateSnapshot().phaseTicks;
+            assertTrue(curTicks > prevPhaseTicks,
+                    "STRUCTURE_SP phaseTicks must advance monotonically after Act 3 P-Flash (prev=" + prevPhaseTicks + ", cur=" + curTicks + ")");
+            prevPhaseTicks = curTicks;
+        }
+
+        // 3. multiLineUpgrade always produces 2+ active paylines (never falls back to 1-line digit 5)
+        assertFalse(MiningPachinkoStaging.hasMultiLineCandidate(5));
+        int multiChecked = 0;
+        for (int i = 0; i < 40_000; i++) {
+            MiningPachinkoSpec.SpinResult res = MiningPachinkoSpec.drawSpin(rng, MiningPachinkoSpec.Mode.OVERWORLD_NORMAL);
+            MiningPachinkoStaging.ReserveEntry entry = MiningPachinkoStaging.buildReserveEntry(
+                    rng, res, MiningPachinkoSpec.Mode.OVERWORLD_NORMAL
+            );
+            if (entry.multiLineUpgrade()) {
+                multiChecked++;
+                int[] idx = MiningPachinkoStaging.pickMultiLineReachIndices(rng, entry.reachDigit(), entry.jackpot());
+                assertTrue(MiningPachinkoStaging.evaluateReachLines(idx[0], idx[2]).size() >= 2,
+                        "multiLineUpgrade must guarantee 2+ paylines for digit " + entry.reachDigit());
+            }
+        }
+        assertTrue(multiChecked > 50, "Should verify many multiLineUpgrade draws (checked: " + multiChecked + ")");
+    }
+
+    @Test
+    void yutimeTriggersAt500NormalSpinsEnters100SpinRushAndResetsCleanly() {
+        Random rng = new Random(500L);
+        MiningPachinkoRenderer renderer = new MiningPachinkoRenderer();
+        PlainTextComponentSerializer plain = PlainTextComponentSerializer.plainText();
+
+        // 1. 499 normal misses do NOT trigger Yutime; 500th normal miss triggers YUTIME_ENTRY -> DEEPSLATE_RUSH ST 100
+        MiningPachinkoState st = new MiningPachinkoState();
+        st.coin = 250;
+        st.lockedBallsPerMedal = 5;
+        st.yutimeNormalSpins = MiningPachinkoSpec.YUTIME_TRIGGER_SPINS - 2; // 498 -> remaining 2 (emphasis active!)
+        // Verify countdown badge & emphasis render cleanly at remaining 100, 30, and 2
+        MiningPachinkoEngine eng = new MiningPachinkoEngine(MiningPachinkoMachineType.ID, 3, st, new SlotStats(), () -> 5);
+        assertEquals(128 * 128, renderer.render(eng, 4L, -1, -1).length);
+
+        MiningPachinkoStaging.ReserveEntry miss = new MiningPachinkoStaging.ReserveEntry(
+                false, false, MiningPachinkoSpec.BonusType.NONE,
+                MiningPachinkoStaging.ReserveColor.WHITE, false, 0,
+                MiningPachinkoSpec.PickaxeTier.STONE, MiningPachinkoSpec.CaveBiome.NONE,
+                MiningPachinkoSpec.StructureReach.NONE, MiningPachinkoSpec.OreResult.STONE,
+                false, false, 3, MiningPachinkoSpec.Mode.OVERWORLD_NORMAL
+        );
+        st.hesoReserves.add(miss);
+        st.hesoReserves.add(miss);
+
+        RecordingContext ctx = new RecordingContext();
+        boolean sawYutimeEntry = false;
+        boolean saw499 = false;
+        for (long t = 0; t < 300; t++) {
+            eng.tickWithRandom(t, rng, ctx);
+            MiningPachinkoState snap = eng.getStateSnapshot();
+            if (snap.yutimeNormalSpins == MiningPachinkoSpec.YUTIME_TRIGGER_SPINS - 1
+                    && snap.mode == MiningPachinkoSpec.Mode.OVERWORLD_NORMAL) {
+                saw499 = true;
+            }
+            if (snap.phase == MiningPachinkoState.Phase.YUTIME_ENTRY) {
+                sawYutimeEntry = true;
+                assertEquals(128 * 128, renderer.render(eng, t, -1, -1).length);
+            }
+            if (snap.mode == MiningPachinkoSpec.Mode.DEEPSLATE_RUSH && snap.phase == MiningPachinkoState.Phase.IDLE) {
+                break;
+            }
+        }
+        MiningPachinkoState afterYt = eng.getStateSnapshot();
+        assertTrue(saw499, "499th normal miss should increment yutimeNormalSpins to 499 without triggering yet");
+        assertTrue(sawYutimeEntry, "500th normal miss should enter YUTIME_ENTRY");
+        assertTrue(ctx.playedSounds.contains(SlotSound.MINING_YUTIME_TRIGGER));
+        assertEquals(MiningPachinkoSpec.Mode.DEEPSLATE_RUSH, afterYt.mode);
+        assertEquals(MiningPachinkoSpec.YUTIME_ST_SPINS, afterYt.stRemaining);
+        assertTrue(afterYt.yutimeActive);
+        assertEquals(0, afterYt.yutimeNormalSpins);
+        assertTrue(ctx.startedBgms.contains(SlotSound.MINING_DEEPSLATE_RUSH_BGM));
+        String header = eng.getOverlayLines(10L).stream()
+                .filter(l -> l.id().equals("header") && l.text() != null)
+                .map(l -> plain.serialize(l.text())).findFirst().orElse("");
+        assertTrue(header.contains("YT") && header.contains("100"), "Yutime header should display YT and 100: " + header);
+
+        // 2. Self-hit on spin 500 prioritizes jackpot and resets yutimeNormalSpins to 0 (no YUTIME_ENTRY)
+        MiningPachinkoState hitSt = new MiningPachinkoState();
+        hitSt.coin = 250;
+        hitSt.yutimeNormalSpins = MiningPachinkoSpec.YUTIME_TRIGGER_SPINS - 1;
+        hitSt.hesoReserves.add(new MiningPachinkoStaging.ReserveEntry(
+                true, true, MiningPachinkoSpec.BonusType.NORMAL_3R,
+                MiningPachinkoStaging.ReserveColor.GOLD, false, 0,
+                MiningPachinkoSpec.PickaxeTier.DIAMOND, MiningPachinkoSpec.CaveBiome.NONE,
+                MiningPachinkoSpec.StructureReach.NONE, MiningPachinkoSpec.OreResult.GOLD,
+                false, false, 4, MiningPachinkoSpec.Mode.OVERWORLD_NORMAL
+        ));
+        MiningPachinkoEngine hitEng = new MiningPachinkoEngine(MiningPachinkoMachineType.ID, 3, hitSt, new SlotStats(), () -> 5);
+        RecordingContext hitCtx = new RecordingContext();
+        for (long t = 0; t < 250; t++) {
+            hitEng.tickWithRandom(t, rng, hitCtx);
+            assertNotEquals(MiningPachinkoState.Phase.YUTIME_ENTRY, hitEng.getStateSnapshot().phase);
+            if (hitEng.isJackpotPhase()) {
+                break;
+            }
+        }
+        assertTrue(hitEng.isJackpotPhase(), "500th spin jackpot should enter jackpot directly");
+        assertEquals(0, hitEng.getStateSnapshot().yutimeNormalSpins);
+        assertFalse(hitEng.getStateSnapshot().yutimeActive);
+
+        // 3. DebugForce.YUTIME_TRIGGER triggers Yutime cleanly on next normal spin
+        MiningPachinkoState dbgSt = new MiningPachinkoState();
+        dbgSt.coin = 250;
+        dbgSt.hesoReserves.add(miss);
+        MiningPachinkoEngine dbgEng = new MiningPachinkoEngine(MiningPachinkoMachineType.ID, 3, dbgSt, new SlotStats(), () -> 5);
+        dbgEng.setDebugForce(MiningPachinkoEngine.DebugForce.YUTIME_TRIGGER);
+        RecordingContext dbgCtx = new RecordingContext();
+        for (long t = 0; t < 250; t++) {
+            dbgEng.tickWithRandom(t, rng, dbgCtx);
+            if (dbgEng.getStateSnapshot().yutimeActive) {
+                break;
+            }
+        }
+        assertTrue(dbgEng.getStateSnapshot().yutimeActive, "DebugForce.YUTIME_TRIGGER should enter Yutime");
+        assertEquals(MiningPachinkoSpec.YUTIME_ST_SPINS, dbgEng.getStateSnapshot().stRemaining);
+
+        // 4. cancelPlay() during YUTIME_ENTRY cancels only the presentation and preserves the granted 100-spin Yutime
+        MiningPachinkoState cancelSt = new MiningPachinkoState();
+        cancelSt.coin = 250;
+        cancelSt.yutimeNormalSpins = MiningPachinkoSpec.YUTIME_TRIGGER_SPINS - 1;
+        cancelSt.hesoReserves.add(miss);
+        MiningPachinkoEngine cancelEng = new MiningPachinkoEngine(MiningPachinkoMachineType.ID, 3, cancelSt, new SlotStats(), () -> 5);
+        RecordingContext cancelCtx = new RecordingContext();
+        for (long t = 0; t < 200; t++) {
+            cancelEng.tickWithRandom(t, rng, cancelCtx);
+            if (cancelEng.getStateSnapshot().phase == MiningPachinkoState.Phase.YUTIME_ENTRY) {
+                break;
+            }
+        }
+        assertEquals(MiningPachinkoState.Phase.YUTIME_ENTRY, cancelEng.getStateSnapshot().phase);
+        cancelEng.cancelPlay();
+        MiningPachinkoState afterCancel = cancelEng.getStateSnapshot();
+        assertEquals(MiningPachinkoState.Phase.IDLE, afterCancel.phase);
+        assertEquals(MiningPachinkoSpec.Mode.DEEPSLATE_RUSH, afterCancel.mode,
+                "cancelPlay during YUTIME_ENTRY must preserve DEEPSLATE_RUSH mode");
+        assertEquals(MiningPachinkoSpec.YUTIME_ST_SPINS, afterCancel.stRemaining,
+                "cancelPlay during YUTIME_ENTRY must preserve 100-spin Yutime ST");
+        assertTrue(afterCancel.yutimeActive, "cancelPlay during YUTIME_ENTRY must preserve yutimeActive");
+
+        // 5. Legacy JSON without yutime fields deserializes cleanly
+        MiningPachinkoState legacy = MiningPachinkoState.fromJson("{\"coin\":50,\"mode\":\"OVERWORLD_NORMAL\",\"phase\":\"IDLE\"}");
+        assertEquals(0, legacy.yutimeNormalSpins);
+        assertFalse(legacy.yutimeActive);
     }
 }
