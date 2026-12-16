@@ -2214,7 +2214,17 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
         if (!state.mode.isRush()) {
             state.yutimeNormalSpins++;
             if (state.yutimeNormalSpins >= MiningPachinkoSpec.YUTIME_TRIGGER_SPINS) {
+                // Commit Yutime ST grant immediately so CANCEL_GAME during YUTIME_ENTRY cannot discard it
+                state.mode = MiningPachinkoSpec.Mode.DEEPSLATE_RUSH;
+                state.stRemaining = MiningPachinkoSpec.YUTIME_ST_SPINS;
+                state.yutimeActive = true;
                 state.yutimeNormalSpins = 0;
+                state.rushStreak = 0;
+                state.rushTotalPayout = 0;
+                state.depthY = MiningPachinkoState.defaultDepthForMode(MiningPachinkoSpec.Mode.DEEPSLATE_RUSH);
+                state.activeBiome = MiningPachinkoSpec.CaveBiome.NONE;
+                state.biomeRemainingSpins = 0;
+                state.rightShootGuideTicks = 60;
                 state.phase = MiningPachinkoState.Phase.YUTIME_ENTRY;
                 state.phaseTicks = 0;
                 state.pickaxeDropTicks = 18;
@@ -2310,16 +2320,6 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
             spawnBlockParticles(context, 12);
         }
         if (state.phaseTicks >= YUTIME_ENTRY_TICKS) {
-            state.mode = MiningPachinkoSpec.Mode.DEEPSLATE_RUSH;
-            state.stRemaining = MiningPachinkoSpec.YUTIME_ST_SPINS;
-            state.yutimeActive = true;
-            state.yutimeNormalSpins = 0;
-            state.rushStreak = 0;
-            state.rushTotalPayout = 0;
-            state.depthY = MiningPachinkoState.defaultDepthForMode(MiningPachinkoSpec.Mode.DEEPSLATE_RUSH);
-            state.activeBiome = MiningPachinkoSpec.CaveBiome.NONE;
-            state.biomeRemainingSpins = 0;
-            state.rightShootGuideTicks = 60;
             startDeepslateBgm(context);
             state.phase = MiningPachinkoState.Phase.IDLE;
             state.phaseTicks = 0;

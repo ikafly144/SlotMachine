@@ -2032,7 +2032,30 @@ class MiningPachinkoTest {
         assertTrue(dbgEng.getStateSnapshot().yutimeActive, "DebugForce.YUTIME_TRIGGER should enter Yutime");
         assertEquals(MiningPachinkoSpec.YUTIME_ST_SPINS, dbgEng.getStateSnapshot().stRemaining);
 
-        // 4. Legacy JSON without yutime fields deserializes cleanly
+        // 4. cancelPlay() during YUTIME_ENTRY cancels only the presentation and preserves the granted 100-spin Yutime
+        MiningPachinkoState cancelSt = new MiningPachinkoState();
+        cancelSt.coin = 250;
+        cancelSt.yutimeNormalSpins = MiningPachinkoSpec.YUTIME_TRIGGER_SPINS - 1;
+        cancelSt.hesoReserves.add(miss);
+        MiningPachinkoEngine cancelEng = new MiningPachinkoEngine(MiningPachinkoMachineType.ID, 3, cancelSt, new SlotStats(), () -> 5);
+        RecordingContext cancelCtx = new RecordingContext();
+        for (long t = 0; t < 200; t++) {
+            cancelEng.tickWithRandom(t, rng, cancelCtx);
+            if (cancelEng.getStateSnapshot().phase == MiningPachinkoState.Phase.YUTIME_ENTRY) {
+                break;
+            }
+        }
+        assertEquals(MiningPachinkoState.Phase.YUTIME_ENTRY, cancelEng.getStateSnapshot().phase);
+        cancelEng.cancelPlay();
+        MiningPachinkoState afterCancel = cancelEng.getStateSnapshot();
+        assertEquals(MiningPachinkoState.Phase.IDLE, afterCancel.phase);
+        assertEquals(MiningPachinkoSpec.Mode.DEEPSLATE_RUSH, afterCancel.mode,
+                "cancelPlay during YUTIME_ENTRY must preserve DEEPSLATE_RUSH mode");
+        assertEquals(MiningPachinkoSpec.YUTIME_ST_SPINS, afterCancel.stRemaining,
+                "cancelPlay during YUTIME_ENTRY must preserve 100-spin Yutime ST");
+        assertTrue(afterCancel.yutimeActive, "cancelPlay during YUTIME_ENTRY must preserve yutimeActive");
+
+        // 5. Legacy JSON without yutime fields deserializes cleanly
         MiningPachinkoState legacy = MiningPachinkoState.fromJson("{\"coin\":50,\"mode\":\"OVERWORLD_NORMAL\",\"phase\":\"IDLE\"}");
         assertEquals(0, legacy.yutimeNormalSpins);
         assertFalse(legacy.yutimeActive);
