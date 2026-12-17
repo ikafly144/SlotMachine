@@ -10,20 +10,35 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.logging.Logger;
 
 public class DatabaseManager implements AutoCloseable {
+    private static final List<String> ALLOWED_SSL_MODE_LIST = List.of(
+            "DISABLED",
+            "PREFERRED",
+            "REQUIRED",
+            "VERIFY_CA",
+            "VERIFY_IDENTITY"
+    );
+    private static final Set<String> ALLOWED_SSL_MODES = Set.copyOf(ALLOWED_SSL_MODE_LIST);
+
     private final HikariDataSource dataSource;
     private final boolean mysql;
 
     public DatabaseManager(Path dataFolder, PluginConfig.Database config) throws SQLException {
-        HikariConfig hikari = new HikariConfig();
+        this(dataFolder, config, Logger.getLogger(DatabaseManager.class.getName()));
+    }
+
+    public DatabaseManager(Path dataFolder, PluginConfig.Database config, Logger logger) throws SQLException {
         this.mysql = "mysql".equalsIgnoreCase(config.type);
+        HikariConfig hikari;
         if (this.mysql) {
-            hikari.setJdbcUrl("jdbc:mysql://" + config.host + ":" + config.port + "/" + config.name + "?useSSL=false&allowPublicKeyRetrieval=true");
-            hikari.setUsername(config.username);
-            hikari.setPassword(config.password);
-            hikari.setMaximumPoolSize(10);
+            hikari = buildMySqlHikariConfig(config, logger);
         } else {
+            hikari = new HikariConfig();
             Path dbFile = dataFolder.resolve(config.file).toAbsolutePath();
             hikari.setDriverClassName("org.h2.Driver");
             hikari.setJdbcUrl("jdbc:h2:file:" + dbFile + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE");
@@ -37,6 +52,75 @@ public class DatabaseManager implements AutoCloseable {
             this.dataSource.close();
             throw e;
         }
+    }
+
+    static HikariConfig buildMySqlHikariConfig(PluginConfig.Database config) {
+        return buildMySqlHikariConfig(config, Logger.getLogger(DatabaseManager.class.getName()));
+    }
+
+    static HikariConfig buildMySqlHikariConfig(PluginConfig.Database config, Logger logger) {
+        if (config == null) {
+            throw new IllegalArgumentException("Database configuration must not be null");
+        }
+        String normalizedSslMode = config.sslMode == null ? "" : config.sslMode.trim().toUpperCase(Locale.ROOT);
+        if (!ALLOWED_SSL_MODES.contains(normalizedSslMode)) {
+            throw new IllegalArgumentException(
+                    "Invalid MySQL ssl-mode '" + config.sslMode + "'. Allowed values: " + String.join(", ", ALLOWED_SSL_MODE_LIST)
+            );
+        }
+
+        if (logger != null && !isLoopbackHost(config.host)) {
+            if ("DISABLED".equals(normalizedSslMode)) {
+                logger.warning("MySQL connection to non-loopback host '" + config.host
+                        + "' has ssl-mode=DISABLED; database traffic will not be encrypted.");
+            }
+            if (config.allowPublicKeyRetrieval) {
+                logger.warning("MySQL connection to non-loopback host '" + config.host
+                        + "' has allow-public-key-retrieval=true; unauthenticated RSA public key retrieval is enabled.");
+            }
+        }
+
+        HikariConfig hikari = new HikariConfig();
+        hikari.setJdbcUrl("jdbc:mysql://" + config.host + ":" + config.port + "/" + config.name);
+        hikari.setUsername(config.username);
+        hikari.setPassword(config.password);
+        hikari.setMaximumPoolSize(10);
+        hikari.addDataSourceProperty("sslMode", normalizedSslMode);
+        hikari.addDataSourceProperty("allowPublicKeyRetrieval", String.valueOf(config.allowPublicKeyRetrieval));
+        return hikari;
+    }
+
+    static boolean isLoopbackHost(String host) {
+        if (host == null) {
+            return false;
+        }
+        String normalized = host.trim().toLowerCase(Locale.ROOT);
+        if (normalized.isEmpty()) {
+            return false;
+        }
+        if (normalized.startsWith("[") && normalized.endsWith("]") && normalized.length() > 2) {
+            normalized = normalized.substring(1, normalized.length() - 1);
+        }
+        if ("localhost".equals(normalized) || "localhost.".equals(normalized)
+                || "::1".equals(normalized) || "0:0:0:0:0:0:0:1".equals(normalized)) {
+            return true;
+        }
+        String[] parts = normalized.split("\\.", -1);
+        if (parts.length == 4) {
+            try {
+                int first = Integer.parseInt(parts[0]);
+                int second = Integer.parseInt(parts[1]);
+                int third = Integer.parseInt(parts[2]);
+                int fourth = Integer.parseInt(parts[3]);
+                return first == 127
+                        && second >= 0 && second <= 255
+                        && third >= 0 && third <= 255
+                        && fourth >= 0 && fourth <= 255;
+            } catch (NumberFormatException ignored) {
+                return false;
+            }
+        }
+        return false;
     }
 
     public DatabaseManager(String jdbcUrl) throws SQLException {
