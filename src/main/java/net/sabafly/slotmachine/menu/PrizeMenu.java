@@ -26,6 +26,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.logging.Level;
 
 public class PrizeMenu extends BaseMenu {
     public enum CurrencyMode {
@@ -46,22 +49,10 @@ public class PrizeMenu extends BaseMenu {
     private CurrencyMode currencyMode;
     private int page;
     private boolean switchingPage = false;
+    private long cachedMedalBalance;
+    private long cachedBallBalance;
+    private long renderGeneration = 0L;
     private final Map<Integer, PrizeService.PrizeEntry> slotPrizes = new HashMap<>();
-
-    public PrizeMenu(
-            Plugin plugin,
-            Player player,
-            int page,
-            MedalService medalService,
-            BallService ballService,
-            PrizeService prizeService,
-            TicketService ticketService,
-            MessageService messages,
-            int ballsPerMedal
-    ) {
-        this(plugin, player, page, PrizeService.PrizeCategory.ALL, CurrencyMode.MEDAL,
-                medalService, ballService, prizeService, ticketService, messages, ballsPerMedal);
-    }
 
     public PrizeMenu(
             Plugin plugin,
@@ -74,7 +65,9 @@ public class PrizeMenu extends BaseMenu {
             PrizeService prizeService,
             TicketService ticketService,
             MessageService messages,
-            int ballsPerMedal
+            int ballsPerMedal,
+            long initialMedalBalance,
+            long initialBallBalance
     ) {
         super(plugin, 54, messages.get(player, "menu.prize-title",
                 Placeholder.unparsed("page", String.valueOf(Math.max(1, Math.min(calculateMaxPage(prizeService, category), page)))),
@@ -89,7 +82,64 @@ public class PrizeMenu extends BaseMenu {
         this.category = category != null ? category : PrizeService.PrizeCategory.ALL;
         this.currencyMode = currencyMode != null ? currencyMode : CurrencyMode.MEDAL;
         this.page = Math.max(1, Math.min(calculateMaxPage(prizeService, this.category), page));
-        refresh();
+        render(initialMedalBalance, initialBallBalance);
+    }
+
+    public static void openAsync(
+            Plugin plugin,
+            Player player,
+            int page,
+            MedalService medalService,
+            BallService ballService,
+            PrizeService prizeService,
+            TicketService ticketService,
+            MessageService messages,
+            int ballsPerMedal
+    ) {
+        openAsync(plugin, player, page, PrizeService.PrizeCategory.ALL, CurrencyMode.MEDAL,
+                medalService, ballService, prizeService, ticketService, messages, ballsPerMedal);
+    }
+
+    public static void openAsync(
+            Plugin plugin,
+            Player player,
+            int page,
+            PrizeService.PrizeCategory category,
+            CurrencyMode currencyMode,
+            MedalService medalService,
+            BallService ballService,
+            PrizeService prizeService,
+            TicketService ticketService,
+            MessageService messages,
+            int ballsPerMedal
+    ) {
+        UUID uuid = player.getUniqueId();
+        CompletableFuture<Long> medalFuture = medalService.getBalanceAsync(uuid);
+        CompletableFuture<Long> ballFuture = ballService.getBalanceAsync(uuid);
+        medalFuture.thenCombine(ballFuture, BalanceSnapshot::new)
+                .thenAccept(balances -> player.getScheduler().run(plugin, task -> {
+                    if (!player.isOnline()) return;
+                    PrizeMenu menu = new PrizeMenu(
+                            plugin,
+                            player,
+                            page,
+                            category,
+                            currencyMode,
+                            medalService,
+                            ballService,
+                            prizeService,
+                            ticketService,
+                            messages,
+                            ballsPerMedal,
+                            balances.medalBalance(),
+                            balances.ballBalance()
+                    );
+                    player.openInventory(menu.getInventory());
+                }, null))
+                .exceptionally(ex -> {
+                    plugin.getLogger().log(Level.WARNING, "Failed to load balances for prize menu for " + uuid, ex);
+                    return null;
+                });
     }
 
     private static int calculateMaxPage(PrizeService prizeService, PrizeService.PrizeCategory category) {
@@ -108,6 +158,14 @@ public class PrizeMenu extends BaseMenu {
         return currencyMode;
     }
 
+    public long getCachedMedalBalance() {
+        return cachedMedalBalance;
+    }
+
+    public long getCachedBallBalance() {
+        return cachedBallBalance;
+    }
+
     public long getRequiredCost(int medalPrice) {
         if (medalPrice <= 0) return 0L;
         return currencyMode == CurrencyMode.BALL ? (long) medalPrice * ballsPerMedal : medalPrice;
@@ -123,7 +181,8 @@ public class PrizeMenu extends BaseMenu {
 
     public void toggleCurrencyMode() {
         this.currencyMode = (this.currencyMode == CurrencyMode.MEDAL) ? CurrencyMode.BALL : CurrencyMode.MEDAL;
-        refresh();
+        render(cachedMedalBalance, cachedBallBalance);
+        refreshAsync();
     }
 
     public void switchPage(int newPage) {
@@ -132,25 +191,57 @@ public class PrizeMenu extends BaseMenu {
         if (targetPage == this.page) return;
         this.switchingPage = true;
         PrizeMenu next = new PrizeMenu(plugin, player, targetPage, category, currencyMode,
-                medalService, ballService, prizeService, ticketService, messages, ballsPerMedal);
+                medalService, ballService, prizeService, ticketService, messages, ballsPerMedal,
+                cachedMedalBalance, cachedBallBalance);
         player.openInventory(next.getInventory());
+        next.refreshAsync();
     }
 
     public void switchCategory(PrizeService.PrizeCategory newCategory) {
         if (newCategory == this.category) return;
         this.switchingPage = true;
         PrizeMenu next = new PrizeMenu(plugin, player, 1, newCategory, currencyMode,
-                medalService, ballService, prizeService, ticketService, messages, ballsPerMedal);
+                medalService, ballService, prizeService, ticketService, messages, ballsPerMedal,
+                cachedMedalBalance, cachedBallBalance);
         player.openInventory(next.getInventory());
+        next.refreshAsync();
     }
 
-    public void refresh() {
+    public void renderWithMedalBalance(long medalBalance) {
+        render(medalBalance, cachedBallBalance);
+    }
+
+    public void renderWithBallBalance(long ballBalance) {
+        render(cachedMedalBalance, ballBalance);
+    }
+
+    public void refreshAsync() {
+        long expectedGen = this.renderGeneration;
+        UUID uuid = player.getUniqueId();
+        CompletableFuture<Long> medalFuture = medalService.getBalanceAsync(uuid);
+        CompletableFuture<Long> ballFuture = ballService.getBalanceAsync(uuid);
+        medalFuture.thenCombine(ballFuture, BalanceSnapshot::new)
+                .thenAccept(balances -> player.getScheduler().run(plugin, task -> {
+                    if (!player.isOnline()) return;
+                    if (player.getOpenInventory().getTopInventory().getHolder(false) != this) return;
+                    if (this.renderGeneration != expectedGen) return;
+                    render(balances.medalBalance(), balances.ballBalance());
+                }, null))
+                .exceptionally(ex -> {
+                    plugin.getLogger().log(Level.WARNING, "Failed to refresh prize menu balances for " + uuid, ex);
+                    return null;
+                });
+    }
+
+    public void render(long medalBalance, long ballBalance) {
+        this.cachedMedalBalance = medalBalance;
+        this.cachedBallBalance = ballBalance;
+        this.renderGeneration++;
+
         Inventory inv = getInventory();
         inv.clear();
         slotPrizes.clear();
 
-        long medalBalance = medalService.getBalance(player.getUniqueId());
-        long ballBalance = ballService.getBalance(player.getUniqueId());
         long activeBalance = currencyMode == CurrencyMode.BALL ? ballBalance : medalBalance;
         TicketScan ticketScan = scanPlayerTickets();
 
@@ -386,6 +477,8 @@ public class PrizeMenu extends BaseMenu {
         }
         return new TicketScan(medalStacks, totalMedals, ballStacks, totalBalls);
     }
+
+    private record BalanceSnapshot(long medalBalance, long ballBalance) {}
 
     private record TicketScan(int medalStacks, long totalMedals, int ballStacks, long totalBalls) {}
 }

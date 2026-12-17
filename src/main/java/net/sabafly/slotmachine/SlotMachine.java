@@ -43,12 +43,17 @@ import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
 
 public final class SlotMachine extends JavaPlugin {
     private PluginConfig config;
     private MessageService messageService;
     private DatabaseManager databaseManager;
+    private ExecutorService currencyIoExecutor;
     private VirtualScreenManager screenManager;
     private SlotMachineRegistry machineRegistry;
     private MachineService machineService;
@@ -111,8 +116,15 @@ public final class SlotMachine extends JavaPlugin {
         var ballRepo = new H2BallRepository(databaseManager);
         var machineRepo = new H2MachineRepository(databaseManager);
 
-        this.medalService = new MedalService(medalRepo, config);
-        this.ballService = new BallService(ballRepo, config);
+        AtomicInteger currencyThreadCounter = new AtomicInteger(1);
+        this.currencyIoExecutor = Executors.newFixedThreadPool(4, r -> {
+            Thread t = new Thread(r, "SlotMachine-CurrencyIO-" + currencyThreadCounter.getAndIncrement());
+            t.setDaemon(true);
+            return t;
+        });
+
+        this.medalService = new MedalService(medalRepo, config, currencyIoExecutor);
+        this.ballService = new BallService(ballRepo, config, currencyIoExecutor);
         this.ticketService = new TicketService(this, messageService);
         this.prizeService = new PrizeService(this, config, messageService);
         this.adminItemService = new AdminItemService(this, messageService, machineRegistry);
@@ -138,10 +150,17 @@ public final class SlotMachine extends JavaPlugin {
         );
         this.machineService.setAdminInspectHandler((player, machine) ->
                 player.openInventory(new ConfigMenu(this, player, machine, messageService).getInventory()));
-        this.machineService.setPrizeMenuOpener(player -> player.getScheduler().run(this, task -> {
-            PrizeMenu menu = new PrizeMenu(this, player, 1, medalService, ballService, prizeService, ticketService, messageService, config.pachinko.ballsPerMedal);
-            player.openInventory(menu.getInventory());
-        }, null));
+        this.machineService.setPrizeMenuOpener(player -> PrizeMenu.openAsync(
+                this,
+                player,
+                1,
+                medalService,
+                ballService,
+                prizeService,
+                ticketService,
+                messageService,
+                config.pachinko.ballsPerMedal
+        ));
         this.machineService.setExchangeMenuOpener(player -> player.getScheduler().run(this, task -> {
             ExchangeMenu menu = new ExchangeMenu(this, player, prizeService, economyService, messageService);
             player.openInventory(menu.getInventory());
@@ -204,6 +223,17 @@ public final class SlotMachine extends JavaPlugin {
                 screenManager.unregister();
             } catch (Exception e) {
                 getLogger().log(Level.SEVERE, "Error unregistering screenManager", e);
+            }
+        }
+        if (currencyIoExecutor != null) {
+            currencyIoExecutor.shutdown();
+            try {
+                if (!currencyIoExecutor.awaitTermination(5, TimeUnit.SECONDS)) {
+                    currencyIoExecutor.shutdownNow();
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                currencyIoExecutor.shutdownNow();
             }
         }
         if (databaseManager != null) {
