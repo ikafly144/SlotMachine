@@ -248,4 +248,39 @@ public class SlotStats {
         copy.hitHistory.addAll(this.hitHistory);
         return copy;
     }
+
+    /**
+     * Computes a 64-bit fingerprint of all rendered statistics fields without allocating snapshots.
+     */
+    public synchronized long visualFingerprint() {
+        long h = 0x9E3779B97F4A7C15L;
+        h = mix(h, totalPayIn);
+        h = mix(h, totalPayOut);
+        h = mix(h, totalGameCount);
+        h = mix(h, totalBonusCount);
+        h = mix(h, totalBigBonusCount);
+        h = mix(h, baselineMedals);
+        h = mix(h, maxChainCount);
+        h = mix(h, normalGameCount);
+        h = mix(h, normalBallsSpent);
+        h = mix(h, slumpHistory.size());
+        for (int i = 0; i < slumpHistory.size(); i++) {
+            SlumpPoint p = slumpHistory.get(i);
+            h = mix(h, p.gameCount());
+            h = mix(h, p.netMedals());
+        }
+        h = mix(h, hitHistory.size());
+        for (int i = 0; i < hitHistory.size(); i++) {
+            HitRecord r = hitHistory.get(i);
+            h = mix(h, r.gamesSinceLastHit());
+            h = mix(h, r.rush() ? 1L : 0L);
+            h = mix(h, r.chainCount());
+        }
+        return h;
+    }
+
+    private static long mix(long h, long value) {
+        h ^= value + 0x9E3779B97F4A7C15L + (h << 6) + (h >>> 2);
+        return h;
+    }
 }

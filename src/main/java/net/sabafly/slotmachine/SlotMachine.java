@@ -85,8 +85,8 @@ public final class SlotMachine extends JavaPlugin {
         }
 
         try {
-            this.databaseManager = new DatabaseManager(getDataFolder().toPath(), config.database);
-        } catch (SQLException e) {
+            this.databaseManager = new DatabaseManager(getDataFolder().toPath(), config.database, getLogger());
+        } catch (SQLException | IllegalArgumentException e) {
             getLogger().severe("Failed to initialize database: " + e.getMessage());
             getServer().getPluginManager().disablePlugin(this);
             return;

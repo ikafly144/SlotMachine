@@ -9,6 +9,11 @@ database:
   name: slotmachine
   username: root
   password: ""
+  # MySQL TLS mode: DISABLED, PREFERRED, REQUIRED, VERIFY_CA, VERIFY_IDENTITY
+  # Use VERIFY_IDENTITY for remote MySQL servers, or DISABLED only for local development.
+  ssl-mode: REQUIRED
+  # Allow unauthenticated RSA public key retrieval (keep false unless explicitly needed).
+  allow-public-key-retrieval: false
 
 lend:
   price: 100

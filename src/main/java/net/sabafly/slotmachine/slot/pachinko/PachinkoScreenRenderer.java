@@ -3,6 +3,7 @@
 package net.sabafly.slotmachine.slot.pachinko;
 
 import net.sabafly.slotmachine.packet.MapCanvas;
+import net.sabafly.slotmachine.packet.RenderScratch;
 import net.sabafly.slotmachine.slot.SlotMachineEngine;
 import net.sabafly.slotmachine.slot.SlotMachineRenderer;
 import net.sabafly.slotmachine.slot.mining.MinecraftAssetCache;
@@ -151,12 +152,27 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
         return renderPachinko(pachinko, tick, lastClickX, lastClickY);
     }
 
+    @Override
+    public byte[] renderInto(SlotMachineEngine engine, long tick, int lastClickX, int lastClickY, RenderScratch scratch) {
+        if (!(engine instanceof PachinkoEngine pachinko)) {
+            throw new IllegalArgumentException("Expected PachinkoEngine, got: " + engine.getClass().getName());
+        }
+        renderPachinkoToCanvas(pachinko, tick, lastClickX, lastClickY, scratch.canvas());
+        return scratch.canvas().toMapBytes(scratch.mapBytes());
+    }
+
     public byte[] renderPachinko(PachinkoEngine engine, long tick, int lastClickX, int lastClickY) {
+        RenderScratch scratch = RenderScratch.current();
+        renderPachinkoToCanvas(engine, tick, lastClickX, lastClickY, scratch.canvas());
+        return scratch.canvas().toMapBytes();
+    }
+
+    private void renderPachinkoToCanvas(PachinkoEngine engine, long tick, int lastClickX, int lastClickY, MapCanvas canvas) {
         PachinkoEngine.RenderSnapshot snap = engine.getRenderSnapshot();
         PachinkoState st = snap.state();
 
-        BufferedImage frame = new BufferedImage(128, 128, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g = frame.createGraphics();
+        canvas.beginFrame();
+        Graphics2D g = canvas.getGraphics();
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
 
         // 1. Full-screen Wither Subjugation LCD behind the glass
@@ -186,12 +202,8 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
             g.setClip(prevBoardClip);
         }
 
-        g.dispose();
-
-        MapCanvas canvas = new MapCanvas();
-        canvas.drawImage(frame, 0, 0);
-
         if (engine.isDebug()) {
+            canvas.resetGraphics();
             String debugText = "t:" + tick + " set:" + snap.settingId()
                     + "\nmode:" + st.mode + " st:" + st.stRemaining
                     + "\nph:" + st.phase + " hp:" + st.playerHp + "/" + st.witherHp
@@ -203,8 +215,6 @@ public class PachinkoScreenRenderer implements SlotMachineRenderer {
                 canvas.drawRect(lastClickX, lastClickY, 1, 1, DEBUG_TEXT);
             }
         }
-
-        return canvas.toMapBytes();
     }
 
     private void drawReactiveLedSidebars(Graphics2D g, PachinkoState st, long tick) {

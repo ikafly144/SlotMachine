@@ -25,6 +25,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 
 /**
  * Manages client-side packet-only virtual seats (zero-hitbox TextDisplay vehicles)
@@ -96,12 +97,43 @@ public class VirtualSeatManager {
     }
 
     private final Plugin plugin;
+    private final Predicate<UUID> onlineChecker;
     private final Map<UUID, SeatSession> byPlayer = new ConcurrentHashMap<>();
     private final Map<UUID, SeatSession> byMachine = new ConcurrentHashMap<>();
     private final Map<UUID, SeatVisual> visualsByMachine = new ConcurrentHashMap<>();
 
     public VirtualSeatManager(Plugin plugin) {
+        this(plugin, VirtualSeatManager::isBukkitPlayerOnline);
+    }
+
+    VirtualSeatManager(Plugin plugin, Predicate<UUID> onlineChecker) {
         this.plugin = plugin;
+        this.onlineChecker = onlineChecker;
+    }
+
+    private static boolean isBukkitPlayerOnline(UUID playerId) {
+        Player player = Bukkit.getPlayer(playerId);
+        return player != null && player.isOnline();
+    }
+
+    public synchronized boolean isOccupiedByOther(UUID machineId, UUID playerId) {
+        if (machineId == null || playerId == null) {
+            return false;
+        }
+        SeatSession existingMachineSeat = byMachine.get(machineId);
+        if (existingMachineSeat == null || existingMachineSeat.playerId().equals(playerId)) {
+            return false;
+        }
+        if (onlineChecker.test(existingMachineSeat.playerId())) {
+            return true;
+        }
+        removeSeatInternal(existingMachineSeat, false, false);
+        return false;
+    }
+
+    synchronized void putSessionForTest(SeatSession session) {
+        byPlayer.put(session.playerId(), session);
+        byMachine.put(session.machineId(), session);
     }
 
     public synchronized SeatResult seat(Player player, VirtualScreen screen) {
@@ -113,8 +145,7 @@ public class VirtualSeatManager {
             if (existingMachineSeat.playerId().equals(playerId)) {
                 return new SeatResult(true, null);
             }
-            Player occupant = Bukkit.getPlayer(existingMachineSeat.playerId());
-            if (occupant != null && occupant.isOnline()) {
+            if (onlineChecker.test(existingMachineSeat.playerId())) {
                 return new SeatResult(false, null);
             }
             removeSeatInternal(existingMachineSeat, false, false);

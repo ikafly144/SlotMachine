@@ -2060,4 +2060,75 @@ class MiningPachinkoTest {
         assertEquals(0, legacy.yutimeNormalSpins);
         assertFalse(legacy.yutimeActive);
     }
+
+    @Test
+    void handleClickIgnoresAttackClicksOnAllButtons() {
+        MiningPachinkoState state = new MiningPachinkoState();
+        state.coin = 250;
+        state.phase = MiningPachinkoState.Phase.PUSH_CHANCE;
+        MiningPachinkoEngine engine = new MiningPachinkoEngine(
+                MiningPachinkoMachineType.ID,
+                3,
+                state,
+                new SlotStats(),
+                () -> 5
+        );
+
+        int[] lendCount = {0};
+        int[] withdrawCount = {0};
+        int[] cashoutCount = {0};
+        MachineContext trackingContext = new MachineContext() {
+            @Override
+            public void playSound(SlotSound sound) {
+            }
+
+            @Override
+            public void playSound(SlotSound sound, int delayTicks, @Nullable Runnable onComplete) {
+            }
+
+            @Override
+            public void playPlayerSound(Key soundKey, float volume, float pitch) {
+            }
+
+            @Override
+            public void startBgmLoop(SlotSound loopSound, int barDelayTicks, BooleanSupplier shouldContinue, @Nullable SlotSound endSound) {
+            }
+
+            @Override
+            public void requestLend() {
+                lendCount[0]++;
+            }
+
+            @Override
+            public void requestCashout() {
+                cashoutCount[0]++;
+            }
+
+            @Override
+            public void requestWithdraw() {
+                withdrawCount[0]++;
+            }
+        };
+
+        // Attack clicks must be completely ignored for all buttons
+        engine.handleClick(118, 20, true, 1000L, trackingContext); // LEND_COINS
+        engine.handleClick(118, 50, true, 1000L, trackingContext); // WITHDRAW_MEDAL
+        engine.handleClick(118, 80, true, 1000L, trackingContext); // CASHOUT
+        engine.handleClick(50, 68, true, 1000L, trackingContext);  // PUSH_BUTTON
+
+        assertEquals(0, lendCount[0], "Attack click on LEND_COINS must be ignored");
+        assertEquals(0, withdrawCount[0], "Attack click on WITHDRAW_MEDAL must be ignored");
+        assertEquals(0, cashoutCount[0], "Attack click on CASHOUT must be ignored");
+        assertEquals(MiningPachinkoState.Phase.PUSH_CHANCE, engine.getStateSnapshot().phase,
+                "Attack click on PUSH_BUTTON must not advance PUSH_CHANCE");
+
+        // Regular (non-attack) clicks continue to work
+        engine.handleClick(118, 20, false, 1000L, trackingContext);
+        engine.handleClick(118, 50, false, 1000L, trackingContext);
+        engine.handleClick(118, 80, false, 1000L, trackingContext);
+
+        assertEquals(1, lendCount[0]);
+        assertEquals(1, withdrawCount[0]);
+        assertEquals(1, cashoutCount[0]);
+    }
 }

@@ -74,6 +74,10 @@ public class VirtualScreenManager extends PacketListenerAbstract {
         this(plugin, clickHandler, new VirtualSeatManager(plugin), Bukkit::getPlayer);
     }
 
+    VirtualScreenManager(Plugin plugin, ScreenClickHandler clickHandler, VirtualSeatManager seatManager) {
+        this(plugin, clickHandler, seatManager, Bukkit::getPlayer);
+    }
+
     VirtualScreenManager(
             Plugin plugin,
             ScreenClickHandler clickHandler,

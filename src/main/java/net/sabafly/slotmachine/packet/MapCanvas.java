@@ -6,49 +6,99 @@ import org.bukkit.map.MapFont;
 import org.bukkit.map.MinecraftFont;
 
 import java.awt.*;
+import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
+import java.awt.image.DataBufferInt;
+import java.util.Arrays;
 
 public class MapCanvas {
     public static final int SIZE = 128;
 
+    private static final AffineTransform IDENTITY_TRANSFORM = new AffineTransform();
+    private static final Stroke DEFAULT_STROKE = new BasicStroke(1f);
+
     private final BufferedImage buffer;
+    private final int[] pixels;
+    private final Graphics2D graphics;
+    private final Font defaultFont;
+    private final Color defaultColor;
+    private final Color defaultBackground;
+    private final RenderingHints defaultHints;
+    private boolean graphicsDirty = false;
 
     public MapCanvas() {
         this.buffer = new BufferedImage(SIZE, SIZE, BufferedImage.TYPE_INT_ARGB);
+        this.pixels = ((DataBufferInt) this.buffer.getRaster().getDataBuffer()).getData();
+        this.graphics = this.buffer.createGraphics();
+        this.defaultFont = this.graphics.getFont();
+        this.defaultColor = this.graphics.getColor();
+        this.defaultBackground = this.graphics.getBackground();
+        this.defaultHints = (RenderingHints) this.graphics.getRenderingHints().clone();
+    }
+
+    /**
+     * Clears the pixel buffer and resets the reusable {@link Graphics2D} state to defaults.
+     */
+    public void beginFrame() {
+        Arrays.fill(pixels, 0);
+        resetGraphics();
+    }
+
+    /**
+     * Resets clip, transform, composite, stroke, font, color, background, and rendering hints
+     * on the reusable {@link Graphics2D} context so state never bleeds across frames or draw calls.
+     */
+    public void resetGraphics() {
+        graphics.setClip(null);
+        graphics.setTransform(IDENTITY_TRANSFORM);
+        graphics.setComposite(AlphaComposite.SrcOver);
+        graphics.setStroke(DEFAULT_STROKE);
+        graphics.setFont(defaultFont);
+        graphics.setColor(defaultColor);
+        graphics.setBackground(defaultBackground);
+        graphics.setRenderingHints(defaultHints);
+        graphicsDirty = false;
+    }
+
+    /**
+     * Returns the reusable {@link Graphics2D} context for direct Java2D drawing onto this canvas.
+     * Call {@link #resetGraphics()} (or {@link #beginFrame()}) between frames to prevent state bleed.
+     */
+    public Graphics2D getGraphics() {
+        graphicsDirty = true;
+        return graphics;
+    }
+
+    public BufferedImage getBuffer() {
+        return buffer;
     }
 
     public void clear() {
-        Graphics2D g = buffer.createGraphics();
-        g.setComposite(AlphaComposite.Clear);
-        g.fillRect(0, 0, SIZE, SIZE);
-        g.dispose();
+        Arrays.fill(pixels, 0);
     }
 
     public void drawImage(BufferedImage image, int x, int y) {
         if (image == null) return;
-        Graphics2D g = buffer.createGraphics();
-        g.drawImage(image, x, y, null);
-        g.dispose();
+        ensureCleanGraphics();
+        graphics.drawImage(image, x, y, null);
     }
 
     public void drawRect(int x, int y, int width, int height, Color color) {
-        Graphics2D g = buffer.createGraphics();
-        g.setColor(color);
-        g.drawRect(x, y, width, height);
-        g.dispose();
+        ensureCleanGraphics();
+        graphics.setColor(color);
+        graphics.drawRect(x, y, width, height);
     }
 
     public void fillRect(int x, int y, int width, int height, Color color) {
         if (width <= 0 || height <= 0) return;
-        Graphics2D g = buffer.createGraphics();
-        g.setColor(color);
-        g.fillRect(x, y, width, height);
-        g.dispose();
+        ensureCleanGraphics();
+        graphics.setColor(color);
+        graphics.fillRect(x, y, width, height);
     }
 
     public void setPixel(int x, int y, Color color) {
         if (x >= 0 && x < SIZE && y >= 0 && y < SIZE) {
-            buffer.setRGB(x, y, color.getRGB());
+            pixels[y * SIZE + x] = color.getRGB();
         }
     }
 
@@ -72,12 +122,16 @@ public class MapCanvas {
                 continue;
             }
             for (int r = 0; r < sprite.getHeight(); r++) {
+                int py = cursorY + r;
+                if (py < 0 || py >= SIZE) {
+                    continue;
+                }
+                int rowOffset = py * SIZE;
                 for (int c = 0; c < sprite.getWidth(); c++) {
                     if (sprite.get(r, c)) {
                         int px = cursorX + c;
-                        int py = cursorY + r;
-                        if (px >= 0 && px < SIZE && py >= 0 && py < SIZE) {
-                            buffer.setRGB(px, py, rgb);
+                        if (px >= 0 && px < SIZE) {
+                            pixels[rowOffset + px] = rgb;
                         }
                     }
                 }
@@ -88,5 +142,15 @@ public class MapCanvas {
 
     public byte[] toMapBytes() {
         return MapColorConverter.toMapBytes(buffer);
+    }
+
+    public byte[] toMapBytes(byte[] dest) {
+        return MapColorConverter.toMapBytes(buffer, dest);
+    }
+
+    private void ensureCleanGraphics() {
+        if (graphicsDirty) {
+            resetGraphics();
+        }
     }
 }

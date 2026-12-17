@@ -31,6 +31,10 @@ public class PluginConfig {
         public String name = "slotmachine";
         public String username = "root";
         public String password = "";
+        @Setting("ssl-mode")
+        public String sslMode = "REQUIRED";
+        @Setting("allow-public-key-retrieval")
+        public boolean allowPublicKeyRetrieval = false;
     }
 
     @ConfigSerializable
