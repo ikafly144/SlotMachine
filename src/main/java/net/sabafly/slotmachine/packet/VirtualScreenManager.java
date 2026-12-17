@@ -68,10 +68,14 @@ public class VirtualScreenManager extends PacketListenerAbstract {
     private final Map<UUID, PlayerPose> playerPoses = new ConcurrentHashMap<>();
 
     public VirtualScreenManager(Plugin plugin, ScreenClickHandler clickHandler) {
+        this(plugin, clickHandler, new VirtualSeatManager(plugin));
+    }
+
+    VirtualScreenManager(Plugin plugin, ScreenClickHandler clickHandler, VirtualSeatManager seatManager) {
         super(PacketListenerPriority.NORMAL);
         this.plugin = plugin;
         this.clickHandler = clickHandler;
-        this.seatManager = new VirtualSeatManager(plugin);
+        this.seatManager = seatManager;
     }
 
     public void setSeatInputHandler(@Nullable SeatInputHandler seatInputHandler) {

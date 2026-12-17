@@ -2537,6 +2537,9 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
 
     @Override
     public synchronized void handleClick(int px, int py, boolean isAttack, long nowMs, MachineContext context) {
+        if (isAttack) {
+            return;
+        }
         MiningPachinkoRenderer.ButtonAction action = MiningPachinkoRenderer.hitTest(px, py);
         if (action == null) {
             return;

@@ -256,6 +256,10 @@ public class MachineService {
         return registry;
     }
 
+    void registerMachineForTest(ManagedMachine machine) {
+        machines.put(machine.id(), machine);
+    }
+
     public void start() {
         stopping = false;
         screenManager.setSeatInputHandler(this::handleSeatInput);
@@ -1197,12 +1201,16 @@ public class MachineService {
             return;
         }
 
-        machine.markActive(px, py);
-        if (machine.engine().isDebug()) {
-            player.sendPlainMessage("clicked: " + px + ", " + py + " status: " + machine.engine().getStatus());
+        SlotMachineEngine engine = machine.engine();
+        if (engine.supportsSeating() && screenManager.getSeatManager().isOccupiedByOther(machine.id(), player.getUniqueId())) {
+            return;
         }
 
-        SlotMachineEngine engine = machine.engine();
+        machine.markActive(px, py);
+        if (engine.isDebug()) {
+            player.sendPlainMessage("clicked: " + px + ", " + py + " status: " + engine.getStatus());
+        }
+
         if (engine.supportsSeating() && !isAttack && !engine.isSeatedClickButton(px, py)) {
             if (!screenManager.getSeatManager().isSeatedAt(player.getUniqueId(), machine.id())) {
                 VirtualSeatManager.SeatResult seatResult = screenManager.getSeatManager().seat(player, screen);
