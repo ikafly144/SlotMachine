@@ -284,6 +284,10 @@ public class VirtualSeatManager {
         return byMachine.get(machineId);
     }
 
+    public boolean hasActiveSeat(UUID machineId) {
+        return visualsByMachine.containsKey(machineId);
+    }
+
     public boolean isSeatedAt(UUID playerId, UUID machineId) {
         SeatSession s = byPlayer.get(playerId);
         return s != null && s.machineId().equals(machineId);

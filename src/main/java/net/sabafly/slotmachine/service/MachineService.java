@@ -962,7 +962,7 @@ public class MachineService {
             boolean recentlyActive = seatedPlayerId != null || (now - machine.lastActiveMs.get()) < 30_000L;
 
             VirtualScreen topScreen = machine.topScreen();
-            if (tick % 5 == 0 || recentlyActive) {
+            if (tick % 5 == 0) {
                 screenManager.updateViewersForScreen(screen);
                 if (topScreen != null) {
                     screenManager.updateViewersForScreen(topScreen, false);

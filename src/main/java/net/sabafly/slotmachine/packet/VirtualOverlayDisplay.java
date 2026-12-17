@@ -27,8 +27,10 @@ import net.sabafly.slotmachine.slot.OverlayMob;
 import org.bukkit.Bukkit;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Player;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
+import java.util.function.Function;
 import java.util.function.IntSupplier;
 
 /**
@@ -80,21 +82,35 @@ public class VirtualOverlayDisplay {
     private final BlockFace facing;
     private final boolean visibleFrame;
     private final IntSupplier entityIdSupplier;
+    private final Function<UUID, @Nullable Player> playerLookup;
     private final Map<String, TextEntry> textEntries = new LinkedHashMap<>();
     private final Map<String, ItemEntry> itemEntries = new LinkedHashMap<>();
     private final Map<String, MobEntry> mobEntries = new LinkedHashMap<>();
 
     public VirtualOverlayDisplay(int x, int y, int z, BlockFace facing, boolean visibleFrame) {
-        this(x, y, z, facing, visibleFrame, () -> VirtualIdAllocator.nextEntityId((String) null));
+        this(x, y, z, facing, visibleFrame, () -> VirtualIdAllocator.nextEntityId((String) null), Bukkit::getPlayer);
     }
 
     public VirtualOverlayDisplay(int x, int y, int z, BlockFace facing, boolean visibleFrame, IntSupplier entityIdSupplier) {
+        this(x, y, z, facing, visibleFrame, entityIdSupplier, Bukkit::getPlayer);
+    }
+
+    VirtualOverlayDisplay(
+            int x,
+            int y,
+            int z,
+            BlockFace facing,
+            boolean visibleFrame,
+            IntSupplier entityIdSupplier,
+            Function<UUID, @Nullable Player> playerLookup
+    ) {
         this.x = x;
         this.y = y;
         this.z = z;
         this.facing = facing;
         this.visibleFrame = visibleFrame;
         this.entityIdSupplier = entityIdSupplier != null ? entityIdSupplier : () -> VirtualIdAllocator.nextEntityId((String) null);
+        this.playerLookup = playerLookup != null ? playerLookup : Bukkit::getPlayer;
     }
 
     public Vector3d computePosition(double rightOffset, double upOffset, double forwardOffset) {
@@ -121,25 +137,139 @@ public class VirtualOverlayDisplay {
         update(lines, items, List.of(), viewers);
     }
 
+    private static final class ViewerDispatch {
+        private final Collection<UUID> viewerIds;
+        private final Function<UUID, @Nullable Player> playerLookup;
+        private boolean resolved;
+        private List<Player> onlineViewers = List.of();
+        private com.github.retrooper.packetevents.manager.player.PlayerManager pm;
+
+        ViewerDispatch(Collection<UUID> viewerIds, Function<UUID, @Nullable Player> playerLookup) {
+            this.viewerIds = viewerIds;
+            this.playerLookup = playerLookup;
+        }
+
+        boolean ensureReady() {
+            if (!resolved) {
+                resolved = true;
+                if (viewerIds != null && !viewerIds.isEmpty()) {
+                    onlineViewers = resolveOnlineViewers(viewerIds, playerLookup);
+                    if (!onlineViewers.isEmpty()) {
+                        pm = PacketEvents.getAPI().getPlayerManager();
+                    }
+                }
+            }
+            return pm != null;
+        }
+
+        List<Player> viewers() {
+            return onlineViewers;
+        }
+
+        com.github.retrooper.packetevents.manager.player.PlayerManager playerManager() {
+            return pm;
+        }
+    }
+
     public synchronized void update(
             List<OverlayLine> lines,
             List<OverlayItem> items,
             List<OverlayMob> mobs,
             Collection<UUID> viewers
     ) {
-        List<Player> onlineViewers = resolveOnlineViewers(viewers);
-        var pm = onlineViewers.isEmpty() ? null : PacketEvents.getAPI().getPlayerManager();
+        List<OverlayLine> safeLines = lines != null ? lines : List.of();
+        List<OverlayItem> safeItems = items != null ? items : List.of();
+        List<OverlayMob> safeMobs = mobs != null ? mobs : List.of();
 
-        updateTextLines(lines != null ? lines : List.of(), onlineViewers, pm);
-        updateItemProps(items != null ? items : List.of(), onlineViewers, pm);
-        updateMobs(mobs != null ? mobs : List.of(), onlineViewers, pm);
+        boolean textEmpty = safeLines.isEmpty() && textEntries.isEmpty();
+        boolean itemsEmpty = safeItems.isEmpty() && itemEntries.isEmpty();
+        boolean mobsEmpty = safeMobs.isEmpty() && mobEntries.isEmpty();
+        if (textEmpty && itemsEmpty && mobsEmpty) {
+            return;
+        }
+
+        boolean textUnchanged = textEmpty || isTextUnchanged(safeLines);
+        boolean itemsUnchanged = itemsEmpty || isItemUnchanged(safeItems);
+        boolean mobsUnchanged = mobsEmpty || isMobUnchanged(safeMobs);
+        if (textUnchanged && itemsUnchanged && mobsUnchanged) {
+            return;
+        }
+
+        ViewerDispatch dispatch = new ViewerDispatch(viewers, playerLookup);
+        if (!textUnchanged) {
+            updateTextLines(safeLines, dispatch);
+        }
+        if (!itemsUnchanged) {
+            updateItemProps(safeItems, dispatch);
+        }
+        if (!mobsUnchanged) {
+            updateMobs(safeMobs, dispatch);
+        }
     }
 
-    private void updateTextLines(
-            List<OverlayLine> lines,
-            List<Player> onlineViewers,
-            com.github.retrooper.packetevents.manager.player.PlayerManager pm
-    ) {
+    private boolean isTextUnchanged(List<OverlayLine> lines) {
+        if (lines.size() != textEntries.size()) {
+            return false;
+        }
+        int i = 0;
+        for (TextEntry entry : textEntries.values()) {
+            OverlayLine line = lines.get(i++);
+            if (line == null || line.text() == null || !entry.lastLine.equals(line)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean isItemUnchanged(List<OverlayItem> items) {
+        if (items.size() != itemEntries.size()) {
+            return false;
+        }
+        int i = 0;
+        for (ItemEntry entry : itemEntries.values()) {
+            OverlayItem item = items.get(i++);
+            if (item == null || item.itemKey() == null || !entry.lastItem.equals(item)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean isMobUnchanged(List<OverlayMob> mobs) {
+        if (mobs.size() != mobEntries.size()) {
+            return false;
+        }
+        int i = 0;
+        for (MobEntry entry : mobEntries.values()) {
+            OverlayMob mob = mobs.get(i++);
+            if (mob == null || mob.entityKey() == null || !entry.lastMob.equals(mob)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void updateTextLines(List<OverlayLine> lines, ViewerDispatch dispatch) {
+        if (lines.isEmpty()) {
+            if (textEntries.isEmpty()) {
+                return;
+            }
+            int[] ids = new int[textEntries.size()];
+            int i = 0;
+            for (TextEntry entry : textEntries.values()) {
+                ids[i++] = entry.entityId;
+            }
+            textEntries.clear();
+            if (dispatch.ensureReady()) {
+                WrapperPlayServerDestroyEntities destroy = new WrapperPlayServerDestroyEntities(ids);
+                var pm = dispatch.playerManager();
+                for (Player player : dispatch.viewers()) {
+                    pm.sendPacket(player, destroy);
+                }
+            }
+            return;
+        }
+
         Map<String, OverlayLine> incoming = new LinkedHashMap<>();
         for (OverlayLine line : lines) {
             if (line != null && line.text() != null) {
@@ -147,19 +277,26 @@ public class VirtualOverlayDisplay {
             }
         }
 
-        List<Integer> toDestroy = new ArrayList<>();
+        List<Integer> toDestroy = null;
         Iterator<Map.Entry<String, TextEntry>> it = textEntries.entrySet().iterator();
         while (it.hasNext()) {
             Map.Entry<String, TextEntry> e = it.next();
             if (!incoming.containsKey(e.getKey())) {
+                if (toDestroy == null) {
+                    toDestroy = new ArrayList<>();
+                }
                 toDestroy.add(e.getValue().entityId);
                 it.remove();
             }
         }
-        if (!toDestroy.isEmpty() && pm != null) {
-            WrapperPlayServerDestroyEntities destroy = new WrapperPlayServerDestroyEntities(
-                    toDestroy.stream().mapToInt(Integer::intValue).toArray());
-            for (Player player : onlineViewers) {
+        if (toDestroy != null && dispatch.ensureReady()) {
+            int[] ids = new int[toDestroy.size()];
+            for (int i = 0; i < ids.length; i++) {
+                ids[i] = toDestroy.get(i);
+            }
+            WrapperPlayServerDestroyEntities destroy = new WrapperPlayServerDestroyEntities(ids);
+            var pm = dispatch.playerManager();
+            for (Player player : dispatch.viewers()) {
                 pm.sendPacket(player, destroy);
             }
         }
@@ -169,10 +306,11 @@ public class VirtualOverlayDisplay {
             if (existing == null) {
                 TextEntry created = new TextEntry(entityIdSupplier.getAsInt(), UUID.randomUUID(), line);
                 textEntries.put(line.id(), created);
-                if (pm != null) {
+                if (dispatch.ensureReady()) {
                     WrapperPlayServerSpawnEntity spawn = buildTextSpawnPacket(created.entityId, created.uuid, line);
                     WrapperPlayServerEntityMetadata meta = buildTextMetaPacket(created.entityId, line);
-                    for (Player player : onlineViewers) {
+                    var pm = dispatch.playerManager();
+                    for (Player player : dispatch.viewers()) {
                         pm.sendPacket(player, spawn);
                         pm.sendPacket(player, meta);
                     }
@@ -182,18 +320,19 @@ public class VirtualOverlayDisplay {
                         || existing.lastLine.upOffset() != line.upOffset()
                         || existing.lastLine.forwardOffset() != line.forwardOffset();
                 existing.lastLine = line;
-                if (pm != null) {
+                if (dispatch.ensureReady()) {
                     WrapperPlayServerEntityMetadata meta = buildTextMetaPacket(existing.entityId, line);
+                    var pm = dispatch.playerManager();
                     if (moved) {
                         Vector3d pos = computePosition(line.rightOffset(), line.upOffset(), line.forwardOffset());
                         WrapperPlayServerEntityTeleport tp = new WrapperPlayServerEntityTeleport(
                                 existing.entityId, pos, toYaw(facing), 0f, false);
-                        for (Player player : onlineViewers) {
+                        for (Player player : dispatch.viewers()) {
                             pm.sendPacket(player, tp);
                             pm.sendPacket(player, meta);
                         }
                     } else {
-                        for (Player player : onlineViewers) {
+                        for (Player player : dispatch.viewers()) {
                             pm.sendPacket(player, meta);
                         }
                     }
@@ -202,11 +341,27 @@ public class VirtualOverlayDisplay {
         }
     }
 
-    private void updateItemProps(
-            List<OverlayItem> items,
-            List<Player> onlineViewers,
-            com.github.retrooper.packetevents.manager.player.PlayerManager pm
-    ) {
+    private void updateItemProps(List<OverlayItem> items, ViewerDispatch dispatch) {
+        if (items.isEmpty()) {
+            if (itemEntries.isEmpty()) {
+                return;
+            }
+            int[] ids = new int[itemEntries.size()];
+            int i = 0;
+            for (ItemEntry entry : itemEntries.values()) {
+                ids[i++] = entry.entityId;
+            }
+            itemEntries.clear();
+            if (dispatch.ensureReady()) {
+                WrapperPlayServerDestroyEntities destroy = new WrapperPlayServerDestroyEntities(ids);
+                var pm = dispatch.playerManager();
+                for (Player player : dispatch.viewers()) {
+                    pm.sendPacket(player, destroy);
+                }
+            }
+            return;
+        }
+
         Map<String, OverlayItem> incoming = new LinkedHashMap<>();
         for (OverlayItem item : items) {
             if (item != null && item.itemKey() != null) {
@@ -214,19 +369,26 @@ public class VirtualOverlayDisplay {
             }
         }
 
-        List<Integer> toDestroy = new ArrayList<>();
+        List<Integer> toDestroy = null;
         Iterator<Map.Entry<String, ItemEntry>> it = itemEntries.entrySet().iterator();
         while (it.hasNext()) {
             Map.Entry<String, ItemEntry> e = it.next();
             if (!incoming.containsKey(e.getKey())) {
+                if (toDestroy == null) {
+                    toDestroy = new ArrayList<>();
+                }
                 toDestroy.add(e.getValue().entityId);
                 it.remove();
             }
         }
-        if (!toDestroy.isEmpty() && pm != null) {
-            WrapperPlayServerDestroyEntities destroy = new WrapperPlayServerDestroyEntities(
-                    toDestroy.stream().mapToInt(Integer::intValue).toArray());
-            for (Player player : onlineViewers) {
+        if (toDestroy != null && dispatch.ensureReady()) {
+            int[] ids = new int[toDestroy.size()];
+            for (int i = 0; i < ids.length; i++) {
+                ids[i] = toDestroy.get(i);
+            }
+            WrapperPlayServerDestroyEntities destroy = new WrapperPlayServerDestroyEntities(ids);
+            var pm = dispatch.playerManager();
+            for (Player player : dispatch.viewers()) {
                 pm.sendPacket(player, destroy);
             }
         }
@@ -236,10 +398,11 @@ public class VirtualOverlayDisplay {
             if (existing == null) {
                 ItemEntry created = new ItemEntry(entityIdSupplier.getAsInt(), UUID.randomUUID(), item);
                 itemEntries.put(item.id(), created);
-                if (pm != null) {
+                if (dispatch.ensureReady()) {
                     WrapperPlayServerSpawnEntity spawn = buildItemSpawnPacket(created.entityId, created.uuid, item);
                     WrapperPlayServerEntityMetadata meta = buildItemMetaPacket(created.entityId, item);
-                    for (Player player : onlineViewers) {
+                    var pm = dispatch.playerManager();
+                    for (Player player : dispatch.viewers()) {
                         pm.sendPacket(player, spawn);
                         pm.sendPacket(player, meta);
                     }
@@ -249,18 +412,19 @@ public class VirtualOverlayDisplay {
                         || existing.lastItem.upOffset() != item.upOffset()
                         || existing.lastItem.forwardOffset() != item.forwardOffset();
                 existing.lastItem = item;
-                if (pm != null) {
+                if (dispatch.ensureReady()) {
                     WrapperPlayServerEntityMetadata meta = buildItemMetaPacket(existing.entityId, item);
+                    var pm = dispatch.playerManager();
                     if (moved) {
                         Vector3d pos = computePosition(item.rightOffset(), item.upOffset(), item.forwardOffset());
                         WrapperPlayServerEntityTeleport tp = new WrapperPlayServerEntityTeleport(
                                 existing.entityId, pos, toYaw(facing), 0f, false);
-                        for (Player player : onlineViewers) {
+                        for (Player player : dispatch.viewers()) {
                             pm.sendPacket(player, tp);
                             pm.sendPacket(player, meta);
                         }
                     } else {
-                        for (Player player : onlineViewers) {
+                        for (Player player : dispatch.viewers()) {
                             pm.sendPacket(player, meta);
                         }
                     }
@@ -269,11 +433,27 @@ public class VirtualOverlayDisplay {
         }
     }
 
-    private void updateMobs(
-            List<OverlayMob> mobs,
-            List<Player> onlineViewers,
-            com.github.retrooper.packetevents.manager.player.PlayerManager pm
-    ) {
+    private void updateMobs(List<OverlayMob> mobs, ViewerDispatch dispatch) {
+        if (mobs.isEmpty()) {
+            if (mobEntries.isEmpty()) {
+                return;
+            }
+            int[] ids = new int[mobEntries.size()];
+            int i = 0;
+            for (MobEntry entry : mobEntries.values()) {
+                ids[i++] = entry.entityId;
+            }
+            mobEntries.clear();
+            if (dispatch.ensureReady()) {
+                WrapperPlayServerDestroyEntities destroy = new WrapperPlayServerDestroyEntities(ids);
+                var pm = dispatch.playerManager();
+                for (Player player : dispatch.viewers()) {
+                    pm.sendPacket(player, destroy);
+                }
+            }
+            return;
+        }
+
         Map<String, OverlayMob> incoming = new LinkedHashMap<>();
         for (OverlayMob mob : mobs) {
             if (mob != null && mob.entityKey() != null) {
@@ -281,19 +461,26 @@ public class VirtualOverlayDisplay {
             }
         }
 
-        List<Integer> toDestroy = new ArrayList<>();
+        List<Integer> toDestroy = null;
         Iterator<Map.Entry<String, MobEntry>> it = mobEntries.entrySet().iterator();
         while (it.hasNext()) {
             Map.Entry<String, MobEntry> e = it.next();
             if (!incoming.containsKey(e.getKey())) {
+                if (toDestroy == null) {
+                    toDestroy = new ArrayList<>();
+                }
                 toDestroy.add(e.getValue().entityId);
                 it.remove();
             }
         }
-        if (!toDestroy.isEmpty() && pm != null) {
-            WrapperPlayServerDestroyEntities destroy = new WrapperPlayServerDestroyEntities(
-                    toDestroy.stream().mapToInt(Integer::intValue).toArray());
-            for (Player player : onlineViewers) {
+        if (toDestroy != null && dispatch.ensureReady()) {
+            int[] ids = new int[toDestroy.size()];
+            for (int i = 0; i < ids.length; i++) {
+                ids[i] = toDestroy.get(i);
+            }
+            WrapperPlayServerDestroyEntities destroy = new WrapperPlayServerDestroyEntities(ids);
+            var pm = dispatch.playerManager();
+            for (Player player : dispatch.viewers()) {
                 pm.sendPacket(player, destroy);
             }
         }
@@ -303,8 +490,8 @@ public class VirtualOverlayDisplay {
             if (existing == null) {
                 MobEntry created = new MobEntry(entityIdSupplier.getAsInt(), UUID.randomUUID(), mob);
                 mobEntries.put(mob.id(), created);
-                if (pm != null) {
-                    sendMobSpawnPackets(created.entityId, created.uuid, mob, onlineViewers, pm);
+                if (dispatch.ensureReady()) {
+                    sendMobSpawnPackets(created.entityId, created.uuid, mob, dispatch.viewers(), dispatch.playerManager());
                 }
             } else if (!existing.lastMob.equals(mob)) {
                 OverlayMob prev = existing.lastMob;
@@ -316,7 +503,9 @@ public class VirtualOverlayDisplay {
                         || Float.compare(prev.yawOffsetDegrees(), mob.yawOffsetDegrees()) != 0
                         || Float.compare(prev.pitchDegrees(), mob.pitchDegrees()) != 0;
                 existing.lastMob = mob;
-                if (pm != null) {
+                if (dispatch.ensureReady()) {
+                    List<Player> onlineViewers = dispatch.viewers();
+                    var pm = dispatch.playerManager();
                     if (typeChanged) {
                         WrapperPlayServerDestroyEntities destroy = new WrapperPlayServerDestroyEntities(existing.entityId);
                         for (Player player : onlineViewers) {
@@ -432,9 +621,16 @@ public class VirtualOverlayDisplay {
     }
 
     private List<Player> resolveOnlineViewers(Collection<UUID> viewers) {
+        return resolveOnlineViewers(viewers, playerLookup);
+    }
+
+    private static List<Player> resolveOnlineViewers(
+            Collection<UUID> viewers,
+            Function<UUID, @Nullable Player> playerLookup
+    ) {
         List<Player> list = new ArrayList<>();
         for (UUID id : viewers) {
-            Player p = Bukkit.getPlayer(id);
+            Player p = playerLookup.apply(id);
             if (p != null && p.isOnline()) {
                 list.add(p);
             }
