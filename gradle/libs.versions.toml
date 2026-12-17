@@ -1,6 +1,6 @@
 [versions]
 java = "25"
-paper = "26.3.build.273-stable"
+paper = "26.3.build.277-stable"
 packetevents = "2.15.0"
 vault = "1.7.1"
 h2 = "2.3.232"
