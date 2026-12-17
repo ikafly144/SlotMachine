@@ -287,8 +287,8 @@ public class VirtualScreen {
             }
             DirtyRect dirty = computeDirtyRect(this.currentData, newBytes);
             if (dirty == null) {
-                if (activeRecipients != null && !staleViewers.isEmpty()) {
-                    syncStaleViewersLocked(activeRecipients);
+                if (!staleViewers.isEmpty()) {
+                    syncStaleViewersLocked(activeRecipients != null ? activeRecipients : viewers);
                 }
                 return;
             }
@@ -298,29 +298,18 @@ public class VirtualScreen {
                 return;
             }
 
-            WrapperPlayServerMapData dirtyPacket = null;
-            WrapperPlayServerMapData fullPacket = null;
-            var pm = PacketEvents.getAPI().getPlayerManager();
+            WrapperPlayServerMapData[] dirtyPacket = new WrapperPlayServerMapData[1];
+            WrapperPlayServerMapData[] fullPacket = new WrapperPlayServerMapData[1];
 
             for (UUID viewerId : viewers) {
                 if (activeRecipients != null && !activeRecipients.contains(viewerId)) {
                     staleViewers.add(viewerId);
                     continue;
                 }
-                Player player = Bukkit.getPlayer(viewerId);
-                if (player == null || !player.isOnline()) {
-                    continue;
-                }
                 if (staleViewers.remove(viewerId)) {
-                    if (fullPacket == null) {
-                        fullPacket = createFullMapPacket(Arrays.copyOf(this.currentData, MAP_PIXELS));
-                    }
-                    pm.sendPacket(player, fullPacket);
+                    sendFullFrameToViewer(viewerId, fullPacket);
                 } else {
-                    if (dirtyPacket == null) {
-                        dirtyPacket = createPartialMapPacket(dirty);
-                    }
-                    pm.sendPacket(player, dirtyPacket);
+                    sendPartialFrameToViewer(viewerId, dirty, dirtyPacket);
                 }
             }
         }
@@ -342,20 +331,49 @@ public class VirtualScreen {
     }
 
     private void syncStaleViewersLocked(Set<UUID> activeRecipients) {
-        WrapperPlayServerMapData fullPacket = null;
-        var pm = PacketEvents.getAPI().getPlayerManager();
+        WrapperPlayServerMapData[] fullPacket = new WrapperPlayServerMapData[1];
         for (UUID viewerId : activeRecipients) {
             if (!viewers.contains(viewerId) || !staleViewers.remove(viewerId)) {
                 continue;
             }
-            Player player = Bukkit.getPlayer(viewerId);
-            if (player == null || !player.isOnline()) {
-                continue;
+            sendFullFrameToViewer(viewerId, fullPacket);
+        }
+    }
+
+    protected void sendFullFrameToViewer(UUID viewerId, WrapperPlayServerMapData[] cachedPacket) {
+        Player player = Bukkit.getPlayer(viewerId);
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        if (cachedPacket[0] == null) {
+            cachedPacket[0] = createFullMapPacket(Arrays.copyOf(this.currentData, MAP_PIXELS));
+        }
+        PacketEvents.getAPI().getPlayerManager().sendPacket(player, cachedPacket[0]);
+    }
+
+    protected void sendPartialFrameToViewer(UUID viewerId, DirtyRect dirty, WrapperPlayServerMapData[] cachedPacket) {
+        Player player = Bukkit.getPlayer(viewerId);
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        if (cachedPacket[0] == null) {
+            cachedPacket[0] = createPartialMapPacket(dirty);
+        }
+        PacketEvents.getAPI().getPlayerManager().sendPacket(player, cachedPacket[0]);
+    }
+
+    protected byte[] snapshotCurrentDataForTest() {
+        synchronized (viewerLock) {
+            return Arrays.copyOf(this.currentData, MAP_PIXELS);
+        }
+    }
+
+    protected void registerViewerForTest(UUID viewerId) {
+        synchronized (viewerLock) {
+            if (!destroyed) {
+                viewers.add(viewerId);
+                staleViewers.remove(viewerId);
             }
-            if (fullPacket == null) {
-                fullPacket = createFullMapPacket(Arrays.copyOf(this.currentData, MAP_PIXELS));
-            }
-            pm.sendPacket(player, fullPacket);
         }
     }
 

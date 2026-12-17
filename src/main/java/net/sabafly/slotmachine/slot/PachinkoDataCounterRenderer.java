@@ -3,6 +3,7 @@
 package net.sabafly.slotmachine.slot;
 
 import net.sabafly.slotmachine.packet.MapCanvas;
+import net.sabafly.slotmachine.packet.RenderScratch;
 import org.bukkit.map.MinecraftFont;
 
 import java.awt.*;
@@ -40,14 +41,39 @@ public class PachinkoDataCounterRenderer {
     }
 
     public byte[] render(SlotMachineType type, SlotMachineEngine engine, long tick, int page, boolean expanded) {
-        MapCanvas canvas = new MapCanvas();
+        RenderScratch scratch = RenderScratch.current();
+        renderToCanvas(type, engine, tick, page, expanded, scratch.canvas());
+        return scratch.canvas().toMapBytes();
+    }
+
+    public byte[] renderInto(
+            SlotMachineType type,
+            SlotMachineEngine engine,
+            long tick,
+            int page,
+            boolean expanded,
+            RenderScratch scratch
+    ) {
+        renderToCanvas(type, engine, tick, page, expanded, scratch.canvas());
+        return scratch.canvas().toMapBytes(scratch.mapBytes());
+    }
+
+    private void renderToCanvas(
+            SlotMachineType type,
+            SlotMachineEngine engine,
+            long tick,
+            int page,
+            boolean expanded,
+            MapCanvas canvas
+    ) {
+        canvas.beginFrame();
         SlotStats stats = engine.getStatsSnapshot();
         boolean bonusActive = engine.isBonusActiveForChart();
         Color frameColor = (bonusActive && (tick / 6) % 2 == 0) ? BORDER_GOLD : BORDER_STEEL;
 
         if (!expanded) {
             renderCompactPachinko(canvas, type, engine, stats, bonusActive, frameColor);
-            return canvas.toMapBytes();
+            return;
         }
 
         int normalizedPage = Math.floorMod(page, PAGE_COUNT);
@@ -86,8 +112,6 @@ public class PachinkoDataCounterRenderer {
         };
         int hintW = MinecraftFont.Font.getWidth(hint);
         canvas.drawText(123 - hintW, 118, hint, TEXT_CURRENT);
-
-        return canvas.toMapBytes();
     }
 
 

@@ -643,6 +643,77 @@ public class MiningPachinkoEngine implements SlotMachineEngine {
         return stats.copy();
     }
 
+    @Override
+    public synchronized long getStatsFingerprint() {
+        return stats.visualFingerprint();
+    }
+
+    @Override
+    public boolean supportsRenderFingerprint() {
+        return true;
+    }
+
+    @Override
+    public synchronized long computeRenderFingerprint(long tick, long nowMs, int lastClickX, int lastClickY) {
+        long h = 0x9E3779B97F4A7C15L;
+        h = mixFp(h, settingId);
+        h = mixFp(h, isDenchuOpen() ? 1L : 0L);
+        h = mixFp(h, isAttackerOpen() ? 1L : 0L);
+        h = mixFp(h, state.mode.ordinal());
+        h = mixFp(h, state.phase.ordinal());
+        h = mixFp(h, state.phaseTicks);
+        h = mixFp(h, state.stRemaining);
+        h = mixFp(h, state.rushStreak);
+        h = mixFp(h, state.depthY);
+        h = mixFp(h, state.activeBiome.ordinal());
+        h = mixFp(h, state.shootLane.ordinal());
+        h = mixFp(h, state.shooting ? 1L : 0L);
+        h = mixFp(h, state.leftShootWarningTicks);
+        h = mixFp(h, state.rightShootGuideTicks);
+        h = mixFp(h, state.sakibareFlashTicks);
+        h = mixFp(h, state.pickaxeDropTicks);
+        h = mixFp(h, state.tntExplosionFlashTicks);
+        h = mixFp(h, state.pushFlashTicks);
+        h = mixFp(h, state.tunnelAdvanceTicks);
+        h = mixFp(h, state.sceneRevealTicks);
+        h = mixFp(h, state.reserveStrikeTicks);
+        h = mixFp(h, state.digitRewriteFlashTicks);
+        h = mixFp(h, state.pFlashTicks);
+        h = mixFp(h, state.hesoReserves.size());
+        h = mixFp(h, state.denchuReserves.size());
+        for (int i = 0; i < 3; i++) {
+            h = mixFp(h, state.displayDigits[i]);
+            h = mixFp(h, Double.doubleToRawLongBits(state.reelOffset[i]));
+        }
+        List<net.sabafly.slotmachine.slot.pachinko.PachinkoBall> balls = animator.getBalls();
+        h = mixFp(h, balls.size());
+        for (int i = 0; i < balls.size(); i++) {
+            net.sabafly.slotmachine.slot.pachinko.PachinkoBall b = balls.get(i);
+            h = mixFp(h, Math.round(b.x));
+            h = mixFp(h, Math.round(b.y));
+        }
+        // Windmill rotates continuously on board art
+        h = mixFp(h, tick % 36L);
+        if (state.phase != MiningPachinkoState.Phase.IDLE
+                || state.leftShootWarningTicks > 0
+                || state.sakibareFlashTicks > 0
+                || isAttackerOpen()
+                || state.mode.isRush()) {
+            h = mixFp(h, tick);
+        }
+        h = mixFp(h, debug ? 1L : 0L);
+        if (debug) {
+            String flag = getDebugFlagName();
+            h = mixFp(h, flag != null ? flag.hashCode() : 0L);
+        }
+        return h;
+    }
+
+    private static long mixFp(long h, long value) {
+        h ^= value + 0x9E3779B97F4A7C15L + (h << 6) + (h >>> 2);
+        return h;
+    }
+
     private long currentHeldMedals() {
         return state.coin + state.tray + state.payOut + animator.activeBallCount();
     }
