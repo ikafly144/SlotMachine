@@ -6,7 +6,7 @@ vault = "1.7.1"
 h2 = "2.3.232"
 hikaricp = "6.2.1"
 configurate = "4.2.0"
-junit = "5.11.4"
+junit = "5.14.5"
 
 shadow = "9.6.1"
 run-paper = "3.1.0"
