@@ -1,9 +1,11 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ikafly144
 package net.sabafly.slotmachine.slot;
 
 import net.kyori.adventure.key.Key;
-import net.sabafly.slotmachine.slot.juggler.JugglerEngine;
-import net.sabafly.slotmachine.slot.juggler.SettingSet;
-import net.sabafly.slotmachine.slot.juggler.WheelSet;
+import net.sabafly.slotmachine.slot.illusion.IllusionEngine;
+import net.sabafly.slotmachine.slot.illusion.SettingSet;
+import net.sabafly.slotmachine.slot.illusion.WheelSet;
 import net.sabafly.slotmachine.slot.pachinko.PachinkoEngine;
 import net.sabafly.slotmachine.slot.pachinko.PachinkoMachineType;
 import net.sabafly.slotmachine.slot.pachinko.PachinkoState;
@@ -56,8 +58,8 @@ class SeatInputSwingTest {
     }
 
     @Test
-    void jugglerSwingsOnBetLeverAndReelStopsOnlyWhenActed() {
-        JugglerEngine engine = new JugglerEngine(WheelSet.JUGGLER, SettingSet.JUGGLER, 1);
+    void illusionSwingsOnBetLeverAndReelStopsOnlyWhenActed() {
+        IllusionEngine engine = new IllusionEngine(WheelSet.ILLUSION, SettingSet.ILLUSION, 1);
         engine.addPayout(10);
         for (int i = 0; i < 30; i++) {
             engine.processPayoutTick(i * 3L);
@@ -100,45 +102,45 @@ class SeatInputSwingTest {
     }
 
     @Test
-    void jugglerAndPachinkoClickSwingsOnlyWhenButtonActs() {
-        JugglerEngine juggler = new JugglerEngine(WheelSet.JUGGLER, SettingSet.JUGGLER, 1);
-        juggler.addPayout(10);
+    void illusionAndPachinkoClickSwingsOnlyWhenButtonActs() {
+        IllusionEngine illusion = new IllusionEngine(WheelSet.ILLUSION, SettingSet.ILLUSION, 1);
+        illusion.addPayout(10);
         for (int i = 0; i < 30; i++) {
-            juggler.processPayoutTick(i * 3L);
+            illusion.processPayoutTick(i * 3L);
         }
 
         AtomicInteger swings = new AtomicInteger(0);
         MachineContext ctx = countingSwingContext(swings);
 
         // Clicking blank area or attack click does not swing
-        juggler.handleClick(64, 30, false, 1_000L, ctx);
-        juggler.handleClick(106, 70, true, 1_050L, ctx);
+        illusion.handleClick(64, 30, false, 1_000L, ctx);
+        illusion.handleClick(106, 70, true, 1_050L, ctx);
         assertEquals(0, swings.get());
 
         // Clicking BET_1 -> 1 swing
-        juggler.handleClick(106, 70, false, 1_100L, ctx);
+        illusion.handleClick(106, 70, false, 1_100L, ctx);
         assertEquals(1, swings.get());
 
         // Clicking MAX_BET -> 2 swings
-        juggler.handleClick(118, 70, false, 1_200L, ctx);
+        illusion.handleClick(118, 70, false, 1_200L, ctx);
         assertEquals(2, swings.get());
 
         // Clicking MAX_BET again at max bet -> no swing
-        juggler.handleClick(118, 70, false, 1_250L, ctx);
+        illusion.handleClick(118, 70, false, 1_250L, ctx);
         assertEquals(2, swings.get());
 
         // Clicking START_LEVER -> 3 swings
-        juggler.handleClick(20, 70, false, 2_000L, ctx);
+        illusion.handleClick(20, 70, false, 2_000L, ctx);
         assertEquals(3, swings.get());
 
         // Clicking STOP_LEFT -> 4 swings; clicking STOP_LEFT again when already stopped -> no swing
-        juggler.handleClick(35, 70, false, 2_100L, ctx);
+        illusion.handleClick(35, 70, false, 2_100L, ctx);
         assertEquals(4, swings.get());
-        juggler.handleClick(35, 70, false, 2_150L, ctx);
+        illusion.handleClick(35, 70, false, 2_150L, ctx);
         assertEquals(4, swings.get());
 
         // Clicking LEND_COINS -> 5 swings
-        juggler.handleClick(115, 55, false, 2_200L, ctx);
+        illusion.handleClick(115, 55, false, 2_200L, ctx);
         assertEquals(5, swings.get());
 
         // Pachinko: clicking LEND_COINS swings, clicking PUSH_BUTTON outside PUSH_CHANCE does not swing

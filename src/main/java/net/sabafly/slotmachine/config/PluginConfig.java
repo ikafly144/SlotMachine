@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ikafly144
 package net.sabafly.slotmachine.config;
 
 import org.bukkit.Material;
@@ -29,6 +31,10 @@ public class PluginConfig {
         public String name = "slotmachine";
         public String username = "root";
         public String password = "";
+        @Setting("ssl-mode")
+        public String sslMode = "REQUIRED";
+        @Setting("allow-public-key-retrieval")
+        public boolean allowPublicKeyRetrieval = false;
     }
 
     @ConfigSerializable
@@ -65,5 +71,8 @@ public class PluginConfig {
     @ConfigSerializable
     public static class Pachinko {
         public int ballsPerMedal = 5;
+        public int lendPrice = 100;
+        public long lendBalls = 250;
+        public long savedBallMaxUsePerDay = 2500;
     }
 }

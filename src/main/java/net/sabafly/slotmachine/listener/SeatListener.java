@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ikafly144
 package net.sabafly.slotmachine.listener;
 
 import net.sabafly.slotmachine.packet.VirtualScreenManager;

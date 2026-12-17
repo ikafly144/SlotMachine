@@ -1,4 +1,5 @@
 import xyz.jpenilla.resourcefactory.bukkit.Permission
+import com.diffplug.spotless.LineEnding
 import xyz.jpenilla.resourcefactory.paper.PaperPluginYaml
 
 plugins {
@@ -7,6 +8,7 @@ plugins {
     alias(libs.plugins.run.paper)
     alias(libs.plugins.resource.factory.paper)
     alias(libs.plugins.minotaur)
+    alias(libs.plugins.spotless)
 }
 
 group = "net.sabafly"
@@ -64,6 +66,21 @@ tasks.withType<JavaCompile>().configureEach {
     options.release.set(targetJavaVersion)
 }
 
+
+spotless {
+    java {
+        licenseHeader(
+            """
+            // SPDX-License-Identifier: GPL-3.0-or-later
+            // Copyright (C) 2026 ikafly144
+            """.trimIndent()
+        )
+        trimTrailingWhitespace()
+        endWithNewline()
+        lineEndings = LineEnding.UNIX
+    }
+}
+
 tasks.named<Test>("test") {
     useJUnitPlatform()
 }
@@ -109,6 +126,7 @@ paperPluginYaml {
                 "slotmachine.prize_menu.others" to true,
                 "slotmachine.exchange.others" to true,
                 "slotmachine.medal" to true,
+                "slotmachine.ball" to true,
                 "slotmachine.machine" to true
             )
         }
@@ -179,6 +197,37 @@ paperPluginYaml {
             description = "Set a player's stored medal balance"
             default = Permission.Default.OP
         }
+        register("slotmachine.ball") {
+            description = "All SlotMachine ball management permissions"
+            default = Permission.Default.OP
+            children = mapOf(
+                "slotmachine.ball.list" to true,
+                "slotmachine.ball.get" to true,
+                "slotmachine.ball.add" to true,
+                "slotmachine.ball.remove" to true,
+                "slotmachine.ball.set" to true
+            )
+        }
+        register("slotmachine.ball.list") {
+            description = "List all stored ball balances"
+            default = Permission.Default.OP
+        }
+        register("slotmachine.ball.get") {
+            description = "View a player's stored ball balance"
+            default = Permission.Default.OP
+        }
+        register("slotmachine.ball.add") {
+            description = "Add stored balls to a player"
+            default = Permission.Default.OP
+        }
+        register("slotmachine.ball.remove") {
+            description = "Remove stored balls from a player"
+            default = Permission.Default.OP
+        }
+        register("slotmachine.ball.set") {
+            description = "Set a player's stored ball balance"
+            default = Permission.Default.OP
+        }
         register("slotmachine.machine") {
             description = "All SlotMachine machine management permissions"
             default = Permission.Default.OP
@@ -200,6 +249,9 @@ paperPluginYaml {
 
 tasks.shadowJar {
     archiveFileName.set("SlotMachine-${project.version}.jar")
+    from(rootProject.file("LICENSE")) {
+        into("META-INF")
+    }
     relocate("com.zaxxer.hikari", "net.sabafly.slotmachine.libs.hikari")
     relocate("org.spongepowered.configurate", "net.sabafly.slotmachine.libs.configurate")
 }

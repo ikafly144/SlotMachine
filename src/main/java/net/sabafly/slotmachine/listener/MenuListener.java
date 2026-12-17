@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ikafly144
 package net.sabafly.slotmachine.listener;
 
 import net.kyori.adventure.key.Key;
@@ -8,6 +10,7 @@ import net.sabafly.slotmachine.config.MessageService;
 import net.sabafly.slotmachine.menu.ConfigMenu;
 import net.sabafly.slotmachine.menu.ExchangeMenu;
 import net.sabafly.slotmachine.menu.PrizeMenu;
+import net.sabafly.slotmachine.service.BallService;
 import net.sabafly.slotmachine.service.MachineService;
 import net.sabafly.slotmachine.service.MedalService;
 import net.sabafly.slotmachine.service.PrizeService;
@@ -25,6 +28,15 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
 
 public class MenuListener implements Listener {
     private static final int MAX_BULK_PURCHASE = 10;
@@ -32,14 +44,17 @@ public class MenuListener implements Listener {
     private final Plugin plugin;
     private final MachineService machineService;
     private final MedalService medalService;
+    private final BallService ballService;
     private final PrizeService prizeService;
     private final TicketService ticketService;
     private final MessageService messages;
+    private final Set<UUID> inFlightPlayers = ConcurrentHashMap.newKeySet();
 
     public MenuListener(
             Plugin plugin,
             MachineService machineService,
             MedalService medalService,
+            BallService ballService,
             PrizeService prizeService,
             TicketService ticketService,
             MessageService messages
@@ -47,6 +62,7 @@ public class MenuListener implements Listener {
         this.plugin = plugin;
         this.machineService = machineService;
         this.medalService = medalService;
+        this.ballService = ballService;
         this.prizeService = prizeService;
         this.ticketService = ticketService;
         this.messages = messages;
@@ -109,6 +125,18 @@ public class MenuListener implements Listener {
             case "TOGGLE_SETTING" -> machine.engine().nextSetting();
             case "TOGGLE_DEBUG" -> machine.engine().toggleDebug();
             case "RESET" -> machine.engine().resetRam();
+            case "RESET_STATS" -> machine.engine().resetStats();
+            case "TOGGLE_TALL_MODE" -> {
+                var res = machineService.toggleTallMode(machine.id());
+                if (res == MachineService.TallModeToggleResult.BLOCKED_SPACE) {
+                    player.sendMessage(messages.get(player, "slot.tall-mode-blocked"));
+                    player.playSound(Sound.sound(Key.key("entity.villager.no"), Sound.Source.MASTER, 0.8f, 1.0f));
+                    return;
+                }
+                if (res == MachineService.TallModeToggleResult.UNSUPPORTED || res == MachineService.TallModeToggleResult.NOT_FOUND) {
+                    return;
+                }
+            }
             case "DESTROY" -> {
                 machineService.destroyMachine(machine.id());
                 player.sendMessage(messages.get(player, "slot.machine-destroyed"));
@@ -162,6 +190,10 @@ public class MenuListener implements Listener {
                 prizeMenu.switchPage(prizeMenu.getPage() + 1);
                 player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 1f, 1f));
             }
+            case "TOGGLE_CURRENCY" -> {
+                prizeMenu.toggleCurrencyMode();
+                player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 1f, 1.15f));
+            }
             case "CLOSE" -> {
                 player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 1f, 0.9f));
                 player.closeInventory();
@@ -169,38 +201,103 @@ public class MenuListener implements Listener {
             case "PURCHASE" -> {
                 PrizeService.PrizeEntry entry = prizeMenu.getPrizeAtSlot(event.getRawSlot());
                 if (entry == null) return;
-                int unitPrice = entry.price();
-                if (unitPrice < 0) return;
+                if (entry.price() < 0) return;
 
-                boolean shift = event.isShiftClick();
-                long balance = medalService.getBalance(player.getUniqueId());
-                int requestedCount = (shift && unitPrice > 0)
-                        ? (int) Math.max(1L, Math.min(MAX_BULK_PURCHASE, balance / unitPrice))
-                        : 1;
-                long totalCost = (long) unitPrice * requestedCount;
+                UUID playerUuid = player.getUniqueId();
+                if (!inFlightPlayers.add(playerUuid)) return;
 
-                if (medalService.tryPurchase(player.getUniqueId(), player.getName(), totalCost)) {
-                    for (int i = 0; i < requestedCount; i++) {
-                        ItemStack reward = entry.cleanItem().clone();
-                        var leftovers = player.getInventory().addItem(reward);
-                        leftovers.values().forEach(drop -> player.getWorld().dropItemNaturally(player.getLocation(), drop));
+                String playerName = player.getName();
+                boolean isBall = prizeMenu.getCurrencyMode() == PrizeMenu.CurrencyMode.BALL;
+                long unitPrice = prizeMenu.getRequiredCost(entry.price());
+                int maxCount = (event.isShiftClick() && unitPrice > 0) ? MAX_BULK_PURCHASE : 1;
+                ItemStack rewardTemplate = entry.cleanItem().clone();
+
+                CompletableFuture<PurchaseOutcome> purchaseFuture = isBall
+                        ? ballService.tryPurchaseUpToWithBalanceAsync(playerUuid, playerName, unitPrice, maxCount)
+                                .thenApply(r -> new PurchaseOutcome(r.success(), r.purchasedCount(), r.remainingBalance()))
+                        : medalService.tryPurchaseUpToWithBalanceAsync(playerUuid, playerName, unitPrice, maxCount)
+                                .thenApply(r -> new PurchaseOutcome(r.success(), r.purchasedCount(), r.remainingBalance()));
+
+                purchaseFuture.whenComplete((result, ex) -> {
+                    if (ex != null || result == null) {
+                        plugin.getLogger().log(Level.WARNING, "Failed to process prize purchase for " + playerUuid, ex);
+                        inFlightPlayers.remove(playerUuid);
+                        return;
                     }
-                    if (requestedCount > 1) {
-                        player.sendMessage(messages.get(player, "menu.prize-purchased-bulk",
-                                Placeholder.component("item", entry.cleanItem().displayName()),
-                                Placeholder.unparsed("count", String.valueOf(requestedCount))));
-                    } else {
-                        player.sendMessage(messages.get(player, "menu.prize-purchased",
-                                Placeholder.component("item", entry.cleanItem().displayName())));
+                    Runnable refundIfNeeded = () -> {
+                        if (result.success() && unitPrice > 0 && result.purchasedCount() > 0) {
+                            long refundAmount = unitPrice * result.purchasedCount();
+                            CompletableFuture<Long> refundFuture = isBall
+                                    ? ballService.addBallAsync(playerUuid, playerName, refundAmount)
+                                    : medalService.addMedalAsync(playerUuid, playerName, refundAmount);
+                            refundFuture.exceptionally(refundEx -> {
+                                plugin.getLogger().log(Level.SEVERE, "Failed to refund " + refundAmount + " to " + playerUuid, refundEx);
+                                return null;
+                            });
+                        }
+                    };
+                    var scheduled = player.getScheduler().run(plugin, task -> {
+                        try {
+                            if (!player.isOnline()) {
+                                refundIfNeeded.run();
+                                return;
+                            }
+                            if (result.success()) {
+                                for (int i = 0; i < result.purchasedCount(); i++) {
+                                    ItemStack reward = rewardTemplate.clone();
+                                    var leftovers = player.getInventory().addItem(reward);
+                                    leftovers.values().forEach(drop -> player.getWorld().dropItemNaturally(player.getLocation(), drop));
+                                }
+                                if (result.purchasedCount() > 1) {
+                                    player.sendMessage(messages.get(player, "menu.prize-purchased-bulk",
+                                            Placeholder.component("item", rewardTemplate.displayName()),
+                                            Placeholder.unparsed("count", String.valueOf(result.purchasedCount()))));
+                                } else {
+                                    player.sendMessage(messages.get(player, "menu.prize-purchased",
+                                            Placeholder.component("item", rewardTemplate.displayName())));
+                                }
+                                if (player.getOpenInventory().getTopInventory().getHolder(false) == prizeMenu) {
+                                    if (isBall) {
+                                        prizeMenu.renderWithBallBalance(result.remainingBalance());
+                                    } else {
+                                        prizeMenu.renderWithMedalBalance(result.remainingBalance());
+                                    }
+                                }
+                                player.playSound(Sound.sound(Key.key("entity.experience_orb.pickup"), Sound.Source.MASTER, 0.9f, 1.25f));
+                            } else {
+                                player.sendMessage(messages.get(player, isBall ? "menu.prize-not-enough-balls" : "menu.prize-not-enough-medals"));
+                                if (player.getOpenInventory().getTopInventory().getHolder(false) == prizeMenu) {
+                                    if (isBall) {
+                                        prizeMenu.renderWithBallBalance(result.remainingBalance());
+                                    } else {
+                                        prizeMenu.renderWithMedalBalance(result.remainingBalance());
+                                    }
+                                }
+                                player.playSound(Sound.sound(Key.key("entity.villager.no"), Sound.Source.MASTER, 0.8f, 1.0f));
+                            }
+                        } finally {
+                            inFlightPlayers.remove(playerUuid);
+                        }
+                    }, () -> {
+                        try {
+                            refundIfNeeded.run();
+                        } finally {
+                            inFlightPlayers.remove(playerUuid);
+                        }
+                    });
+                    if (scheduled == null) {
+                        try {
+                            refundIfNeeded.run();
+                        } finally {
+                            inFlightPlayers.remove(playerUuid);
+                        }
                     }
-                    prizeMenu.refresh();
-                    player.playSound(Sound.sound(Key.key("entity.experience_orb.pickup"), Sound.Source.MASTER, 0.9f, 1.25f));
-                } else {
-                    player.sendMessage(messages.get(player, "menu.prize-not-enough-medals"));
-                    player.playSound(Sound.sound(Key.key("entity.villager.no"), Sound.Source.MASTER, 0.8f, 1.0f));
-                }
+                });
             }
             case "DEPOSIT_TICKETS", "ADD_MEDAL" -> {
+                UUID playerUuid = player.getUniqueId();
+                String playerName = player.getName();
+
                 ItemStack cursor = event.getCursor();
                 if (cursor != null && !cursor.getType().isAir()) {
                     TicketService.TicketParseResult parsed = ticketService.parseTicket(cursor);
@@ -210,25 +307,66 @@ public class MenuListener implements Listener {
                             player.playSound(Sound.sound(Key.key("entity.villager.no"), Sound.Source.MASTER, 0.8f, 1.0f));
                             return;
                         }
+                        if (!inFlightPlayers.add(playerUuid)) return;
+
                         int stackAmount = Math.max(1, cursor.getAmount());
                         long totalCoins = parsed.coins() > Long.MAX_VALUE / stackAmount
                                 ? Long.MAX_VALUE
                                 : parsed.coins() * stackAmount;
-                        long nextBalance = medalService.addMedal(player.getUniqueId(), player.getName(), totalCoins);
+                        boolean isBall = parsed.currency() == TicketService.TicketCurrency.BALL;
+                        ItemStack rollbackStack = cursor.clone();
                         player.setItemOnCursor(null);
-                        prizeMenu.refresh();
-                        player.sendMessage(messages.get(player, "menu.prize-ticket-added",
-                                Placeholder.unparsed("amount", String.format("%,d", totalCoins)),
-                                Placeholder.unparsed("balance", String.format("%,d", nextBalance))));
-                        player.playSound(Sound.sound(Key.key("entity.experience_orb.pickup"), Sound.Source.MASTER, 1f, 1.2f));
+
+                        CompletableFuture<Long> depositFuture = isBall
+                                ? ballService.addBallAsync(playerUuid, playerName, totalCoins)
+                                : medalService.addMedalAsync(playerUuid, playerName, totalCoins);
+
+                        depositFuture.whenComplete((nextBalance, ex) -> {
+                            var scheduled = player.getScheduler().run(plugin, task -> {
+                                try {
+                                    if (ex != null || nextBalance == null) {
+                                        plugin.getLogger().log(Level.WARNING, "Failed to deposit cursor ticket for " + playerUuid, ex);
+                                        if (player.isOnline()) {
+                                            var leftovers = player.getInventory().addItem(rollbackStack);
+                                            leftovers.values().forEach(drop -> player.getWorld().dropItemNaturally(player.getLocation(), drop));
+                                        }
+                                        return;
+                                    }
+                                    if (!player.isOnline()) return;
+                                    if (player.getOpenInventory().getTopInventory().getHolder(false) == prizeMenu) {
+                                        if (isBall) {
+                                            prizeMenu.renderWithBallBalance(nextBalance);
+                                        } else {
+                                            prizeMenu.renderWithMedalBalance(nextBalance);
+                                        }
+                                    }
+                                    player.sendMessage(messages.get(player, isBall ? "menu.prize-ball-ticket-added" : "menu.prize-ticket-added",
+                                            Placeholder.unparsed("amount", String.format("%,d", totalCoins)),
+                                            Placeholder.unparsed("balance", String.format("%,d", nextBalance))));
+                                    player.playSound(Sound.sound(Key.key("entity.experience_orb.pickup"), Sound.Source.MASTER, 1f, 1.2f));
+                                } finally {
+                                    inFlightPlayers.remove(playerUuid);
+                                }
+                            }, () -> inFlightPlayers.remove(playerUuid));
+                            if (scheduled == null) {
+                                if (ex != null) {
+                                    plugin.getLogger().log(Level.WARNING, "Failed to deposit cursor ticket for offline player " + playerUuid, ex);
+                                }
+                                inFlightPlayers.remove(playerUuid);
+                            }
+                        });
                         return;
                     }
                 }
 
-                // Deposit all valid tickets from the player's inventory in one click
-                long totalAdded = 0L;
+                // Deposit all valid tickets from the player's inventory in one click (separated by currency)
+                long medalAdded = 0L;
+                long ballAdded = 0L;
                 int expiredCount = 0;
-                java.util.List<Integer> ticketSlots = new java.util.ArrayList<>();
+                List<Integer> medalSlots = new ArrayList<>();
+                List<Integer> ballSlots = new ArrayList<>();
+                List<ItemStack> medalRollback = new ArrayList<>();
+                List<ItemStack> ballRollback = new ArrayList<>();
                 ItemStack[] storage = player.getInventory().getStorageContents();
                 for (int i = 0; i < storage.length; i++) {
                     ItemStack stack = storage[i];
@@ -243,20 +381,90 @@ public class MenuListener implements Listener {
                     long add = parsed.coins() > Long.MAX_VALUE / stackAmount
                             ? Long.MAX_VALUE
                             : parsed.coins() * stackAmount;
-                    totalAdded = (totalAdded > Long.MAX_VALUE - add) ? Long.MAX_VALUE : totalAdded + add;
-                    ticketSlots.add(i);
+                    if (parsed.currency() == TicketService.TicketCurrency.BALL) {
+                        ballAdded = (ballAdded > Long.MAX_VALUE - add) ? Long.MAX_VALUE : ballAdded + add;
+                        ballSlots.add(i);
+                        ballRollback.add(stack.clone());
+                    } else {
+                        medalAdded = (medalAdded > Long.MAX_VALUE - add) ? Long.MAX_VALUE : medalAdded + add;
+                        medalSlots.add(i);
+                        medalRollback.add(stack.clone());
+                    }
                 }
 
-                if (totalAdded > 0L) {
-                    long nextBalance = medalService.addMedal(player.getUniqueId(), player.getName(), totalAdded);
-                    for (int slot : ticketSlots) {
+                if (medalAdded > 0L || ballAdded > 0L) {
+                    if (!inFlightPlayers.add(playerUuid)) return;
+
+                    for (int slot : medalSlots) {
                         player.getInventory().setItem(slot, null);
                     }
-                    prizeMenu.refresh();
-                    player.sendMessage(messages.get(player, "menu.prize-ticket-added",
-                            Placeholder.unparsed("amount", String.format("%,d", totalAdded)),
-                            Placeholder.unparsed("balance", String.format("%,d", nextBalance))));
-                    player.playSound(Sound.sound(Key.key("entity.experience_orb.pickup"), Sound.Source.MASTER, 1f, 1.2f));
+                    for (int slot : ballSlots) {
+                        player.getInventory().setItem(slot, null);
+                    }
+
+                    long finalMedalAdded = medalAdded;
+                    long finalBallAdded = ballAdded;
+                    CompletableFuture<DepositOutcome> medalFuture = finalMedalAdded > 0L
+                            ? medalService.addMedalAsync(playerUuid, playerName, finalMedalAdded)
+                                    .handle((bal, ex) -> new DepositOutcome(bal, ex))
+                            : CompletableFuture.completedFuture(null);
+                    CompletableFuture<DepositOutcome> ballFuture = finalBallAdded > 0L
+                            ? ballService.addBallAsync(playerUuid, playerName, finalBallAdded)
+                                    .handle((bal, ex) -> new DepositOutcome(bal, ex))
+                            : CompletableFuture.completedFuture(null);
+
+                    medalFuture.thenCombine(ballFuture, DepositBatchOutcome::new).whenComplete((batch, ignored) -> {
+                        var scheduled = player.getScheduler().run(plugin, task -> {
+                            try {
+                                if (!player.isOnline()) return;
+                                boolean anySuccess = false;
+                                long nextMedal = prizeMenu.getCachedMedalBalance();
+                                long nextBall = prizeMenu.getCachedBallBalance();
+
+                                if (batch.medal() != null) {
+                                    if (batch.medal().error() != null || batch.medal().balance() == null) {
+                                        plugin.getLogger().log(Level.WARNING, "Failed to deposit medal tickets for " + playerUuid, batch.medal().error());
+                                        for (ItemStack item : medalRollback) {
+                                            var leftovers = player.getInventory().addItem(item);
+                                            leftovers.values().forEach(drop -> player.getWorld().dropItemNaturally(player.getLocation(), drop));
+                                        }
+                                    } else {
+                                        anySuccess = true;
+                                        nextMedal = batch.medal().balance();
+                                        player.sendMessage(messages.get(player, "menu.prize-ticket-added",
+                                                Placeholder.unparsed("amount", String.format("%,d", finalMedalAdded)),
+                                                Placeholder.unparsed("balance", String.format("%,d", nextMedal))));
+                                    }
+                                }
+                                if (batch.ball() != null) {
+                                    if (batch.ball().error() != null || batch.ball().balance() == null) {
+                                        plugin.getLogger().log(Level.WARNING, "Failed to deposit ball tickets for " + playerUuid, batch.ball().error());
+                                        for (ItemStack item : ballRollback) {
+                                            var leftovers = player.getInventory().addItem(item);
+                                            leftovers.values().forEach(drop -> player.getWorld().dropItemNaturally(player.getLocation(), drop));
+                                        }
+                                    } else {
+                                        anySuccess = true;
+                                        nextBall = batch.ball().balance();
+                                        player.sendMessage(messages.get(player, "menu.prize-ball-ticket-added",
+                                                Placeholder.unparsed("amount", String.format("%,d", finalBallAdded)),
+                                                Placeholder.unparsed("balance", String.format("%,d", nextBall))));
+                                    }
+                                }
+                                if (anySuccess) {
+                                    if (player.getOpenInventory().getTopInventory().getHolder(false) == prizeMenu) {
+                                        prizeMenu.render(nextMedal, nextBall);
+                                    }
+                                    player.playSound(Sound.sound(Key.key("entity.experience_orb.pickup"), Sound.Source.MASTER, 1f, 1.2f));
+                                }
+                            } finally {
+                                inFlightPlayers.remove(playerUuid);
+                            }
+                        }, () -> inFlightPlayers.remove(playerUuid));
+                        if (scheduled == null) {
+                            inFlightPlayers.remove(playerUuid);
+                        }
+                    });
                 } else if (expiredCount > 0) {
                     player.sendMessage(messages.get(player, "menu.prize-ticket-expired"));
                     player.playSound(Sound.sound(Key.key("entity.villager.no"), Sound.Source.MASTER, 0.8f, 1.0f));
@@ -309,9 +517,17 @@ public class MenuListener implements Listener {
         if (inv.getHolder(false) instanceof ExchangeMenu exchangeMenu) {
             exchangeMenu.handleClose();
         } else if (inv.getHolder(false) instanceof PrizeMenu prizeMenu && !prizeMenu.isSwitchingPage()) {
-            long balance = medalService.getBalance(player.getUniqueId());
-            player.sendMessage(messages.get(player, "menu.prize-balance-closed",
-                    Placeholder.unparsed("balance", String.format("%,d", balance))));
+            long medalBalance = prizeMenu.getCachedMedalBalance();
+            long ballBalance = prizeMenu.getCachedBallBalance();
+            player.sendMessage(messages.get(player, "menu.prize-balance-closed-both",
+                    Placeholder.unparsed("medals", String.format("%,d", medalBalance)),
+                    Placeholder.unparsed("balls", String.format("%,d", ballBalance))));
         }
     }
+
+    private record PurchaseOutcome(boolean success, int purchasedCount, long remainingBalance) {}
+
+    private record DepositOutcome(@Nullable Long balance, @Nullable Throwable error) {}
+
+    private record DepositBatchOutcome(@Nullable DepositOutcome medal, @Nullable DepositOutcome ball) {}
 }

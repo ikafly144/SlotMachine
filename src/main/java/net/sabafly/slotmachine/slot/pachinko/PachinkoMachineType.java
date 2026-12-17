@@ -1,6 +1,9 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ikafly144
 package net.sabafly.slotmachine.slot.pachinko;
 
 import net.kyori.adventure.key.Key;
+import net.sabafly.slotmachine.config.MessageService;
 import net.sabafly.slotmachine.slot.SlotMachineEngine;
 import net.sabafly.slotmachine.slot.SlotMachineRenderer;
 import net.sabafly.slotmachine.slot.SlotMachineType;
@@ -10,13 +13,20 @@ import org.jetbrains.annotations.Nullable;
 import java.util.function.IntSupplier;
 
 public class PachinkoMachineType implements SlotMachineType {
-    public static final Key ID = Key.key("slotmachine", "pachinko");
+    public static final Key ID = Key.key("slotmachine", "wither_pachinko");
+    public static final Key LEGACY_ID = Key.key("slotmachine", "pachinko");
 
     private final IntSupplier ballsPerMedalSupplier;
+    private final @Nullable MessageService messages;
     private final PachinkoScreenRenderer renderer = new PachinkoScreenRenderer();
 
     public PachinkoMachineType(IntSupplier ballsPerMedalSupplier) {
+        this(ballsPerMedalSupplier, null);
+    }
+
+    public PachinkoMachineType(IntSupplier ballsPerMedalSupplier, @Nullable MessageService messages) {
         this.ballsPerMedalSupplier = ballsPerMedalSupplier;
+        this.messages = messages;
     }
 
     @Override
@@ -26,7 +36,7 @@ public class PachinkoMachineType implements SlotMachineType {
 
     @Override
     public String displayName() {
-        return "PACHINKO";
+        return "P WITHER BATTLE";
     }
 
     @Override
@@ -57,12 +67,18 @@ public class PachinkoMachineType implements SlotMachineType {
                 settingId,
                 state,
                 stats != null ? stats : new SlotStats(),
-                ballsPerMedalSupplier
+                ballsPerMedalSupplier,
+                messages
         );
     }
 
     @Override
     public boolean glowingFrame() {
+        return true;
+    }
+
+    @Override
+    public boolean supportsTallMode() {
         return true;
     }
 
