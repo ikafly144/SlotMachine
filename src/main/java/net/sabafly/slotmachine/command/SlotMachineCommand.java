@@ -39,6 +39,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.IntSupplier;
 import java.util.logging.Level;
 
@@ -183,13 +184,19 @@ public class SlotMachineCommand {
                                 .requires(src -> src.getSender().hasPermission(Permissions.MEDAL_LIST))
                                 .executes(ctx -> {
                                     CommandSender sender = ctx.getSource().getSender();
-                                    sender.sendMessage(messages.get(sender, "command.medal-list-header"));
-                                    for (MedalRepository.MedalAccount acc : medalService.listAll()) {
-                                        String name = acc.playerName() != null ? acc.playerName() : acc.playerUuid().toString();
-                                        sender.sendMessage(messages.get(sender, "command.medal-list-entry",
-                                                Placeholder.unparsed("player", name),
-                                                Placeholder.unparsed("amount", String.valueOf(acc.balance()))));
-                                    }
+                                    medalService.listAllAsync().thenAccept(accounts -> {
+                                        if (sender instanceof Player p && !p.isOnline()) return;
+                                        sender.sendMessage(messages.get(sender, "command.medal-list-header"));
+                                        for (MedalRepository.MedalAccount acc : accounts) {
+                                            String name = acc.playerName() != null ? acc.playerName() : acc.playerUuid().toString();
+                                            sender.sendMessage(messages.get(sender, "command.medal-list-entry",
+                                                    Placeholder.unparsed("player", name),
+                                                    Placeholder.unparsed("amount", String.valueOf(acc.balance()))));
+                                        }
+                                    }).exceptionally(ex -> {
+                                        plugin.getLogger().log(Level.WARNING, "Failed to list medal accounts", ex);
+                                        return null;
+                                    });
                                     return 1;
                                 }))
                         .then(Commands.literal("get")
@@ -233,13 +240,19 @@ public class SlotMachineCommand {
                                 .requires(src -> src.getSender().hasPermission(Permissions.BALL_LIST))
                                 .executes(ctx -> {
                                     CommandSender sender = ctx.getSource().getSender();
-                                    sender.sendMessage(messages.get(sender, "command.ball-list-header"));
-                                    for (BallRepository.BallAccount acc : ballService.listAll()) {
-                                        String name = acc.playerName() != null ? acc.playerName() : acc.playerUuid().toString();
-                                        sender.sendMessage(messages.get(sender, "command.ball-list-entry",
-                                                Placeholder.unparsed("player", name),
-                                                Placeholder.unparsed("amount", String.valueOf(acc.balance()))));
-                                    }
+                                    ballService.listAllAsync().thenAccept(accounts -> {
+                                        if (sender instanceof Player p && !p.isOnline()) return;
+                                        sender.sendMessage(messages.get(sender, "command.ball-list-header"));
+                                        for (BallRepository.BallAccount acc : accounts) {
+                                            String name = acc.playerName() != null ? acc.playerName() : acc.playerUuid().toString();
+                                            sender.sendMessage(messages.get(sender, "command.ball-list-entry",
+                                                    Placeholder.unparsed("player", name),
+                                                    Placeholder.unparsed("amount", String.valueOf(acc.balance()))));
+                                        }
+                                    }).exceptionally(ex -> {
+                                        plugin.getLogger().log(Level.WARNING, "Failed to list ball accounts", ex);
+                                        return null;
+                                    });
                                     return 1;
                                 }))
                         .then(Commands.literal("get")
@@ -417,10 +430,7 @@ public class SlotMachineCommand {
     }
 
     private void openPrizeMenu(Player player) {
-        player.getScheduler().run(plugin, task -> {
-            PrizeMenu menu = new PrizeMenu(plugin, player, 1, medalService, ballService, prizeService, ticketService, messages, ballsPerMedalSupplier.getAsInt());
-            player.openInventory(menu.getInventory());
-        }, null);
+        PrizeMenu.openAsync(plugin, player, 1, medalService, ballService, prizeService, ticketService, messages, ballsPerMedalSupplier.getAsInt());
     }
 
     private void openExchangeMenu(Player player) {
@@ -435,15 +445,23 @@ public class SlotMachineCommand {
     private int executeMedalGet(CommandContext<CommandSourceStack> ctx) {
         CommandSender sender = ctx.getSource().getSender();
         String targetName = StringArgumentType.getString(ctx, "player");
-        ResolvedPlayer target = resolvePlayer(targetName);
-        if (target == null) {
-            sender.sendMessage(messages.get(sender, "command.player-not-found", Placeholder.unparsed("player", targetName)));
-            return 0;
-        }
-        long balance = medalService.getBalance(target.uuid());
-        sender.sendMessage(messages.get(sender, "command.medal-get",
-                Placeholder.unparsed("player", target.name()),
-                Placeholder.unparsed("amount", String.valueOf(balance))));
+        resolvePlayerAsync(targetName).thenCompose(target -> {
+            if (target == null) {
+                if (!(sender instanceof Player p) || p.isOnline()) {
+                    sender.sendMessage(messages.get(sender, "command.player-not-found", Placeholder.unparsed("player", targetName)));
+                }
+                return CompletableFuture.completedFuture(null);
+            }
+            return medalService.getBalanceAsync(target.uuid()).thenAccept(balance -> {
+                if (sender instanceof Player p && !p.isOnline()) return;
+                sender.sendMessage(messages.get(sender, "command.medal-get",
+                        Placeholder.unparsed("player", target.name()),
+                        Placeholder.unparsed("amount", String.valueOf(balance))));
+            });
+        }).exceptionally(ex -> {
+            plugin.getLogger().log(Level.WARNING, "Failed to get medal balance for " + targetName, ex);
+            return null;
+        });
         return 1;
     }
 
@@ -451,48 +469,62 @@ public class SlotMachineCommand {
         CommandSender sender = ctx.getSource().getSender();
         String targetName = StringArgumentType.getString(ctx, "player");
         long amount = LongArgumentType.getLong(ctx, "amount");
-        ResolvedPlayer target = resolvePlayer(targetName);
-        if (target == null) {
-            sender.sendMessage(messages.get(sender, "command.player-not-found", Placeholder.unparsed("player", targetName)));
-            return 0;
-        }
-        switch (op) {
-            case ADD -> {
-                long next = medalService.addMedal(target.uuid(), target.name(), amount);
-                sender.sendMessage(messages.get(sender, "command.medal-added",
-                        Placeholder.unparsed("player", target.name()),
-                        Placeholder.unparsed("amount", String.valueOf(amount)),
-                        Placeholder.unparsed("balance", String.valueOf(next))));
+        resolvePlayerAsync(targetName).thenCompose(target -> {
+            if (target == null) {
+                if (!(sender instanceof Player p) || p.isOnline()) {
+                    sender.sendMessage(messages.get(sender, "command.player-not-found", Placeholder.unparsed("player", targetName)));
+                }
+                return CompletableFuture.completedFuture(null);
             }
-            case REMOVE -> {
-                long next = medalService.removeMedal(target.uuid(), target.name(), amount);
-                sender.sendMessage(messages.get(sender, "command.medal-removed",
-                        Placeholder.unparsed("player", target.name()),
-                        Placeholder.unparsed("amount", String.valueOf(amount)),
-                        Placeholder.unparsed("balance", String.valueOf(next))));
-            }
-            case SET -> {
-                medalService.setMedal(target.uuid(), target.name(), amount);
-                sender.sendMessage(messages.get(sender, "command.medal-set",
-                        Placeholder.unparsed("player", target.name()),
-                        Placeholder.unparsed("amount", String.valueOf(amount))));
-            }
-        }
+            return switch (op) {
+                case ADD -> medalService.addMedalAsync(target.uuid(), target.name(), amount).thenAccept(next -> {
+                    if (sender instanceof Player p && !p.isOnline()) return;
+                    sender.sendMessage(messages.get(sender, "command.medal-added",
+                            Placeholder.unparsed("player", target.name()),
+                            Placeholder.unparsed("amount", String.valueOf(amount)),
+                            Placeholder.unparsed("balance", String.valueOf(next))));
+                });
+                case REMOVE -> medalService.removeMedalAsync(target.uuid(), target.name(), amount).thenAccept(next -> {
+                    if (sender instanceof Player p && !p.isOnline()) return;
+                    sender.sendMessage(messages.get(sender, "command.medal-removed",
+                            Placeholder.unparsed("player", target.name()),
+                            Placeholder.unparsed("amount", String.valueOf(amount)),
+                            Placeholder.unparsed("balance", String.valueOf(next))));
+                });
+                case SET -> medalService.setMedalAsync(target.uuid(), target.name(), amount).thenRun(() -> {
+                    if (sender instanceof Player p && !p.isOnline()) return;
+                    sender.sendMessage(messages.get(sender, "command.medal-set",
+                            Placeholder.unparsed("player", target.name()),
+                            Placeholder.unparsed("amount", String.valueOf(amount))));
+                });
+            };
+        }).exceptionally(ex -> {
+            plugin.getLogger().log(Level.WARNING, "Failed to modify medal balance for " + targetName, ex);
+            return null;
+        });
         return 1;
     }
 
     private int executeBallGet(CommandContext<CommandSourceStack> ctx) {
         CommandSender sender = ctx.getSource().getSender();
         String targetName = StringArgumentType.getString(ctx, "player");
-        ResolvedPlayer target = resolvePlayer(targetName);
-        if (target == null) {
-            sender.sendMessage(messages.get(sender, "command.player-not-found", Placeholder.unparsed("player", targetName)));
-            return 0;
-        }
-        long balance = ballService.getBalance(target.uuid());
-        sender.sendMessage(messages.get(sender, "command.ball-get",
-                Placeholder.unparsed("player", target.name()),
-                Placeholder.unparsed("amount", String.valueOf(balance))));
+        resolvePlayerAsync(targetName).thenCompose(target -> {
+            if (target == null) {
+                if (!(sender instanceof Player p) || p.isOnline()) {
+                    sender.sendMessage(messages.get(sender, "command.player-not-found", Placeholder.unparsed("player", targetName)));
+                }
+                return CompletableFuture.completedFuture(null);
+            }
+            return ballService.getBalanceAsync(target.uuid()).thenAccept(balance -> {
+                if (sender instanceof Player p && !p.isOnline()) return;
+                sender.sendMessage(messages.get(sender, "command.ball-get",
+                        Placeholder.unparsed("player", target.name()),
+                        Placeholder.unparsed("amount", String.valueOf(balance))));
+            });
+        }).exceptionally(ex -> {
+            plugin.getLogger().log(Level.WARNING, "Failed to get ball balance for " + targetName, ex);
+            return null;
+        });
         return 1;
     }
 
@@ -500,60 +532,74 @@ public class SlotMachineCommand {
         CommandSender sender = ctx.getSource().getSender();
         String targetName = StringArgumentType.getString(ctx, "player");
         long amount = LongArgumentType.getLong(ctx, "amount");
-        ResolvedPlayer target = resolvePlayer(targetName);
-        if (target == null) {
-            sender.sendMessage(messages.get(sender, "command.player-not-found", Placeholder.unparsed("player", targetName)));
-            return 0;
-        }
-        switch (op) {
-            case ADD -> {
-                long next = ballService.addBall(target.uuid(), target.name(), amount);
-                sender.sendMessage(messages.get(sender, "command.ball-added",
-                        Placeholder.unparsed("player", target.name()),
-                        Placeholder.unparsed("amount", String.valueOf(amount)),
-                        Placeholder.unparsed("balance", String.valueOf(next))));
+        resolvePlayerAsync(targetName).thenCompose(target -> {
+            if (target == null) {
+                if (!(sender instanceof Player p) || p.isOnline()) {
+                    sender.sendMessage(messages.get(sender, "command.player-not-found", Placeholder.unparsed("player", targetName)));
+                }
+                return CompletableFuture.completedFuture(null);
             }
-            case REMOVE -> {
-                long next = ballService.removeBall(target.uuid(), target.name(), amount);
-                sender.sendMessage(messages.get(sender, "command.ball-removed",
-                        Placeholder.unparsed("player", target.name()),
-                        Placeholder.unparsed("amount", String.valueOf(amount)),
-                        Placeholder.unparsed("balance", String.valueOf(next))));
-            }
-            case SET -> {
-                ballService.setBall(target.uuid(), target.name(), amount);
-                sender.sendMessage(messages.get(sender, "command.ball-set",
-                        Placeholder.unparsed("player", target.name()),
-                        Placeholder.unparsed("amount", String.valueOf(amount))));
-            }
-        }
+            return switch (op) {
+                case ADD -> ballService.addBallAsync(target.uuid(), target.name(), amount).thenAccept(next -> {
+                    if (sender instanceof Player p && !p.isOnline()) return;
+                    sender.sendMessage(messages.get(sender, "command.ball-added",
+                            Placeholder.unparsed("player", target.name()),
+                            Placeholder.unparsed("amount", String.valueOf(amount)),
+                            Placeholder.unparsed("balance", String.valueOf(next))));
+                });
+                case REMOVE -> ballService.removeBallAsync(target.uuid(), target.name(), amount).thenAccept(next -> {
+                    if (sender instanceof Player p && !p.isOnline()) return;
+                    sender.sendMessage(messages.get(sender, "command.ball-removed",
+                            Placeholder.unparsed("player", target.name()),
+                            Placeholder.unparsed("amount", String.valueOf(amount)),
+                            Placeholder.unparsed("balance", String.valueOf(next))));
+                });
+                case SET -> ballService.setBallAsync(target.uuid(), target.name(), amount).thenRun(() -> {
+                    if (sender instanceof Player p && !p.isOnline()) return;
+                    sender.sendMessage(messages.get(sender, "command.ball-set",
+                            Placeholder.unparsed("player", target.name()),
+                            Placeholder.unparsed("amount", String.valueOf(amount))));
+                });
+            };
+        }).exceptionally(ex -> {
+            plugin.getLogger().log(Level.WARNING, "Failed to modify ball balance for " + targetName, ex);
+            return null;
+        });
         return 1;
     }
 
-    private ResolvedPlayer resolvePlayer(String nameOrUuid) {
+    private CompletableFuture<@Nullable ResolvedPlayer> resolvePlayerAsync(String nameOrUuid) {
         Player online = Bukkit.getPlayerExact(nameOrUuid);
         if (online != null) {
-            return new ResolvedPlayer(online.getUniqueId(), online.getName());
+            return CompletableFuture.completedFuture(new ResolvedPlayer(online.getUniqueId(), online.getName()));
         }
-        var cached = medalService.findByName(nameOrUuid);
-        if (cached.isPresent()) {
-            return new ResolvedPlayer(cached.get().playerUuid(), cached.get().playerName() != null ? cached.get().playerName() : nameOrUuid);
-        }
-        var cachedBall = ballService.findByName(nameOrUuid);
-        if (cachedBall.isPresent()) {
-            return new ResolvedPlayer(cachedBall.get().playerUuid(), cachedBall.get().playerName() != null ? cachedBall.get().playerName() : nameOrUuid);
-        }
-        try {
-            UUID uuid = UUID.fromString(nameOrUuid);
-            OfflinePlayer off = Bukkit.getOfflinePlayer(uuid);
-            return new ResolvedPlayer(uuid, off.getName() != null ? off.getName() : nameOrUuid);
-        } catch (IllegalArgumentException ignored) {
-        }
-        OfflinePlayer offline = Bukkit.getOfflinePlayerIfCached(nameOrUuid);
-        if (offline != null) {
-            return new ResolvedPlayer(offline.getUniqueId(), offline.getName() != null ? offline.getName() : nameOrUuid);
-        }
-        return null;
+        return medalService.findByNameAsync(nameOrUuid).thenCompose(cached -> {
+            if (cached.isPresent()) {
+                return CompletableFuture.completedFuture(new ResolvedPlayer(
+                        cached.get().playerUuid(),
+                        cached.get().playerName() != null ? cached.get().playerName() : nameOrUuid
+                ));
+            }
+            return ballService.findByNameAsync(nameOrUuid).thenApply(cachedBall -> {
+                if (cachedBall.isPresent()) {
+                    return new ResolvedPlayer(
+                            cachedBall.get().playerUuid(),
+                            cachedBall.get().playerName() != null ? cachedBall.get().playerName() : nameOrUuid
+                    );
+                }
+                try {
+                    UUID uuid = UUID.fromString(nameOrUuid);
+                    OfflinePlayer off = Bukkit.getOfflinePlayer(uuid);
+                    return new ResolvedPlayer(uuid, off.getName() != null ? off.getName() : nameOrUuid);
+                } catch (IllegalArgumentException ignored) {
+                }
+                OfflinePlayer offline = Bukkit.getOfflinePlayerIfCached(nameOrUuid);
+                if (offline != null) {
+                    return new ResolvedPlayer(offline.getUniqueId(), offline.getName() != null ? offline.getName() : nameOrUuid);
+                }
+                return null;
+            });
+        });
     }
 
     private record ResolvedPlayer(UUID uuid, String name) {}
