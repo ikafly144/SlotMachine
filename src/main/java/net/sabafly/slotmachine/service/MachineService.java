@@ -12,6 +12,7 @@ import net.sabafly.slotmachine.Permissions;
 import net.sabafly.slotmachine.config.MessageService;
 import net.sabafly.slotmachine.config.PluginConfig;
 import net.sabafly.slotmachine.database.MachineRepository;
+import net.sabafly.slotmachine.packet.RenderScratch;
 import net.sabafly.slotmachine.packet.VirtualScreen;
 import net.sabafly.slotmachine.packet.VirtualScreenManager;
 import net.sabafly.slotmachine.packet.VirtualSeatManager;
@@ -77,6 +78,10 @@ public class MachineService {
         private volatile boolean chartExpanded = false;
         private volatile boolean destroyed = false;
         private volatile boolean unloaded = false;
+        private boolean hasMainRenderFingerprint = false;
+        private long lastMainRenderFingerprint = 0L;
+        private boolean hasTopRenderFingerprint = false;
+        private long lastTopRenderFingerprint = 0L;
 
         public ManagedMachine(UUID id, SlotMachineType type, SlotMachineEngine engine, VirtualScreen screen) {
             this.id = id;
@@ -107,6 +112,7 @@ public class MachineService {
 
         public void setTopScreen(@Nullable VirtualScreen topScreen) {
             this.topScreen = topScreen;
+            this.hasTopRenderFingerprint = false;
         }
 
         public boolean isTopScreen(VirtualScreen candidate) {
@@ -949,6 +955,7 @@ public class MachineService {
             screenManager.refreshPlayerPoses();
         }
 
+        RenderScratch scratch = RenderScratch.current();
         for (ManagedMachine machine : machines.values()) {
             if (machine.destroyed || machine.unloaded) {
                 continue;
@@ -977,14 +984,7 @@ public class MachineService {
                 if (fullRate || tick % 20 == 0) {
                     screen.updateTray(engine.getTray());
                     screen.updateOverlay(engine.getOverlayLines(tick), engine.getOverlayItems(tick), engine.getOverlayMobs(tick));
-                    byte[] bytes = machine.type().renderer().render(engine, tick, machine.lastClickX, machine.lastClickY);
-                    if (viewedByPlayer) {
-                        screen.updateBytes(bytes, viewingPlayers);
-                    } else {
-                        // Nobody is currently looking at the screen: update internal buffer and mark viewers stale
-                        // so zero map packets are sent until a player turns back toward the machine.
-                        screen.updateBytes(bytes, Collections.emptySet());
-                    }
+                    renderMainScreenIfDirty(machine, tick, now, viewedByPlayer ? viewingPlayers : Collections.emptySet(), scratch);
                 }
             }
 
@@ -992,14 +992,14 @@ public class MachineService {
                 Set<UUID> topViewers = screenManager.getViewingPlayers(topScreen, seatedPlayerId);
                 boolean topViewed = !topViewers.isEmpty();
                 if (recentlyActive || topViewed || tick % 20 == 0) {
-                    byte[] topBytes = dataCounterRenderer.render(machine.type(), engine, tick, machine.chartPage(), machine.isChartExpanded());
-                    topScreen.updateBytes(topBytes, topViewed ? topViewers : Collections.emptySet());
+                    renderTopScreenIfDirty(machine, dataCounterRenderer, tick, topViewed ? topViewers : Collections.emptySet(), scratch);
                 }
             }
         }
     }
 
     private void tickHighFrameRateSubFrame(long logicTick, long now) {
+        RenderScratch scratch = RenderScratch.current();
         for (ManagedMachine machine : machines.values()) {
             if (machine.destroyed || machine.unloaded) {
                 continue;
@@ -1020,9 +1020,76 @@ public class MachineService {
             if (viewingPlayers.isEmpty()) {
                 continue;
             }
-            byte[] bytes = machine.type().renderer().render(engine, logicTick, machine.lastClickX, machine.lastClickY);
-            screen.updateBytes(bytes, viewingPlayers);
+            renderMainScreenIfDirty(machine, logicTick, now, viewingPlayers, scratch);
         }
+    }
+
+    /**
+     * Renders the machine's main screen into {@code scratch} only when its visual-state fingerprint
+     * has changed since the last render. When unchanged, flushes any stale viewers that are now looking.
+     *
+     * @return {@code true} if the renderer was invoked, {@code false} if skipped via dirty-gating.
+     */
+    public static boolean renderMainScreenIfDirty(
+            ManagedMachine machine,
+            long tick,
+            long nowMs,
+            Set<UUID> activeRecipients,
+            RenderScratch scratch
+    ) {
+        SlotMachineEngine engine = machine.engine();
+        VirtualScreen screen = machine.screen();
+        if (engine.supportsRenderFingerprint()) {
+            long fp = engine.computeRenderFingerprint(tick, nowMs, machine.lastClickX, machine.lastClickY);
+            if (machine.hasMainRenderFingerprint && machine.lastMainRenderFingerprint == fp) {
+                if (!activeRecipients.isEmpty() && screen.hasStaleViewers()) {
+                    screen.syncStaleViewers(activeRecipients);
+                }
+                return false;
+            }
+            byte[] bytes = machine.type().renderer().renderInto(engine, tick, machine.lastClickX, machine.lastClickY, scratch);
+            machine.lastMainRenderFingerprint = fp;
+            machine.hasMainRenderFingerprint = true;
+            screen.updateBytes(bytes, activeRecipients);
+            return true;
+        }
+        byte[] bytes = machine.type().renderer().renderInto(engine, tick, machine.lastClickX, machine.lastClickY, scratch);
+        screen.updateBytes(bytes, activeRecipients);
+        return true;
+    }
+
+    /**
+     * Renders the machine's upper data counter screen into {@code scratch} only when its visual-state
+     * fingerprint has changed since the last render. When unchanged, flushes any stale viewers that are now looking.
+     *
+     * @return {@code true} if the renderer was invoked, {@code false} if skipped via dirty-gating.
+     */
+    public static boolean renderTopScreenIfDirty(
+            ManagedMachine machine,
+            DataCounterRenderer dataCounterRenderer,
+            long tick,
+            Set<UUID> activeRecipients,
+            RenderScratch scratch
+    ) {
+        VirtualScreen topScreen = machine.topScreen();
+        if (topScreen == null) {
+            return false;
+        }
+        SlotMachineEngine engine = machine.engine();
+        long topFp = dataCounterRenderer.computeFingerprint(
+                machine.type(), engine, tick, machine.chartPage(), machine.isChartExpanded());
+        if (machine.hasTopRenderFingerprint && machine.lastTopRenderFingerprint == topFp) {
+            if (!activeRecipients.isEmpty() && topScreen.hasStaleViewers()) {
+                topScreen.syncStaleViewers(activeRecipients);
+            }
+            return false;
+        }
+        byte[] topBytes = dataCounterRenderer.renderInto(
+                machine.type(), engine, tick, machine.chartPage(), machine.isChartExpanded(), scratch);
+        machine.lastTopRenderFingerprint = topFp;
+        machine.hasTopRenderFingerprint = true;
+        topScreen.updateBytes(topBytes, activeRecipients);
+        return true;
     }
 
     public void handleSeatInput(Player player, UUID machineId, boolean forward, boolean backward, boolean left, boolean right, boolean jump, boolean shift) {

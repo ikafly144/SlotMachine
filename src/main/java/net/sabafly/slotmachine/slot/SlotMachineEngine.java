@@ -38,6 +38,29 @@ public interface SlotMachineEngine {
 
     SlotStats getStatsSnapshot();
 
+    /**
+     * Returns a 64-bit fingerprint of all rendered statistics without allocating a {@link SlotStats} copy.
+     */
+    default long getStatsFingerprint() {
+        return getStatsSnapshot().visualFingerprint();
+    }
+
+    /**
+     * Returns whether this engine implements a deterministic visual-state fingerprint
+     * via {@link #computeRenderFingerprint(long, long, int, int)}.
+     */
+    default boolean supportsRenderFingerprint() {
+        return false;
+    }
+
+    /**
+     * Computes a 64-bit fingerprint of all state and time-based visual phases that affect
+     * rendering at {@code tick}, {@code nowMs}, and debug click coordinates {@code (lastClickX, lastClickY)}.
+     */
+    default long computeRenderFingerprint(long tick, long nowMs, int lastClickX, int lastClickY) {
+        return tick;
+    }
+
     default long getGamesSinceLastBonus() {
         return 0L;
     }

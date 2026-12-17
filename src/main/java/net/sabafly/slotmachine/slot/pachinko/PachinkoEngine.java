@@ -651,6 +651,77 @@ public class PachinkoEngine implements SlotMachineEngine {
         return stats.copy();
     }
 
+    @Override
+    public synchronized long getStatsFingerprint() {
+        return stats.visualFingerprint();
+    }
+
+    @Override
+    public boolean supportsRenderFingerprint() {
+        return true;
+    }
+
+    @Override
+    public synchronized long computeRenderFingerprint(long tick, long nowMs, int lastClickX, int lastClickY) {
+        long h = 0x9E3779B97F4A7C15L;
+        h = mixFp(h, settingId);
+        h = mixFp(h, isDenchuOpen() ? 1L : 0L);
+        h = mixFp(h, isAttackerOpen() ? 1L : 0L);
+        h = mixFp(h, state.mode.ordinal());
+        h = mixFp(h, state.phase.ordinal());
+        h = mixFp(h, state.phaseTicks);
+        h = mixFp(h, state.stRemaining);
+        h = mixFp(h, state.rushStreak);
+        h = mixFp(h, state.shootLane.ordinal());
+        h = mixFp(h, state.shooting ? 1L : 0L);
+        h = mixFp(h, state.leftShootWarningTicks);
+        h = mixFp(h, state.rightShootGuideTicks);
+        h = mixFp(h, state.pushFlashTicks);
+        h = mixFp(h, state.playerHp);
+        h = mixFp(h, state.witherHp);
+        h = mixFp(h, state.damageFlashTicks);
+        h = mixFp(h, state.currentWeapon.ordinal());
+        h = mixFp(h, state.currentCutIn.ordinal());
+        h = mixFp(h, state.hesoReserves.size());
+        h = mixFp(h, state.denchuReserves.size());
+        for (int i = 0; i < 3; i++) {
+            h = mixFp(h, state.displayDigits[i]);
+            h = mixFp(h, Double.doubleToRawLongBits(state.reelOffset[i]));
+        }
+        List<PachinkoBall> balls = animator.getBalls();
+        h = mixFp(h, balls.size());
+        for (int i = 0; i < balls.size(); i++) {
+            PachinkoBall b = balls.get(i);
+            h = mixFp(h, Math.round(b.x));
+            h = mixFp(h, Math.round(b.y));
+        }
+        // Windmill rotates continuously whenever board art is visible (not in silent blackout)
+        if (state.phase != PachinkoState.Phase.BLACKOUT || state.phaseTicks >= 38) {
+            h = mixFp(h, tick % 36L);
+        }
+        // Any active non-idle phase or warning/tension state may animate with tick
+        if (state.phase != PachinkoState.Phase.IDLE
+                || state.leftShootWarningTicks > 0
+                || isAttackerOpen()
+                || (state.mode == PachinkoState.Mode.ST && state.stRemaining > 0 && state.stRemaining <= PachinkoSpec.ST_LAST_TENSION_SPINS)) {
+            h = mixFp(h, tick);
+        }
+        h = mixFp(h, debug ? 1L : 0L);
+        if (debug) {
+            h = mixFp(h, tick);
+            h = mixFp(h, lastClickX);
+            h = mixFp(h, lastClickY);
+            h = mixFp(h, state.coin);
+            h = mixFp(h, state.tray);
+        }
+        return h;
+    }
+
+    private static long mixFp(long h, long value) {
+        h ^= value + 0x9E3779B97F4A7C15L + (h << 6) + (h >>> 2);
+        return h;
+    }
+
     private long currentHeldMedals() {
         return state.coin + state.tray + state.payOut + animator.activeBallCount();
     }

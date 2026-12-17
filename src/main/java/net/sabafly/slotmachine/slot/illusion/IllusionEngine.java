@@ -1035,6 +1035,84 @@ public class IllusionEngine implements SlotMachineEngine {
     }
 
     @Override
+    public synchronized long getStatsFingerprint() {
+        return stats.visualFingerprint();
+    }
+
+    @Override
+    public boolean supportsRenderFingerprint() {
+        return true;
+    }
+
+    @Override
+    public synchronized long computeRenderFingerprint(long tick, long nowMs, int lastClickX, int lastClickY) {
+        long h = 0x9E3779B97F4A7C15L;
+        h = mixFp(h, variant.ordinal());
+        h = mixFp(h, status.ordinal());
+        h = mixFp(h, getDisplayBet());
+        h = mixFp(h, getMaxBet());
+        h = mixFp(h, ram.currentBet);
+        h = mixFp(h, ram.coin);
+        h = mixFp(h, ram.tray);
+        h = mixFp(h, ram.payOut);
+        h = mixFp(h, ram.bonusCoinCount);
+        h = mixFp(h, ram.bonusFlag != null ? ram.bonusFlag.ordinal() + 1 : 0);
+        h = mixFp(h, ram.bonusAnnounced ? 1L : 0L);
+        h = mixFp(h, ram.replay ? 1L : 0L);
+        IllusionPremiumEffect premium = ram.premiumEffect != null ? ram.premiumEffect : IllusionPremiumEffect.NONE;
+        h = mixFp(h, premium.ordinal());
+
+        // Time-based lamp & blink parities
+        if (ram.replay) {
+            h = mixFp(h, (tick / 4L) & 1L);
+        }
+        if (ram.bonusAnnounced) {
+            if (variant == IllusionVariant.MY_ILLUSION_V) {
+                if (premium == IllusionPremiumEffect.MY_RAINBOW) {
+                    h = mixFp(h, (tick / 3L) % 5L);
+                } else if (premium == IllusionPremiumEffect.MY_STEP_UP) {
+                    h = mixFp(h, (tick / 6L) % 3L);
+                }
+            } else if (variant == IllusionVariant.FUNKY_ILLUSION_2) {
+                h = mixFp(h, (tick / 2L) & 1L);
+            }
+        }
+
+        boolean highlightActive = highlightFlag != null && highlightLine != null;
+        h = mixFp(h, highlightFlag != null ? highlightFlag.ordinal() + 1 : 0);
+        h = mixFp(h, highlightLine != null ? highlightLine.ordinal() + 1 : 0);
+        if (highlightActive && status != SlotStatus.WAITING) {
+            h = mixFp(h, (tick / 5L) & 1L);
+        }
+
+        for (Reel reel : reels) {
+            boolean running = reel.isRunning();
+            int pixelOffset = running
+                    ? Math.min(IllusionScreenRenderer.REEL_STRIDE - 1,
+                            Math.max(0, (int) Math.round(reel.getFraction() * IllusionScreenRenderer.REEL_STRIDE)))
+                    : reel.getBoundPixelOffset(nowMs);
+            h = mixFp(h, running ? 1L : 0L);
+            h = mixFp(h, reel.getCount());
+            h = mixFp(h, pixelOffset);
+        }
+
+        h = mixFp(h, debug ? 1L : 0L);
+        if (debug) {
+            h = mixFp(h, tick);
+            h = mixFp(h, lastClickX);
+            h = mixFp(h, lastClickY);
+            h = mixFp(h, ram.gameCount);
+            h = mixFp(h, ram.estOutcome != null ? ram.estOutcome.flag().ordinal() + 1 : 0);
+        }
+        return h;
+    }
+
+    private static long mixFp(long h, long value) {
+        h ^= value + 0x9E3779B97F4A7C15L + (h << 6) + (h >>> 2);
+        return h;
+    }
+
+    @Override
     public synchronized long getGamesSinceLastBonus() {
         return ram.gamesSinceLastBonus;
     }

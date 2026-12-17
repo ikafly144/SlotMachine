@@ -8,12 +8,16 @@ import javax.imageio.ImageIO;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Graphics2D;
+import java.awt.Polygon;
+import java.awt.RenderingHints;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Arc2D;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Shared realistic pachinko board art helper used by both PachinkoScreenRenderer and MiningPachinkoRenderer.
@@ -34,6 +38,18 @@ public final class PachinkoBoardArt {
     private static final Color BALL_BODY = new Color(0xCB, 0xD5, 0xE1);
     private static final Color BALL_SHINE = Color.WHITE;
     private static final Color BALL_SHADE = new Color(0x64, 0x74, 0x8B);
+    private static final Color HESO_FALLBACK = new Color(0xE1, 0x1D, 0x48);
+    private static final Color ATTACKER_FLASH = new Color(0xFF, 0xFF, 0xCC, 130);
+
+    private static final BasicStroke STROKE_2 = new BasicStroke(2f);
+    private static final BasicStroke STROKE_1 = new BasicStroke(1f);
+
+    private static final Arc2D.Double OUTER_RAIL_SHADOW_ARC = new Arc2D.Double(5, 9, 102, 62, 0, 180, Arc2D.OPEN);
+    private static final Arc2D.Double OUTER_RAIL_METAL_ARC = new Arc2D.Double(4, 8, 104, 62, 0, 180, Arc2D.OPEN);
+    private static final Arc2D.Double OUTER_RAIL_HIGHLIGHT_ARC = new Arc2D.Double(5, 9, 102, 60, 20, 140, Arc2D.OPEN);
+
+    private static final Map<Long, Polygon> STAGE_POLYGON_CACHE = new ConcurrentHashMap<>();
+    private static final Map<Integer, BufferedImage> NAIL_LAYER_CACHE = new ConcurrentHashMap<>();
 
     private static final @Nullable BufferedImage HESO_IMG = loadSprite("/assets/pachinko/common/heso.png");
     private static final @Nullable BufferedImage DENCHU_CLOSED_IMG = loadSprite("/assets/pachinko/common/denchu_closed.png");
@@ -70,17 +86,17 @@ public final class PachinkoBoardArt {
      */
     public static void drawTranslucentRailsAndStage(Graphics2D g, int lcdX, int lcdY, int lcdW, int lcdH, long tick) {
         // 1. Outer rail: left shooter channel + upper semicircular arch
-        g.setStroke(new BasicStroke(2f));
+        g.setStroke(STROKE_2);
         g.setColor(RAIL_SHADOW);
         g.drawLine(5, 118, 5, 40);
-        g.draw(new Arc2D.Double(5, 9, 102, 62, 0, 180, Arc2D.OPEN));
+        g.draw(OUTER_RAIL_SHADOW_ARC);
 
-        g.setStroke(new BasicStroke(1f));
+        g.setStroke(STROKE_1);
         g.setColor(RAIL_METAL);
         g.drawLine(4, 118, 4, 40);
-        g.draw(new Arc2D.Double(4, 8, 104, 62, 0, 180, Arc2D.OPEN));
+        g.draw(OUTER_RAIL_METAL_ARC);
         g.setColor(RAIL_HIGHLIGHT);
-        g.draw(new Arc2D.Double(5, 9, 102, 60, 20, 140, Arc2D.OPEN));
+        g.draw(OUTER_RAIL_HIGHLIGHT_ARC);
 
         // 2. Inner rail (shooter channel divider + foul-return lip at top-left)
         g.setColor(RAIL_METAL);
@@ -90,13 +106,11 @@ public final class PachinkoBoardArt {
         g.drawLine(11, 118, 11, 43);
 
         // 3. Translucent under-LCD stage with center guide dip
-        int sy = lcdY + lcdH + 1;
-        int[] sx = {lcdX + 8, lcdX + lcdW - 8, lcdX + lcdW - 14, lcdX + lcdW / 2 + 5, lcdX + lcdW / 2 - 5, lcdX + 14};
-        int[] syPts = {sy, sy, sy + 5, sy + 7, sy + 7, sy + 5};
+        Polygon stagePoly = stagePolygonFor(lcdX, lcdY, lcdW, lcdH);
         g.setColor(STAGE_FILL);
-        g.fillPolygon(sx, syPts, sx.length);
+        g.fillPolygon(stagePoly);
         g.setColor(STAGE_EDGE);
-        g.drawPolygon(sx, syPts, sx.length);
+        g.drawPolygon(stagePoly);
 
         // 4. Translucent rotating left windmill at (18, 68)
         if (WINDMILL_IMG != null) {
@@ -108,6 +122,19 @@ public final class PachinkoBoardArt {
         }
     }
 
+    private static Polygon stagePolygonFor(int lcdX, int lcdY, int lcdW, int lcdH) {
+        long key = ((long) (lcdX & 0xFFFF) << 48)
+                | ((long) (lcdY & 0xFFFF) << 32)
+                | ((long) (lcdW & 0xFFFF) << 16)
+                | (lcdH & 0xFFFFL);
+        return STAGE_POLYGON_CACHE.computeIfAbsent(key, ignored -> {
+            int sy = lcdY + lcdH + 1;
+            int[] sx = {lcdX + 8, lcdX + lcdW - 8, lcdX + lcdW - 14, lcdX + lcdW / 2 + 5, lcdX + lcdW / 2 - 5, lcdX + 14};
+            int[] syPts = {sy, sy, sy + 5, sy + 7, sy + 7, sy + 5};
+            return new Polygon(sx, syPts, sx.length);
+        });
+    }
+
     /**
      * Draws sprite-based Heso, Denchu (closed/open), and Attacker (closed/open) at 2x2 ball scale.
      */
@@ -117,7 +144,7 @@ public final class PachinkoBoardArt {
         if (HESO_IMG != null) {
             g.drawImage(HESO_IMG, (int) heso.x(), (int) heso.y(), null);
         } else {
-            g.setColor(new Color(0xE1, 0x1D, 0x48));
+            g.setColor(HESO_FALLBACK);
             g.fillRect((int) heso.x(), (int) heso.y(), (int) heso.width(), (int) heso.height());
         }
 
@@ -138,24 +165,36 @@ public final class PachinkoBoardArt {
             int ay = (int) att.y() - (attImg.getHeight() - (int) att.height()) / 2;
             g.drawImage(attImg, ax, ay, null);
             if (attackerOpen && ((tick / 2) % 2 == 0)) {
-                g.setColor(new Color(0xFF, 0xFF, 0xCC, 130));
+                g.setColor(ATTACKER_FLASH);
                 g.drawRect(ax, ay, attImg.getWidth() - 1, attImg.getHeight() - 1);
             }
         }
     }
 
     /**
-     * Draws delicate 1x1 brass pin nails with a 1px drop shadow suited for 2x2px balls.
+     * Draws delicate 1x1 brass pin nails with a 1px drop shadow suited for 2x2px balls,
+     * using a cached per-setting 128x128 layer image.
      */
     public static void drawNails(Graphics2D g, int settingId) {
-        for (PachinkoBallAnimator.Nail n : PachinkoBallAnimator.nailsForSetting(settingId)) {
-            int nx = (int) Math.round(n.x());
-            int ny = (int) Math.round(n.y());
-            g.setColor(NAIL_SHADOW);
-            g.fillRect(nx + 1, ny + 1, 1, 1);
-            g.setColor(n.isInochi() ? INOCHI_HEAD : NAIL_HEAD);
-            g.fillRect(nx, ny, 1, 1);
-        }
+        g.drawImage(nailLayerForSetting(settingId), 0, 0, null);
+    }
+
+    private static BufferedImage nailLayerForSetting(int settingId) {
+        return NAIL_LAYER_CACHE.computeIfAbsent(settingId, id -> {
+            BufferedImage layer = new BufferedImage(128, 128, BufferedImage.TYPE_INT_ARGB);
+            Graphics2D ng = layer.createGraphics();
+            ng.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
+            for (PachinkoBallAnimator.Nail n : PachinkoBallAnimator.nailsForSetting(id)) {
+                int nx = (int) Math.round(n.x());
+                int ny = (int) Math.round(n.y());
+                ng.setColor(NAIL_SHADOW);
+                ng.fillRect(nx + 1, ny + 1, 1, 1);
+                ng.setColor(n.isInochi() ? INOCHI_HEAD : NAIL_HEAD);
+                ng.fillRect(nx, ny, 1, 1);
+            }
+            ng.dispose();
+            return layer;
+        });
     }
 
     /**

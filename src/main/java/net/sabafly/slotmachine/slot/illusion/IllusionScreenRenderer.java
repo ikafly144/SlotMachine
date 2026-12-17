@@ -3,6 +3,7 @@
 package net.sabafly.slotmachine.slot.illusion;
 
 import net.sabafly.slotmachine.packet.MapCanvas;
+import net.sabafly.slotmachine.packet.RenderScratch;
 import net.sabafly.slotmachine.slot.SlotMachineEngine;
 import net.sabafly.slotmachine.slot.SlotMachineRenderer;
 import net.sabafly.slotmachine.slot.SlotStatus;
@@ -14,7 +15,9 @@ import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.InputStream;
 import java.util.EnumMap;
+import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class IllusionScreenRenderer implements SlotMachineRenderer {
     public static final int REEL_ICON_WIDTH = 31;
@@ -77,6 +80,7 @@ public class IllusionScreenRenderer implements SlotMachineRenderer {
     private static final BufferedImage FUNKY_EMBLEM_ON_IMG = loadImage("/assets/illusion/funky_illusion_2/emblem_on.png");
 
     private static final EnumMap<WheelPattern, BufferedImage> PATTERN_IMAGES = new EnumMap<>(WheelPattern.class);
+    private static final Map<Integer, BufferedImage> TINTED_MY_CHANCE_CACHE = new ConcurrentHashMap<>();
 
     static {
         PATTERN_IMAGES.put(WheelPattern.SEVEN, loadImage("/assets/illusion/common/reels/seven_icon.png"));
@@ -124,6 +128,10 @@ public class IllusionScreenRenderer implements SlotMachineRenderer {
             if (variant == IllusionVariant.FUNKY_ILLUSION_2) return FUNKY_REPLAY_IMG;
         }
         return PATTERN_IMAGES.get(pattern);
+    }
+
+    private static BufferedImage tintedMyChance(Color tint) {
+        return TINTED_MY_CHANCE_CACHE.computeIfAbsent(tint.getRGB(), rgb -> tintImage(MY_CHANCE_IMG, tint));
     }
 
     private static BufferedImage tintImage(BufferedImage source, Color tint) {
@@ -207,14 +215,30 @@ public class IllusionScreenRenderer implements SlotMachineRenderer {
         return renderIllusion(illusion, tick, lastClickX, lastClickY);
     }
 
+    @Override
+    public byte[] renderInto(SlotMachineEngine engine, long tick, int lastClickX, int lastClickY, RenderScratch scratch) {
+        if (!(engine instanceof IllusionEngine illusion)) {
+            throw new IllegalArgumentException("Expected IllusionEngine, got: " + engine.getClass().getName());
+        }
+        renderIllusionToCanvas(illusion, tick, lastClickX, lastClickY, scratch);
+        return scratch.canvas().toMapBytes(scratch.mapBytes());
+    }
+
     public byte[] renderIllusion(IllusionEngine engine, long tick, int lastClickX, int lastClickY) {
-        MapCanvas canvas = new MapCanvas();
+        RenderScratch scratch = RenderScratch.current();
+        renderIllusionToCanvas(engine, tick, lastClickX, lastClickY, scratch);
+        return scratch.canvas().toMapBytes();
+    }
+
+    private void renderIllusionToCanvas(IllusionEngine engine, long tick, int lastClickX, int lastClickY, RenderScratch scratch) {
+        MapCanvas canvas = scratch.canvas();
+        canvas.beginFrame();
         IllusionVariant variant = engine.getVariant();
         IllusionRamData ram = engine.getRamSnapshot();
         IllusionPremiumEffect premium = ram.premiumEffect != null ? ram.premiumEffect : IllusionPremiumEffect.NONE;
 
         canvas.drawImage(baseImageFor(variant), 0, 0);
-        canvas.drawImage(renderReels(engine, tick), 16, 16);
+        canvas.drawImage(renderReels(engine, tick, scratch), 16, 16);
         canvas.drawImage(lightingImageFor(variant), 0, 0);
 
         if (variant == IllusionVariant.MY_ILLUSION_V) {
@@ -258,8 +282,6 @@ public class IllusionScreenRenderer implements SlotMachineRenderer {
                 canvas.drawRect(lastClickX, lastClickY, 1, 1, DEBUG_DOT);
             }
         }
-
-        return canvas.toMapBytes();
     }
 
     private void renderBetIndicators(MapCanvas canvas, int displayBet, int maxBet) {
@@ -451,7 +473,7 @@ public class IllusionScreenRenderer implements SlotMachineRenderer {
         if (stepPhase >= 1) {
             BufferedImage lamp = (premium == IllusionPremiumEffect.NONE)
                     ? MY_CHANCE_IMG
-                    : tintImage(MY_CHANCE_IMG, glowColor);
+                    : tintedMyChance(glowColor);
             canvas.drawImage(lamp, 32, 97);
         }
         if (premium == IllusionPremiumEffect.MY_TORAPPI) {
@@ -513,11 +535,9 @@ public class IllusionScreenRenderer implements SlotMachineRenderer {
         }
     }
 
-    private BufferedImage renderReels(IllusionEngine engine, long tick) {
-        int totalW = REEL_ICON_WIDTH * 3 + 2;
-        int totalH = REEL_ICON_HEIGHT * 3 + 2;
-        BufferedImage combined = new BufferedImage(totalW, totalH, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g = combined.createGraphics();
+    private BufferedImage renderReels(IllusionEngine engine, long tick, RenderScratch scratch) {
+        BufferedImage combined = scratch.illusionReelBuffer();
+        Graphics2D g = scratch.beginIllusionReels();
 
         IllusionVariant variant = engine.getVariant();
         long nowMs = System.currentTimeMillis();
@@ -559,7 +579,6 @@ public class IllusionScreenRenderer implements SlotMachineRenderer {
                 g.drawImage(patternImageFor(variant, reel.getPattern(-1)), drawX, 3 * REEL_STRIDE + pixelOffset, null);
             }
         }
-        g.dispose();
         return combined;
     }
 }

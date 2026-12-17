@@ -3,6 +3,7 @@
 package net.sabafly.slotmachine.slot.mining;
 
 import net.sabafly.slotmachine.packet.MapCanvas;
+import net.sabafly.slotmachine.packet.RenderScratch;
 import net.sabafly.slotmachine.slot.SlotMachineEngine;
 import net.sabafly.slotmachine.slot.SlotMachineRenderer;
 import net.sabafly.slotmachine.slot.pachinko.PachinkoBallAnimator;
@@ -210,15 +211,26 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
 
     @Override
     public byte[] render(SlotMachineEngine engine, long tick, int lastClickX, int lastClickY) {
-        MapCanvas canvas = new MapCanvas();
+        RenderScratch scratch = RenderScratch.current();
+        renderToCanvas(engine, tick, scratch.canvas());
+        return scratch.canvas().toMapBytes();
+    }
+
+    @Override
+    public byte[] renderInto(SlotMachineEngine engine, long tick, int lastClickX, int lastClickY, RenderScratch scratch) {
+        renderToCanvas(engine, tick, scratch.canvas());
+        return scratch.canvas().toMapBytes(scratch.mapBytes());
+    }
+
+    private void renderToCanvas(SlotMachineEngine engine, long tick, MapCanvas canvas) {
+        canvas.beginFrame();
         if (!(engine instanceof MiningPachinkoEngine miningEngine)) {
-            return canvas.toMapBytes();
+            return;
         }
         MiningPachinkoEngine.RenderSnapshot snap = miningEngine.getRenderSnapshot();
         MiningPachinkoState s = snap.state();
 
-        BufferedImage img = new BufferedImage(128, 128, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g = img.createGraphics();
+        Graphics2D g = canvas.getGraphics();
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
 
@@ -252,10 +264,6 @@ public class MiningPachinkoRenderer implements SlotMachineRenderer {
             String flag = miningEngine.getDebugFlagName();
             g.drawString("DBG:" + (flag != null ? flag : "AUTO"), 4, 126);
         }
-
-        g.dispose();
-        canvas.drawImage(img, 0, 0);
-        return canvas.toMapBytes();
     }
 
     private void drawBoardBackground(Graphics2D g, MiningPachinkoState s) {

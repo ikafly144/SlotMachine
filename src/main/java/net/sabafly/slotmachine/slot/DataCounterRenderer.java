@@ -3,6 +3,7 @@
 package net.sabafly.slotmachine.slot;
 
 import net.sabafly.slotmachine.packet.MapCanvas;
+import net.sabafly.slotmachine.packet.RenderScratch;
 import org.bukkit.map.MinecraftFont;
 
 import java.awt.*;
@@ -61,14 +62,77 @@ public class DataCounterRenderer {
         if (engine.isBallCurrency()) {
             return pachinkoRenderer.render(type, engine, tick, page, expanded);
         }
-        MapCanvas canvas = new MapCanvas();
+        RenderScratch scratch = RenderScratch.current();
+        renderToCanvas(type, engine, tick, page, expanded, scratch.canvas());
+        return scratch.canvas().toMapBytes();
+    }
+
+    public byte[] renderInto(
+            SlotMachineType type,
+            SlotMachineEngine engine,
+            long tick,
+            int page,
+            boolean expanded,
+            RenderScratch scratch
+    ) {
+        if (engine.isBallCurrency()) {
+            return pachinkoRenderer.renderInto(type, engine, tick, page, expanded, scratch);
+        }
+        renderToCanvas(type, engine, tick, page, expanded, scratch.canvas());
+        return scratch.canvas().toMapBytes(scratch.mapBytes());
+    }
+
+    /**
+     * Computes a 64-bit visual-state fingerprint for the data counter panel without allocating snapshots.
+     */
+    public long computeFingerprint(
+            SlotMachineType type,
+            SlotMachineEngine engine,
+            long tick,
+            int page,
+            boolean expanded
+    ) {
+        boolean ballCurrency = engine.isBallCurrency();
+        boolean bonusActive = engine.isBonusActiveForChart();
+        long blinkParity = bonusActive ? ((tick / 6L) & 1L) : 0L;
+        int pageCount = ballCurrency ? PachinkoDataCounterRenderer.PAGE_COUNT : PAGE_COUNT;
+        int normalizedPage = expanded ? Math.floorMod(page, pageCount) : -1;
+
+        long h = 0x9E3779B97F4A7C15L;
+        String displayName = type.displayName();
+        h = mix(h, displayName != null ? displayName.hashCode() : 0L);
+        h = mix(h, ballCurrency ? 1L : 0L);
+        h = mix(h, expanded ? 1L : 0L);
+        h = mix(h, normalizedPage);
+        h = mix(h, bonusActive ? 1L : 0L);
+        h = mix(h, blinkParity);
+        h = mix(h, engine.getGamesSinceLastBonus());
+        h = mix(h, engine.getNetProfitMedals());
+        h = mix(h, engine.getStatsFingerprint());
+        return h;
+    }
+
+    private static long mix(long h, long value) {
+        h ^= value + 0x9E3779B97F4A7C15L + (h << 6) + (h >>> 2);
+        return h;
+    }
+
+    private void renderToCanvas(
+            SlotMachineType type,
+            SlotMachineEngine engine,
+            long tick,
+            int page,
+            boolean expanded,
+            MapCanvas canvas
+    ) {
+        canvas.beginFrame();
         SlotStats stats = engine.getStatsSnapshot();
         boolean bonusActive = engine.isBonusActiveForChart();
         Color frameColor = (bonusActive && (tick / 6) % 2 == 0) ? BORDER_GOLD : BORDER_STEEL;
 
         if (!expanded) {
             renderCompactSlot(canvas, type, engine, stats, bonusActive, frameColor);
-            return canvas.toMapBytes();
+            return;
         }
 
         int normalizedPage = Math.floorMod(page, PAGE_COUNT);
@@ -103,8 +167,6 @@ public class DataCounterRenderer {
         String hint = normalizedPage == 0 ? "DETAIL >" : "< CHART";
         int hintW = MinecraftFont.Font.getWidth(hint);
         canvas.drawText(123 - hintW, 118, hint, TEXT_CURRENT);
-
-        return canvas.toMapBytes();
     }
 
 
