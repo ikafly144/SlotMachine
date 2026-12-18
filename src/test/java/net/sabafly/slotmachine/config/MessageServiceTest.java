@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ikafly144
 package net.sabafly.slotmachine.config;
 
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -195,6 +197,44 @@ class MessageServiceTest {
         assertTrue(service.load("ja_JP"));
         assertEquals("景品交換所", type.displayName());
         assertEquals("景品交換所", PLAIN.serialize(engine.getOverlayLines(2L).getFirst().text()));
+    }
+
+    @Test
+    void machineOverlaysRespectDefaultLocale(@TempDir Path tempDir) {
+        MessageService service = new MessageService(tempDir, Logger.getLogger("MessageServiceTest"));
+        assertTrue(service.load("en_US"));
+
+        var illusionType = new net.sabafly.slotmachine.slot.illusion.IllusionMachineType(service);
+        var illusion = (net.sabafly.slotmachine.slot.illusion.IllusionEngine)
+                illusionType.createEngine(1, 50, 0, 0, 0, null, new SlotStats());
+        illusion.onSeatChanged(true);
+        String enIllusion = PLAIN.serialize(illusion.getOverlayLines(0L).getFirst().text());
+        assertTrue(enIllusion.contains("Shift:Leave"), "Expected English illusion hint: " + enIllusion);
+
+        var witherType = new net.sabafly.slotmachine.slot.pachinko.PachinkoMachineType(() -> 5, service);
+        var wither = witherType.createEngine(3, 120, 0, 0, 0, null, new SlotStats());
+        String enWitherHud = wither.getOverlayLines(0L).stream()
+                .filter(l -> l.id().equals("hud") && l.text() != null)
+                .map(l -> PLAIN.serialize(l.text())).findFirst().orElse("");
+        assertTrue(enWitherHud.contains("Balls:120 [L]"), "Expected English Wither HUD: " + enWitherHud);
+        assertTrue(enWitherHud.contains("Right-click to sit"), "Expected English seat prompt: " + enWitherHud);
+
+        var miningType = new net.sabafly.slotmachine.slot.mining.MiningPachinkoMachineType(() -> 5, service);
+        var mining = miningType.createEngine(3, 80, 0, 0, 0, null, new SlotStats());
+        String enMiningHud = mining.getOverlayLines(0L).stream()
+                .filter(l -> l.id().equals("hud") && l.text() != null)
+                .map(l -> PLAIN.serialize(l.text())).findFirst().orElse("");
+        assertTrue(enMiningHud.contains("Balls:80 [L]"), "Expected English Mining HUD: " + enMiningHud);
+
+        // Switch default locale to ja_JP
+        assertTrue(service.load("ja_JP"));
+        String jaIllusion = PLAIN.serialize(illusion.getOverlayLines(1L).getFirst().text());
+        assertTrue(jaIllusion.contains("Shift:離席"), "Expected Japanese illusion hint: " + jaIllusion);
+        String jaWitherHud = wither.getOverlayLines(1L).stream()
+                .filter(l -> l.id().equals("hud") && l.text() != null)
+                .map(l -> PLAIN.serialize(l.text())).findFirst().orElse("");
+        assertTrue(jaWitherHud.contains("玉:120 [左]"), "Expected Japanese Wither HUD: " + jaWitherHud);
+        assertTrue(jaWitherHud.contains("右クリックで着席"), "Expected Japanese seat prompt: " + jaWitherHud);
     }
 
     private static Set<String> loadBundledKeys(String localeCode) throws Exception {

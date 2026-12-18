@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ikafly144
 package net.sabafly.slotmachine.slot;
 
 import net.kyori.adventure.key.Key;
@@ -35,6 +37,53 @@ public interface SlotMachineEngine {
     long getGameCount();
 
     SlotStats getStatsSnapshot();
+
+    /**
+     * Returns a 64-bit fingerprint of all rendered statistics without allocating a {@link SlotStats} copy.
+     */
+    default long getStatsFingerprint() {
+        return getStatsSnapshot().visualFingerprint();
+    }
+
+    /**
+     * Returns whether this engine implements a deterministic visual-state fingerprint
+     * via {@link #computeRenderFingerprint(long, long, int, int)}.
+     */
+    default boolean supportsRenderFingerprint() {
+        return false;
+    }
+
+    /**
+     * Computes a 64-bit fingerprint of all state and time-based visual phases that affect
+     * rendering at {@code tick}, {@code nowMs}, and debug click coordinates {@code (lastClickX, lastClickY)}.
+     */
+    default long computeRenderFingerprint(long tick, long nowMs, int lastClickX, int lastClickY) {
+        return tick;
+    }
+
+    default long getGamesSinceLastBonus() {
+        return 0L;
+    }
+
+    default long getNetProfitMedals() {
+        SlotStats s = getStatsSnapshot();
+        return (s.totalPayOut + getCredit() + getTray() + getPayOut()) - s.totalPayIn - s.baselineMedals;
+    }
+
+    default boolean isBonusActiveForChart() {
+        return false;
+    }
+
+    default boolean isBallCurrency() {
+        return false;
+    }
+
+    default int getDataCounterPageCount() {
+        return 2;
+    }
+
+    default void resetStats() {
+    }
 
     void addPayout(long amount);
 

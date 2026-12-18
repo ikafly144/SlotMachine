@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ikafly144
 package net.sabafly.slotmachine.slot.counter;
 
 import net.kyori.adventure.key.Key;
@@ -156,6 +158,23 @@ public class CounterMachineEngine implements SlotMachineEngine {
     @Override
     public SlotStats getStatsSnapshot() {
         return stats.copy();
+    }
+
+    @Override
+    public long getStatsFingerprint() {
+        return stats.visualFingerprint();
+    }
+
+    @Override
+    public boolean supportsRenderFingerprint() {
+        return true;
+    }
+
+    @Override
+    public synchronized long computeRenderFingerprint(long tick, long nowMs, int lastClickX, int lastClickY) {
+        long ambientPhase = (tick / CounterScreenRenderer.AMBIENT_STEP_TICKS) & 1L;
+        long flashBit = clickFlashTicks > 0 ? 1L : 0L;
+        return ((long) kind.ordinal() << 2) | (ambientPhase << 1) | flashBit;
     }
 
     @Override

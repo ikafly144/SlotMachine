@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ikafly144
 package net.sabafly.slotmachine.slot.pachinko;
 
 import java.util.random.RandomGenerator;
@@ -34,13 +36,14 @@ public final class PachinkoSpec {
     }
 
     // Settings 1..6 dramatically change both Heso entry probability and visible nail opening
+    // 2x2 ball scale: Inochi-kugi full gap spans 3.0px (Setting 1) to 6.5px (Setting 6)
     private static final NailSetting[] NAIL_SETTINGS = {
-            new NailSetting(1, 3, 3.0, -3.0, -2.5),   // ガチガチ渋釘 (~7.5回転/250玉)
-            new NailSetting(2, 4, 4.5, -1.5, -1.5),   // やや渋釘 (~10回転/250玉)
-            new NailSetting(3, 6, 6.0, 0.0, 0.0),     // 標準釘 (~15回転/250玉)
-            new NailSetting(4, 8, 7.5, 1.5, 1.5),     // やや甘釘 (~20回転/250玉)
-            new NailSetting(5, 10, 9.0, 3.0, 2.5),    // 甘釘 (~25回転/250玉)
-            new NailSetting(6, 13, 11.0, 4.5, 3.5)    // 激甘お祭り釘 (~32.5回転/250玉)
+            new NailSetting(1, 3, 1.50, -1.5, -1.2),  // ガチガチ渋釘 (~7.5回転/250玉)
+            new NailSetting(2, 4, 1.85, -0.8, -0.6),  // やや渋釘 (~10回転/250玉)
+            new NailSetting(3, 6, 2.25, 0.0, 0.0),    // 標準釘 (~15回転/250玉)
+            new NailSetting(4, 8, 2.60, 0.6, 0.6),    // やや甘釘 (~20回転/250玉)
+            new NailSetting(5, 10, 2.95, 1.2, 1.0),   // 甘釘 (~25回転/250玉)
+            new NailSetting(6, 13, 3.25, 1.8, 1.5)    // 激甘お祭り釘 (~32.5回転/250玉)
     };
 
     private PachinkoSpec() {

@@ -1,12 +1,14 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ikafly144
 package net.sabafly.slotmachine.database;
 
 import net.kyori.adventure.key.Key;
 import net.sabafly.slotmachine.slot.MachineRecord;
 import net.sabafly.slotmachine.slot.SlotStats;
-import net.sabafly.slotmachine.slot.juggler.Flag;
-import net.sabafly.slotmachine.slot.juggler.JugglerMachineType;
-import net.sabafly.slotmachine.slot.juggler.JugglerRamData;
-import net.sabafly.slotmachine.slot.juggler.SpinOutcome;
+import net.sabafly.slotmachine.slot.illusion.Flag;
+import net.sabafly.slotmachine.slot.illusion.IllusionMachineType;
+import net.sabafly.slotmachine.slot.illusion.IllusionRamData;
+import net.sabafly.slotmachine.slot.illusion.SpinOutcome;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -35,6 +37,13 @@ class H2RepositoryTest {
             Optional<MedalRepository.MedalAccount> byName = repo.findByName("IKAFLY144");
             assertTrue(byName.isPresent());
             assertEquals(uuid, byName.get().playerUuid());
+
+            H2BallRepository ballRepo = new H2BallRepository(db);
+            ballRepo.upsert(new BallRepository.BallAccount(uuid, "ikafly144", 2500L, 500L, today));
+            Optional<BallRepository.BallAccount> foundBall = ballRepo.findByUuid(uuid);
+            assertTrue(foundBall.isPresent());
+            assertEquals(2500L, foundBall.get().balance());
+            assertEquals(500L, foundBall.get().dailyUsed());
         }
     }
 
@@ -43,7 +52,7 @@ class H2RepositoryTest {
         try (DatabaseManager db = new DatabaseManager("jdbc:h2:mem:machine_test;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1")) {
             H2MachineRepository repo = new H2MachineRepository(db);
             UUID id = UUID.randomUUID();
-            JugglerRamData ram = new JugglerRamData();
+            IllusionRamData ram = new IllusionRamData();
             ram.coin = 42;
             ram.tray = 150;
             ram.payOut = 7;
@@ -55,7 +64,7 @@ class H2RepositoryTest {
 
             MachineRecord record = new MachineRecord(
                     id, "world", 10, 64, -20, "NORTH",
-                    true, false, JugglerMachineType.ID, 4,
+                    true, false, IllusionMachineType.ID, 4,
                     ram.coin, ram.tray, ram.payOut, ram.gameCount,
                     ram.toStateJson(), stats
             );
@@ -64,7 +73,7 @@ class H2RepositoryTest {
             List<MachineRecord> all = repo.findAll();
             assertEquals(1, all.size());
             MachineRecord loaded = all.getFirst();
-            assertEquals(Key.key("slotmachine", "juggler"), loaded.machineType());
+            assertEquals(Key.key("slotmachine", "illusion"), loaded.machineType());
             assertEquals(4, loaded.settingId());
             assertEquals(42, loaded.coin());
             assertEquals(150, loaded.tray());
@@ -72,7 +81,7 @@ class H2RepositoryTest {
             assertEquals(88, loaded.gameCount());
             assertEquals(123, loaded.stats().totalGameCount);
 
-            JugglerRamData restored = JugglerRamData.fromState(
+            IllusionRamData restored = IllusionRamData.fromState(
                     loaded.coin(), loaded.tray(), loaded.payOut(), loaded.gameCount(), loaded.stateJson()
             );
             assertNotNull(restored.estOutcome);
@@ -105,6 +114,14 @@ class H2RepositoryTest {
         assertTrue(mysqlMedalSql.contains("INSERT INTO slot_medals"));
         assertTrue(mysqlMedalSql.contains("ON DUPLICATE KEY UPDATE"));
         assertFalse(mysqlMedalSql.contains("MERGE INTO"));
+
+        String h2BallSql = H2BallRepository.buildUpsertSql(false);
+        assertTrue(h2BallSql.contains("MERGE INTO slot_balls"));
+
+        String mysqlBallSql = H2BallRepository.buildUpsertSql(true);
+        assertTrue(mysqlBallSql.contains("INSERT INTO slot_balls"));
+        assertTrue(mysqlBallSql.contains("ON DUPLICATE KEY UPDATE"));
+        assertFalse(mysqlBallSql.contains("MERGE INTO"));
     }
 
     @Test
@@ -118,15 +135,15 @@ class H2RepositoryTest {
 
             repo.save(new MachineRecord(
                     negEdge, "world", -1, 64, -16, "SOUTH",
-                    false, false, JugglerMachineType.ID, 1, 0, 0, 0, 0, null, new SlotStats()
+                    false, false, IllusionMachineType.ID, 1, 0, 0, 0, 0, null, new SlotStats()
             ));
             repo.save(new MachineRecord(
                     negOther, "world", -17, 64, 0, "SOUTH",
-                    false, false, JugglerMachineType.ID, 1, 0, 0, 0, 0, null, new SlotStats()
+                    false, false, IllusionMachineType.ID, 1, 0, 0, 0, 0, null, new SlotStats()
             ));
             repo.save(new MachineRecord(
                     posOrigin, "world_nether", 0, 70, 15, "NORTH",
-                    false, false, JugglerMachineType.ID, 2, 0, 0, 0, 0, null, new SlotStats()
+                    false, false, IllusionMachineType.ID, 2, 0, 0, 0, 0, null, new SlotStats()
             ));
 
             List<MachineRecord> negChunk = repo.findByChunk("world", -1, -1);

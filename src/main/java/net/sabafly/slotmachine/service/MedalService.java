@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ikafly144
 package net.sabafly.slotmachine.service;
 
 import net.sabafly.slotmachine.config.PluginConfig;
@@ -7,118 +9,285 @@ import org.jetbrains.annotations.Nullable;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Supplier;
 
 public class MedalService {
-    public record WithdrawResult(boolean success, long remainingBalance) {}
+    public record WithdrawResult(boolean success, long remainingBalance, @Nullable LocalDate withdrawDate) {
+        public WithdrawResult(boolean success, long remainingBalance) {
+            this(success, remainingBalance, null);
+        }
+    }
+
+    public record PurchaseResult(boolean success, int purchasedCount, long remainingBalance) {}
+
+    private static final class RefCountedLock {
+        final ReentrantLock lock = new ReentrantLock();
+        int refs = 0;
+    }
 
     private final MedalRepository repository;
     private final PluginConfig config;
+    private final Executor asyncExecutor;
+    private final boolean ownsExecutor;
+    private final ConcurrentHashMap<UUID, RefCountedLock> playerLocks = new ConcurrentHashMap<>();
 
     public MedalService(MedalRepository repository, PluginConfig config) {
+        this(repository, config, createDefaultExecutor("SlotMachine-MedalIO"), true);
+    }
+
+    public MedalService(MedalRepository repository, PluginConfig config, Executor asyncExecutor) {
+        this(repository, config, Objects.requireNonNull(asyncExecutor, "asyncExecutor"), false);
+    }
+
+    private MedalService(MedalRepository repository, PluginConfig config, Executor asyncExecutor, boolean ownsExecutor) {
         this.repository = repository;
         this.config = config;
+        this.asyncExecutor = asyncExecutor;
+        this.ownsExecutor = ownsExecutor;
     }
 
-    public synchronized long getBalance(UUID uuid) {
-        return repository.findByUuid(uuid).map(MedalAccount::balance).orElse(0L);
+    private static ExecutorService createDefaultExecutor(String namePrefix) {
+        AtomicInteger counter = new AtomicInteger(1);
+        ThreadPoolExecutor executor = new ThreadPoolExecutor(
+                4,
+                4,
+                30L,
+                TimeUnit.SECONDS,
+                new LinkedBlockingQueue<>(),
+                r -> {
+                    Thread t = new Thread(r, namePrefix + "-" + counter.getAndIncrement());
+                    t.setDaemon(true);
+                    return t;
+                }
+        );
+        executor.allowCoreThreadTimeOut(true);
+        return executor;
     }
 
-    public synchronized long addMedal(UUID uuid, @Nullable String playerName, long amount) {
-        if (amount <= 0) return getBalance(uuid);
-        MedalAccount current = repository.findByUuid(uuid)
-                .orElse(new MedalAccount(uuid, playerName, 0L, 0L, null));
-        long nextBalance = amount > Long.MAX_VALUE - current.balance()
-                ? Long.MAX_VALUE
-                : current.balance() + amount;
-        String resolvedName = playerName != null ? playerName : current.playerName();
-        repository.upsert(new MedalAccount(uuid, resolvedName, nextBalance, current.dailyUsed(), current.lastUsedDate()));
-        return nextBalance;
+    public void shutdown() {
+        if (ownsExecutor && asyncExecutor instanceof ExecutorService es) {
+            es.shutdown();
+        }
     }
 
-    public synchronized long removeMedal(UUID uuid, @Nullable String playerName, long amount) {
-        if (amount <= 0) return getBalance(uuid);
-        MedalAccount current = repository.findByUuid(uuid)
-                .orElse(new MedalAccount(uuid, playerName, 0L, 0L, null));
-        long nextBalance = Math.max(0L, current.balance() - amount);
-        String resolvedName = playerName != null ? playerName : current.playerName();
-        repository.upsert(new MedalAccount(uuid, resolvedName, nextBalance, current.dailyUsed(), current.lastUsedDate()));
-        return nextBalance;
+    private <T> T withPlayerLock(UUID uuid, Supplier<T> action) {
+        Objects.requireNonNull(uuid, "uuid");
+        RefCountedLock entry = playerLocks.compute(uuid, (k, existing) -> {
+            RefCountedLock e = existing != null ? existing : new RefCountedLock();
+            e.refs++;
+            return e;
+        });
+        entry.lock.lock();
+        try {
+            return action.get();
+        } finally {
+            entry.lock.unlock();
+            playerLocks.computeIfPresent(uuid, (k, existing) -> {
+                existing.refs--;
+                return existing.refs == 0 ? null : existing;
+            });
+        }
     }
 
-    public synchronized void setMedal(UUID uuid, @Nullable String playerName, long amount) {
-        long clamped = Math.max(0L, amount);
-        MedalAccount current = repository.findByUuid(uuid)
-                .orElse(new MedalAccount(uuid, playerName, 0L, 0L, null));
-        String resolvedName = playerName != null ? playerName : current.playerName();
-        repository.upsert(new MedalAccount(uuid, resolvedName, clamped, current.dailyUsed(), current.lastUsedDate()));
+    private void withPlayerLockVoid(UUID uuid, Runnable action) {
+        withPlayerLock(uuid, () -> {
+            action.run();
+            return null;
+        });
     }
 
-    public synchronized boolean tryPurchase(UUID uuid, @Nullable String playerName, long price) {
+    public long getBalance(UUID uuid) {
+        return withPlayerLock(uuid, () -> repository.findByUuid(uuid).map(MedalAccount::balance).orElse(0L));
+    }
+
+    public CompletableFuture<Long> getBalanceAsync(UUID uuid) {
+        return CompletableFuture.supplyAsync(() -> getBalance(uuid), asyncExecutor);
+    }
+
+    public long addMedal(UUID uuid, @Nullable String playerName, long amount) {
+        return withPlayerLock(uuid, () -> {
+            if (amount <= 0) return repository.findByUuid(uuid).map(MedalAccount::balance).orElse(0L);
+            MedalAccount current = repository.findByUuid(uuid)
+                    .orElse(new MedalAccount(uuid, playerName, 0L, 0L, null));
+            long nextBalance = amount > Long.MAX_VALUE - current.balance()
+                    ? Long.MAX_VALUE
+                    : current.balance() + amount;
+            String resolvedName = playerName != null ? playerName : current.playerName();
+            repository.upsert(new MedalAccount(uuid, resolvedName, nextBalance, current.dailyUsed(), current.lastUsedDate()));
+            return nextBalance;
+        });
+    }
+
+    public CompletableFuture<Long> addMedalAsync(UUID uuid, @Nullable String playerName, long amount) {
+        return CompletableFuture.supplyAsync(() -> addMedal(uuid, playerName, amount), asyncExecutor);
+    }
+
+    public long removeMedal(UUID uuid, @Nullable String playerName, long amount) {
+        return withPlayerLock(uuid, () -> {
+            if (amount <= 0) return repository.findByUuid(uuid).map(MedalAccount::balance).orElse(0L);
+            MedalAccount current = repository.findByUuid(uuid)
+                    .orElse(new MedalAccount(uuid, playerName, 0L, 0L, null));
+            long nextBalance = Math.max(0L, current.balance() - amount);
+            String resolvedName = playerName != null ? playerName : current.playerName();
+            repository.upsert(new MedalAccount(uuid, resolvedName, nextBalance, current.dailyUsed(), current.lastUsedDate()));
+            return nextBalance;
+        });
+    }
+
+    public CompletableFuture<Long> removeMedalAsync(UUID uuid, @Nullable String playerName, long amount) {
+        return CompletableFuture.supplyAsync(() -> removeMedal(uuid, playerName, amount), asyncExecutor);
+    }
+
+    public void setMedal(UUID uuid, @Nullable String playerName, long amount) {
+        withPlayerLockVoid(uuid, () -> {
+            long clamped = Math.max(0L, amount);
+            MedalAccount current = repository.findByUuid(uuid)
+                    .orElse(new MedalAccount(uuid, playerName, 0L, 0L, null));
+            String resolvedName = playerName != null ? playerName : current.playerName();
+            repository.upsert(new MedalAccount(uuid, resolvedName, clamped, current.dailyUsed(), current.lastUsedDate()));
+        });
+    }
+
+    public CompletableFuture<Void> setMedalAsync(UUID uuid, @Nullable String playerName, long amount) {
+        return CompletableFuture.runAsync(() -> setMedal(uuid, playerName, amount), asyncExecutor);
+    }
+
+    public boolean tryPurchase(UUID uuid, @Nullable String playerName, long price) {
         if (price <= 0) return true;
-        MedalAccount current = repository.findByUuid(uuid).orElse(null);
-        if (current == null || current.balance() < price) {
-            return false;
-        }
-        String resolvedName = playerName != null ? playerName : current.playerName();
-        repository.upsert(new MedalAccount(uuid, resolvedName, current.balance() - price, current.dailyUsed(), current.lastUsedDate()));
-        return true;
+        return tryPurchaseWithBalance(uuid, playerName, price).success();
     }
 
-    public synchronized WithdrawResult tryWithdrawDailyWithBalance(UUID uuid, @Nullable String playerName, long amount) {
-        if (amount <= 0) {
-            return new WithdrawResult(false, getBalance(uuid));
-        }
-        LocalDate today = LocalDate.now();
-        MedalAccount current = repository.findByUuid(uuid).orElse(null);
-        if (current == null) {
-            return new WithdrawResult(false, 0L);
-        }
-        if (current.balance() < amount) {
-            return new WithdrawResult(false, current.balance());
-        }
-        long usedToday = today.equals(current.lastUsedDate()) ? current.dailyUsed() : 0L;
-        long maxUse = config.lend.savedMedalMaxUsePerDay;
-        if (usedToday >= maxUse || amount > maxUse - usedToday) {
-            return new WithdrawResult(false, current.balance());
-        }
-        long nextBalance = current.balance() - amount;
-        String resolvedName = playerName != null ? playerName : current.playerName();
-        repository.upsert(new MedalAccount(
-                uuid,
-                resolvedName,
-                nextBalance,
-                usedToday + amount,
-                today
-        ));
-        return new WithdrawResult(true, nextBalance);
+    public CompletableFuture<Boolean> tryPurchaseAsync(UUID uuid, @Nullable String playerName, long price) {
+        return CompletableFuture.supplyAsync(() -> tryPurchase(uuid, playerName, price), asyncExecutor);
     }
 
-    public synchronized boolean tryWithdrawDaily(UUID uuid, @Nullable String playerName, long amount) {
+    public PurchaseResult tryPurchaseWithBalance(UUID uuid, @Nullable String playerName, long price) {
+        return tryPurchaseUpToWithBalance(uuid, playerName, price, 1);
+    }
+
+    public CompletableFuture<PurchaseResult> tryPurchaseWithBalanceAsync(UUID uuid, @Nullable String playerName, long price) {
+        return CompletableFuture.supplyAsync(() -> tryPurchaseWithBalance(uuid, playerName, price), asyncExecutor);
+    }
+
+    public PurchaseResult tryPurchaseUpToWithBalance(UUID uuid, @Nullable String playerName, long unitPrice, int maxCount) {
+        return withPlayerLock(uuid, () -> {
+            MedalAccount current = repository.findByUuid(uuid).orElse(null);
+            long currentBalance = current != null ? current.balance() : 0L;
+            if (maxCount <= 0) {
+                return new PurchaseResult(false, 0, currentBalance);
+            }
+            if (unitPrice <= 0) {
+                return new PurchaseResult(true, 1, currentBalance);
+            }
+            if (current == null || currentBalance < unitPrice) {
+                return new PurchaseResult(false, 0, currentBalance);
+            }
+            int count = (int) Math.min(maxCount, currentBalance / unitPrice);
+            long totalCost = unitPrice * count;
+            long nextBalance = currentBalance - totalCost;
+            String resolvedName = playerName != null ? playerName : current.playerName();
+            repository.upsert(new MedalAccount(uuid, resolvedName, nextBalance, current.dailyUsed(), current.lastUsedDate()));
+            return new PurchaseResult(true, count, nextBalance);
+        });
+    }
+
+    public CompletableFuture<PurchaseResult> tryPurchaseUpToWithBalanceAsync(
+            UUID uuid,
+            @Nullable String playerName,
+            long unitPrice,
+            int maxCount
+    ) {
+        return CompletableFuture.supplyAsync(() -> tryPurchaseUpToWithBalance(uuid, playerName, unitPrice, maxCount), asyncExecutor);
+    }
+
+    public WithdrawResult tryWithdrawDailyWithBalance(UUID uuid, @Nullable String playerName, long amount) {
+        return withPlayerLock(uuid, () -> {
+            if (amount <= 0) {
+                return new WithdrawResult(false, repository.findByUuid(uuid).map(MedalAccount::balance).orElse(0L));
+            }
+            LocalDate today = LocalDate.now();
+            MedalAccount current = repository.findByUuid(uuid).orElse(null);
+            if (current == null) {
+                return new WithdrawResult(false, 0L);
+            }
+            if (current.balance() < amount) {
+                return new WithdrawResult(false, current.balance());
+            }
+            long usedToday = today.equals(current.lastUsedDate()) ? current.dailyUsed() : 0L;
+            long maxUse = config.lend.savedMedalMaxUsePerDay;
+            if (usedToday >= maxUse || amount > maxUse - usedToday) {
+                return new WithdrawResult(false, current.balance());
+            }
+            long nextBalance = current.balance() - amount;
+            String resolvedName = playerName != null ? playerName : current.playerName();
+            repository.upsert(new MedalAccount(
+                    uuid,
+                    resolvedName,
+                    nextBalance,
+                    usedToday + amount,
+                    today
+            ));
+            return new WithdrawResult(true, nextBalance, today);
+        });
+    }
+
+    public CompletableFuture<WithdrawResult> tryWithdrawDailyWithBalanceAsync(UUID uuid, @Nullable String playerName, long amount) {
+        return CompletableFuture.supplyAsync(() -> tryWithdrawDailyWithBalance(uuid, playerName, amount), asyncExecutor);
+    }
+
+    public boolean tryWithdrawDaily(UUID uuid, @Nullable String playerName, long amount) {
         return tryWithdrawDailyWithBalance(uuid, playerName, amount).success();
     }
 
-    public synchronized void refundDailyWithdraw(UUID uuid, @Nullable String playerName, long amount) {
-        if (amount <= 0) return;
-        LocalDate today = LocalDate.now();
-        MedalAccount current = repository.findByUuid(uuid)
-                .orElse(new MedalAccount(uuid, playerName, 0L, 0L, null));
-        long nextBalance = amount > Long.MAX_VALUE - current.balance()
-                ? Long.MAX_VALUE
-                : current.balance() + amount;
-        long nextDailyUsed = today.equals(current.lastUsedDate())
-                ? Math.max(0L, current.dailyUsed() - amount)
-                : current.dailyUsed();
-        String resolvedName = playerName != null ? playerName : current.playerName();
-        repository.upsert(new MedalAccount(uuid, resolvedName, nextBalance, nextDailyUsed, current.lastUsedDate()));
+    public void refundDailyWithdraw(UUID uuid, @Nullable String playerName, long amount) {
+        refundDailyWithdraw(uuid, playerName, amount, LocalDate.now());
     }
 
-    public synchronized Optional<MedalAccount> findByName(String name) {
+    public void refundDailyWithdraw(UUID uuid, @Nullable String playerName, long amount, @Nullable LocalDate withdrawDate) {
+        withPlayerLockVoid(uuid, () -> {
+            if (amount <= 0) return;
+            MedalAccount current = repository.findByUuid(uuid)
+                    .orElse(new MedalAccount(uuid, playerName, 0L, 0L, null));
+            long nextBalance = amount > Long.MAX_VALUE - current.balance()
+                    ? Long.MAX_VALUE
+                    : current.balance() + amount;
+            long nextDailyUsed = (withdrawDate != null && withdrawDate.equals(current.lastUsedDate()))
+                    ? Math.max(0L, current.dailyUsed() - amount)
+                    : current.dailyUsed();
+            String resolvedName = playerName != null ? playerName : current.playerName();
+            repository.upsert(new MedalAccount(uuid, resolvedName, nextBalance, nextDailyUsed, current.lastUsedDate()));
+        });
+    }
+
+    public CompletableFuture<Void> refundDailyWithdrawAsync(UUID uuid, @Nullable String playerName, long amount, @Nullable LocalDate withdrawDate) {
+        return CompletableFuture.runAsync(() -> refundDailyWithdraw(uuid, playerName, amount, withdrawDate), asyncExecutor);
+    }
+
+    public Optional<MedalAccount> findByName(String name) {
         return repository.findByName(name);
     }
 
-    public synchronized List<MedalAccount> listAll() {
+    public CompletableFuture<Optional<MedalAccount>> findByNameAsync(String name) {
+        return CompletableFuture.supplyAsync(() -> findByName(name), asyncExecutor);
+    }
+
+    public List<MedalAccount> listAll() {
         return repository.findAll();
+    }
+
+    public CompletableFuture<List<MedalAccount>> listAllAsync() {
+        return CompletableFuture.supplyAsync(this::listAll, asyncExecutor);
     }
 }

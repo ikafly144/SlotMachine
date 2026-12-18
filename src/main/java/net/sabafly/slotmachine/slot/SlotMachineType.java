@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ikafly144
 package net.sabafly.slotmachine.slot;
 
 import net.kyori.adventure.key.Key;
@@ -31,6 +33,10 @@ public interface SlotMachineType {
      * so its cabinet/LCD screen renders at full brightness regardless of ambient light.
      */
     default boolean glowingFrame() {
+        return false;
+    }
+
+    default boolean supportsTallMode() {
         return false;
     }
 

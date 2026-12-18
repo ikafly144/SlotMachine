@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ikafly144
 package net.sabafly.slotmachine.database;
 
 import net.sabafly.slotmachine.slot.MachineRecord;
@@ -34,6 +36,10 @@ public interface MachineRepository {
     Optional<MachineRecord> findById(UUID id);
 
     boolean existsAt(String worldName, int x, int y, int z);
+
+    default boolean existsOccupying(String worldName, int x, int y, int z) {
+        return existsAt(worldName, x, y, z);
+    }
 
     void save(MachineRecord record);
 

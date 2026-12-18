@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ikafly144
 package net.sabafly.slotmachine.slot.pachinko;
 
 import net.kyori.adventure.key.Key;
@@ -45,10 +47,10 @@ class PachinkoEngineTest {
 
         CashoutResult result = cashEngine.tryCashOut();
         assertNotNull(result);
-        assertEquals(25, result.coins());
-        assertEquals(98, result.creditCoins());
+        assertEquals(127, result.coins());
+        assertEquals(100, result.creditCoins());
         assertEquals(27, result.trayCoins());
-        assertEquals(2, cashEngine.getCredit());
+        assertEquals(0, cashEngine.getCredit());
         assertEquals(0, cashEngine.getTray());
 
         cashEngine.restoreCashedOutCoins(result.creditCoins(), result.trayCoins());
@@ -954,16 +956,16 @@ class PachinkoEngineTest {
 
         CashoutResult res = engine.tryCashOut();
         assertNotNull(res);
-        assertEquals(10, res.coins(), "Cashout must use locked rate (50 / 5 = 10 medals)");
-        assertEquals(10, stats.totalPayOut);
+        assertEquals(50, res.coins(), "Cashout must return exact ball count (50 balls)");
+        assertEquals(50, stats.totalPayOut);
 
-        // Simulate cashout failure rollback with exact cashed-out medals
+        // Simulate cashout failure rollback with exact cashed-out balls
         engine.restoreCashedOutCoins(res.creditCoins(), res.trayCoins(), res.coins());
         assertEquals(50, engine.getCredit());
         assertEquals(0, stats.totalPayOut,
-                "Rollback must subtract exact cashedOutMedals from totalPayOut");
-        assertEquals(5, engine.getBallsPerMedal(),
-                "Rate remains locked after rollback because balance is restored");
+                "Rollback must subtract exact cashedOutBalls from totalPayOut");
+        assertEquals(10, engine.getBallsPerMedal(),
+                "Ball-based cashout does not depend on locked medal conversion rate");
 
         // Complete cashout to 0 balls -> rate unlocks to new configured value (10)
         CashoutResult finalCashout = engine.tryCashOut();
