@@ -4,8 +4,12 @@ package net.sabafly.slotmachine.database;
 
 import net.sabafly.slotmachine.slot.MachineRecord;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 public interface MachineRepository {
@@ -30,6 +34,26 @@ public interface MachineRepository {
     List<MachineRecord> findAll();
 
     List<MachineRecord> findByChunk(String worldName, int chunkX, int chunkZ);
+
+    default List<MachineRecord> findByChunks(Collection<ChunkCoord> chunks) {
+        if (chunks == null || chunks.isEmpty()) {
+            return List.of();
+        }
+        Set<ChunkCoord> unique = new LinkedHashSet<>();
+        for (ChunkCoord chunk : chunks) {
+            if (chunk != null && chunk.worldName() != null) {
+                unique.add(chunk);
+            }
+        }
+        if (unique.isEmpty()) {
+            return List.of();
+        }
+        List<MachineRecord> records = new ArrayList<>();
+        for (ChunkCoord coord : unique) {
+            records.addAll(findByChunk(coord.worldName(), coord.chunkX(), coord.chunkZ()));
+        }
+        return records;
+    }
 
     List<ChunkCoord> findOccupiedChunks();
 

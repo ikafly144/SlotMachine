@@ -13,13 +13,18 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
 public class H2MachineRepository implements MachineRepository {
+    static final int CHUNK_BATCH_SIZE = 100;
+
     private final DatabaseManager db;
 
     public H2MachineRepository(DatabaseManager db) {
@@ -66,6 +71,71 @@ public class H2MachineRepository implements MachineRepository {
             throw new RuntimeException("Failed to load machines for chunk " + worldName + " (" + chunkX + "," + chunkZ + ")", e);
         }
         return records;
+    }
+
+    @Override
+    public List<MachineRecord> findByChunks(Collection<ChunkCoord> chunks) {
+        if (chunks == null || chunks.isEmpty()) {
+            return List.of();
+        }
+        Map<String, List<ChunkCoord>> byWorld = new LinkedHashMap<>();
+        Set<ChunkCoord> unique = new LinkedHashSet<>();
+        for (ChunkCoord chunk : chunks) {
+            if (chunk != null && chunk.worldName() != null && unique.add(chunk)) {
+                byWorld.computeIfAbsent(chunk.worldName(), k -> new ArrayList<>()).add(chunk);
+            }
+        }
+        if (byWorld.isEmpty()) {
+            return List.of();
+        }
+
+        List<MachineRecord> records = new ArrayList<>();
+        try (Connection conn = db.getConnection()) {
+            for (Map.Entry<String, List<ChunkCoord>> entry : byWorld.entrySet()) {
+                String worldName = entry.getKey();
+                List<ChunkCoord> worldChunks = entry.getValue();
+                for (int start = 0; start < worldChunks.size(); start += CHUNK_BATCH_SIZE) {
+                    int end = Math.min(start + CHUNK_BATCH_SIZE, worldChunks.size());
+                    List<ChunkCoord> batch = worldChunks.subList(start, end);
+                    String sql = buildFindByChunksSql(batch.size());
+                    try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                        int paramIdx = 1;
+                        ps.setString(paramIdx++, worldName);
+                        for (ChunkCoord coord : batch) {
+                            int minX = coord.chunkX() << 4;
+                            int maxX = minX + 15;
+                            int minZ = coord.chunkZ() << 4;
+                            int maxZ = minZ + 15;
+                            ps.setInt(paramIdx++, minX);
+                            ps.setInt(paramIdx++, maxX);
+                            ps.setInt(paramIdx++, minZ);
+                            ps.setInt(paramIdx++, maxZ);
+                        }
+                        try (ResultSet rs = ps.executeQuery()) {
+                            while (rs.next()) {
+                                records.add(mapRow(rs));
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException("Failed to load machines for " + unique.size() + " chunk(s)", e);
+        }
+        return records;
+    }
+
+    static String buildFindByChunksSql(int batchSize) {
+        StringBuilder sql = new StringBuilder(64 + batchSize * 52);
+        sql.append("SELECT * FROM slot_machines WHERE world_name = ? AND (");
+        for (int i = 0; i < batchSize; i++) {
+            if (i > 0) {
+                sql.append(" OR ");
+            }
+            sql.append("(x BETWEEN ? AND ? AND z BETWEEN ? AND ?)");
+        }
+        sql.append(')');
+        return sql.toString();
     }
 
     @Override
