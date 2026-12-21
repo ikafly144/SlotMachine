@@ -87,6 +87,7 @@ public class DatabaseManager implements AutoCloseable {
         hikari.setMaximumPoolSize(10);
         hikari.addDataSourceProperty("sslMode", normalizedSslMode);
         hikari.addDataSourceProperty("allowPublicKeyRetrieval", String.valueOf(config.allowPublicKeyRetrieval));
+        hikari.addDataSourceProperty("rewriteBatchedStatements", "true");
         return hikari;
     }
 
