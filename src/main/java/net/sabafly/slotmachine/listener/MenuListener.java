@@ -120,12 +120,30 @@ public class MenuListener implements Listener {
         if (machine == null) return;
 
         switch (action) {
-            case "CANCEL_GAME" -> machine.engine().cancelPlay();
-            case "TOGGLE_FLAG" -> machine.engine().nextDebugFlag();
-            case "TOGGLE_SETTING" -> machine.engine().nextSetting();
-            case "TOGGLE_DEBUG" -> machine.engine().toggleDebug();
-            case "RESET" -> machine.engine().resetRam();
-            case "RESET_STATS" -> machine.engine().resetStats();
+            case "CANCEL_GAME" -> {
+                machine.engine().cancelPlay();
+                machine.markDirty();
+            }
+            case "TOGGLE_FLAG" -> {
+                machine.engine().nextDebugFlag();
+                machine.markDirty();
+            }
+            case "TOGGLE_SETTING" -> {
+                machine.engine().nextSetting();
+                machine.markDirty();
+            }
+            case "TOGGLE_DEBUG" -> {
+                machine.engine().toggleDebug();
+                machine.markDirty();
+            }
+            case "RESET" -> {
+                machine.engine().resetRam();
+                machine.markDirty();
+            }
+            case "RESET_STATS" -> {
+                machine.engine().resetStats();
+                machine.markDirty();
+            }
             case "TOGGLE_TALL_MODE" -> {
                 var res = machineService.toggleTallMode(machine.id());
                 if (res == MachineService.TallModeToggleResult.BLOCKED_SPACE) {

@@ -24,6 +24,7 @@ import net.sabafly.slotmachine.slot.MachineSnapshot;
 import net.sabafly.slotmachine.slot.SlotMachineEngine;
 import net.sabafly.slotmachine.slot.SlotMachineRegistry;
 import net.sabafly.slotmachine.slot.SlotMachineType;
+import net.sabafly.slotmachine.slot.SlotStatus;
 import net.sabafly.slotmachine.sound.SlotSound;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
@@ -64,6 +65,8 @@ public class MachineService {
         private final SlotMachineEngine engine;
         private final VirtualScreen screen;
         private final Object dbLock = new Object();
+        private final AtomicLong stateRevision = new AtomicLong(0L);
+        private volatile long lastSavedRevision = 0L;
         private final AtomicLong lastActiveMs = new AtomicLong(System.currentTimeMillis());
         private volatile int lastClickX = -1;
         private volatile int lastClickY = -1;
@@ -152,6 +155,30 @@ public class MachineService {
 
         public void touchActive() {
             this.lastActiveMs.set(System.currentTimeMillis());
+        }
+
+        public long markDirty() {
+            return stateRevision.incrementAndGet();
+        }
+
+        public long stateRevision() {
+            return stateRevision.get();
+        }
+
+        public long lastSavedRevision() {
+            return lastSavedRevision;
+        }
+
+        public boolean isDirty() {
+            return stateRevision.get() > lastSavedRevision;
+        }
+
+        public void markSaved(long savedRevision) {
+            synchronized (dbLock) {
+                if (savedRevision > lastSavedRevision) {
+                    lastSavedRevision = savedRevision;
+                }
+            }
         }
 
         public MachineRecord toRecord() {
@@ -610,26 +637,82 @@ public class MachineService {
         }
     }
 
+    private record DirtyMachineSnapshot(ManagedMachine machine, long revision, MachineRecord record) {}
+
+    private record RetryUnloadSnapshot(UUID id, MachineRecord record) {}
+
+    void putFailedUnloadSaveForTest(UUID id, MachineRecord record) {
+        failedUnloadSaves.put(id, record);
+    }
+
+    boolean hasFailedUnloadSaveForTest(UUID id) {
+        return failedUnloadSaves.containsKey(id);
+    }
+
     public void saveAll() {
+        List<DirtyMachineSnapshot> dirtySnapshots = new ArrayList<>();
         for (ManagedMachine machine : machines.values()) {
             try {
+                if (!machine.isDirty()) {
+                    continue;
+                }
                 synchronized (machine.dbLock) {
-                    if (!machine.destroyed && !machine.unloaded && machines.containsKey(machine.id())) {
-                        repository.save(machine.toRecord());
+                    if (machine.destroyed || machine.unloaded || !machines.containsKey(machine.id())) {
+                        continue;
                     }
+                    long revision = machine.stateRevision();
+                    if (revision <= machine.lastSavedRevision()) {
+                        continue;
+                    }
+                    dirtySnapshots.add(new DirtyMachineSnapshot(machine, revision, machine.toRecord()));
                 }
             } catch (Exception e) {
-                plugin.getLogger().log(Level.WARNING, "Failed to save machine " + machine.id(), e);
+                plugin.getLogger().log(Level.WARNING, "Failed to snapshot machine " + machine.id(), e);
             }
         }
+
+        List<RetryUnloadSnapshot> retrySnapshots = new ArrayList<>();
         for (var entry : failedUnloadSaves.entrySet()) {
-            UUID id = entry.getKey();
-            MachineRecord rec = entry.getValue();
-            try {
-                repository.save(rec);
-                failedUnloadSaves.remove(id, rec);
-            } catch (Exception e) {
-                plugin.getLogger().log(Level.WARNING, "Failed to retry save for unloaded machine " + id, e);
+            retrySnapshots.add(new RetryUnloadSnapshot(entry.getKey(), entry.getValue()));
+        }
+
+        if (dirtySnapshots.isEmpty() && retrySnapshots.isEmpty()) {
+            return;
+        }
+
+        List<MachineRecord> batchRecords = new ArrayList<>(retrySnapshots.size() + dirtySnapshots.size());
+        for (RetryUnloadSnapshot retry : retrySnapshots) {
+            batchRecords.add(retry.record());
+        }
+        for (DirtyMachineSnapshot snap : dirtySnapshots) {
+            batchRecords.add(snap.record());
+        }
+
+        try {
+            repository.saveAll(batchRecords);
+            for (DirtyMachineSnapshot snap : dirtySnapshots) {
+                snap.machine().markSaved(snap.revision());
+            }
+            for (RetryUnloadSnapshot retry : retrySnapshots) {
+                failedUnloadSaves.remove(retry.id(), retry.record());
+            }
+        } catch (Exception batchEx) {
+            plugin.getLogger().log(Level.WARNING, "Batch save of " + batchRecords.size() + " machine(s) failed; falling back to single-row saves", batchEx);
+            for (RetryUnloadSnapshot retry : retrySnapshots) {
+                try {
+                    repository.save(retry.record());
+                    failedUnloadSaves.remove(retry.id(), retry.record());
+                } catch (Exception e) {
+                    plugin.getLogger().log(Level.WARNING, "Failed to retry save for unloaded machine " + retry.id(), e);
+                }
+            }
+            for (DirtyMachineSnapshot snap : dirtySnapshots) {
+                try {
+                    repository.save(snap.record());
+                    snap.machine().markSaved(snap.revision());
+                } catch (Exception e) {
+                    plugin.getLogger().log(Level.WARNING, "Failed to save machine " + snap.machine().id(), e);
+                }
             }
         }
     }
@@ -677,6 +760,7 @@ public class MachineService {
             );
             screen.updateOverlay(engine.getOverlayLines(0L), engine.getOverlayItems(0L), engine.getOverlayMobs(0L));
             ManagedMachine managed = new ManagedMachine(id, type, engine, screen);
+            managed.markDirty();
             MachineRepository.ChunkCoord coord = new MachineRepository.ChunkCoord(worldName, x >> 4, z >> 4);
             synchronized (lifecycleLock) {
                 loadedChunks.add(coord);
@@ -688,7 +772,9 @@ public class MachineService {
             enqueueChunkIo(coord, () -> {
                 synchronized (managed.dbLock) {
                     if (!managed.destroyed) {
+                        long revision = managed.stateRevision();
                         repository.save(managed.toRecord());
+                        managed.markSaved(revision);
                         markChunkOccupied(worldName, coord.chunkX(), coord.chunkZ());
                     }
                 }
@@ -745,6 +831,7 @@ public class MachineService {
                 synchronized (lifecycleLock) {
                     machine.setTallMode(false);
                     machine.setTopScreen(null);
+                    machine.markDirty();
                     screenManager.removeTopScreen(id);
                 }
                 result = TallModeToggleResult.DISABLED;
@@ -773,6 +860,7 @@ public class MachineService {
                     }
                     machine.setTallMode(true);
                     machine.setTopScreen(top);
+                    machine.markDirty();
                     screenManager.addTopScreen(top);
                 }
                 result = TallModeToggleResult.ENABLED;
@@ -781,7 +869,9 @@ public class MachineService {
         enqueueChunkIo(coord, () -> {
             synchronized (machine.dbLock) {
                 if (!machine.destroyed) {
+                    long revision = machine.stateRevision();
                     repository.save(machine.toRecord());
+                    machine.markSaved(revision);
                 }
             }
         });
@@ -966,7 +1056,7 @@ public class MachineService {
             }
             SlotMachineEngine engine = machine.engine();
             VirtualScreen screen = machine.screen();
-            engine.tick(tick, now, createContext(machine, null));
+            tickEngineAndTrackDirty(machine, tick, now);
 
             VirtualSeatManager.SeatSession seat = screenManager.getSeatManager().getSessionForMachine(machine.id());
             UUID seatedPlayerId = seat != null ? seat.playerId() : null;
@@ -999,6 +1089,34 @@ public class MachineService {
                     renderTopScreenIfDirty(machine, dataCounterRenderer, tick, topViewed ? topViewers : Collections.emptySet(), scratch);
                 }
             }
+        }
+    }
+
+    void tickEngineAndTrackDirty(ManagedMachine machine, long tick, long now) {
+        SlotMachineEngine engine = machine.engine();
+        SlotStatus statusBefore = engine.getStatus();
+        int settingBefore = engine.getSettingId();
+        long creditBefore = engine.getCredit();
+        long trayBefore = engine.getTray();
+        long payOutBefore = engine.getPayOut();
+        long gameCountBefore = engine.getGameCount();
+        long statsFpBefore = engine.getStatsFingerprint();
+
+        engine.tick(tick, now, createContext(machine, null));
+
+        SlotStatus statusAfter = engine.getStatus();
+        long payOutAfter = engine.getPayOut();
+        if (statusBefore != SlotStatus.IDLE
+                || statusAfter != SlotStatus.IDLE
+                || payOutBefore != 0L
+                || payOutAfter != 0L
+                || settingBefore != engine.getSettingId()
+                || creditBefore != engine.getCredit()
+                || trayBefore != engine.getTray()
+                || payOutBefore != payOutAfter
+                || gameCountBefore != engine.getGameCount()
+                || statsFpBefore != engine.getStatsFingerprint()) {
+            machine.markDirty();
         }
     }
 
@@ -1110,6 +1228,7 @@ public class MachineService {
             return;
         }
         machine.engine().handleSeatInput(forward, backward, left, right, jump, System.currentTimeMillis(), createContext(machine, player));
+        machine.markDirty();
     }
 
     public void handleClick(Player player, VirtualScreen screen, int px, int py, boolean isAttack) {
@@ -1147,11 +1266,13 @@ public class MachineService {
                         int maxSetting = Math.max(1, engine.getMaxSetting());
                         int rolled = ThreadLocalRandom.current().nextInt(1, maxSetting + 1);
                         int applied = engine.setSettingId(rolled);
+                        machine.markDirty();
                         player.playSound(Sound.sound(Key.key("entity.experience_orb.pickup"), Sound.Source.MASTER, 1f, 1.2f));
                         player.sendMessage(messages.get(player, "slot.setting-random-applied",
                                 Placeholder.unparsed("setting", String.valueOf(applied))));
                     } else {
                         int applied = engine.setSettingId(mode);
+                        machine.markDirty();
                         player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 1f, 1.2f));
                         player.sendMessage(messages.get(player, "slot.setting-applied",
                                 Placeholder.unparsed("setting", String.valueOf(applied))));
@@ -1233,6 +1354,7 @@ public class MachineService {
         }
 
         engine.handleClick(px, py, isAttack, System.currentTimeMillis(), createContext(machine, player));
+        machine.markDirty();
     }
 
     private MachineContext createContext(ManagedMachine machine, @Nullable Player player) {
@@ -1275,14 +1397,14 @@ public class MachineService {
             @Override
             public void requestLend() {
                 if (player != null) {
-                    handleLend(player, machine.engine());
+                    handleLend(player, machine);
                 }
             }
 
             @Override
             public void requestCashout() {
                 if (player != null) {
-                    handleCashout(player, machine.engine());
+                    handleCashout(player, machine);
                 }
             }
 
@@ -1452,7 +1574,8 @@ public class MachineService {
         }
     }
 
-    private void handleLend(Player player, SlotMachineEngine engine) {
+    private void handleLend(Player player, ManagedMachine machine) {
+        SlotMachineEngine engine = machine.engine();
         if (!engine.canAcceptMedals()) return;
         boolean isBall = engine.isBallCurrency();
         int price = isBall ? config.pachinko.lendPrice : config.lend.price;
@@ -1466,6 +1589,7 @@ public class MachineService {
                 engine.addMedals(count);
             }
             engine.addPayInStat(count);
+            machine.markDirty();
             playLendSound(player);
             player.sendMessage(messages.get(player, isBall ? "slot.lend-ball-success" : "slot.lend-success",
                     Placeholder.unparsed("count", String.valueOf(count)),
@@ -1479,9 +1603,11 @@ public class MachineService {
         }
     }
 
-    private void handleCashout(Player player, SlotMachineEngine engine) {
+    private void handleCashout(Player player, ManagedMachine machine) {
+        SlotMachineEngine engine = machine.engine();
         CashoutResult cashout = engine.tryCashOut();
         if (cashout == null) return;
+        machine.markDirty();
 
         boolean isBall = engine.isBallCurrency();
         long coins = cashout.coins();
@@ -1500,7 +1626,10 @@ public class MachineService {
                 player.playSound(net.kyori.adventure.sound.Sound.sound(
                         net.kyori.adventure.key.Key.key("entity.experience_orb.pickup"),
                         net.kyori.adventure.sound.Sound.Source.MASTER, 0.75f, 1.3f));
-            }, () -> engine.restoreCashedOutCoins(cashout.creditCoins(), cashout.trayCoins(), coins));
+            }, () -> {
+                engine.restoreCashedOutCoins(cashout.creditCoins(), cashout.trayCoins(), coins);
+                machine.markDirty();
+            });
         }
         player.sendMessage(messages.get(player, isBall ? "slot.cashout-ball" : "slot.cashout",
                 Placeholder.unparsed("games", String.valueOf(games)),
@@ -1548,6 +1677,7 @@ public class MachineService {
                         engine.addMedals(amount);
                     }
                     engine.addPayInStat(amount);
+                    machine.markDirty();
                 }
                 playLendSound(player);
                 player.sendMessage(messages.get(player, isBall ? "slot.withdraw-ball-success" : "slot.withdraw-success",
