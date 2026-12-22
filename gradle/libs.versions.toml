@@ -12,7 +12,7 @@ shadow = "9.6.1"
 run-paper = "3.1.0"
 resource-factory = "1.5.0"
 minotaur = "2.10.0"
-spotless = "8.10.4"
+spotless = "8.12.0"
 
 [libraries]
 paper-api = { module = "io.papermc.paper:paper-api", version.ref = "paper" }
