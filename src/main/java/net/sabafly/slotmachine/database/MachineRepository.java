@@ -67,6 +67,15 @@ public interface MachineRepository {
 
     void save(MachineRecord record);
 
+    default void saveAll(List<MachineRecord> records) {
+        if (records == null || records.isEmpty()) {
+            return;
+        }
+        for (MachineRecord record : records) {
+            save(record);
+        }
+    }
+
     void delete(UUID id);
 
     boolean deleteById(UUID id);

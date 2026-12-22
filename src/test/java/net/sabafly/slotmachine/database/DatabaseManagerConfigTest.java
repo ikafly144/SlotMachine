@@ -45,6 +45,7 @@ class DatabaseManagerConfigTest {
         assertEquals(10, hikari.getMaximumPoolSize());
         assertEquals("REQUIRED", hikari.getDataSourceProperties().getProperty("sslMode"));
         assertEquals("false", hikari.getDataSourceProperties().getProperty("allowPublicKeyRetrieval"));
+        assertEquals("true", hikari.getDataSourceProperties().getProperty("rewriteBatchedStatements"));
     }
 
     @ParameterizedTest

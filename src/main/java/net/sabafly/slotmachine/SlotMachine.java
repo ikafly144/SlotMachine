@@ -249,6 +249,9 @@ public final class SlotMachine extends JavaPlugin {
     public boolean reloadAllConfigs() {
         boolean configOk = loadConfigFile();
         boolean messagesOk = messageService == null || messageService.load(config.defaultLocale);
+        if (prizeService != null) {
+            prizeService.invalidateCache();
+        }
         return configOk && messagesOk;
     }
 

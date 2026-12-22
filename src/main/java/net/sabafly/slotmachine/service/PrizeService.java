@@ -22,8 +22,11 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class PrizeService {
+    private static final int SPECIAL_PRIZE_COUNT = 3;
+
     public enum PrizeCategory {
         ALL,
         SPECIAL,
@@ -37,6 +40,7 @@ public class PrizeService {
 
     private final PluginConfig config;
     private final MessageService messages;
+    private volatile @Nullable CacheSnapshot cache;
 
     public PrizeService(Plugin plugin, PluginConfig config, MessageService messages) {
         this.config = config;
@@ -47,60 +51,146 @@ public class PrizeService {
         this.priceKey = new NamespacedKey(plugin, "price");
     }
 
+    public void invalidateCache() {
+        this.cache = null;
+    }
+
+    public int getPrizeCount(@Nullable PrizeCategory category) {
+        PrizeCategory effective = category != null ? category : PrizeCategory.ALL;
+        return switch (effective) {
+            case SPECIAL -> SPECIAL_PRIZE_COUNT;
+            case CUSTOM -> getCustomPrizeCount(config.prize);
+            case ALL -> SPECIAL_PRIZE_COUNT + getCustomPrizeCount(config.prize);
+        };
+    }
+
     public List<PrizeEntry> getAllPrizes() {
         return getPrizes(PrizeCategory.ALL, null);
     }
 
-    public List<PrizeEntry> getPrizes(PrizeCategory category) {
+    public List<PrizeEntry> getPrizes(@Nullable PrizeCategory category) {
         return getPrizes(category, null);
     }
 
-    public List<PrizeEntry> getPrizes(PrizeCategory category, @Nullable Locale locale) {
-        List<PrizeEntry> list = new ArrayList<>();
-        if (category == PrizeCategory.ALL || category == PrizeCategory.SPECIAL) {
-            list.add(new PrizeEntry(
-                    createSpecialPrize(config.prize.largeItem, messages.get(locale, "item.special-prize-large"), "LARGE"),
-                    config.prize.largePrice,
-                    PrizeCategory.SPECIAL
-            ));
-            list.add(new PrizeEntry(
-                    createSpecialPrize(config.prize.mediumItem, messages.get(locale, "item.special-prize-medium"), "MEDIUM"),
-                    config.prize.mediumPrice,
-                    PrizeCategory.SPECIAL
-            ));
-            list.add(new PrizeEntry(
-                    createSpecialPrize(config.prize.smallItem, messages.get(locale, "item.special-prize-small"), "SMALL"),
-                    config.prize.smallPrice,
-                    PrizeCategory.SPECIAL
-            ));
+    public List<PrizeEntry> getPrizes(@Nullable PrizeCategory category, @Nullable Locale locale) {
+        PrizeCategory effective = category != null ? category : PrizeCategory.ALL;
+        CacheSnapshot snapshot = getOrCreateSnapshot();
+        if (effective == PrizeCategory.CUSTOM) {
+            return getCustomPrizes(snapshot);
         }
-
-        if (category == PrizeCategory.ALL || category == PrizeCategory.CUSTOM) {
-            for (PluginConfig.Prize.CustomPrize cp : config.prize.customPrizes) {
-                ItemStack item = new ItemStack(cp.item);
-                if (cp.count > 1) {
-                    item.setAmount(Math.min(cp.item.getMaxStackSize(), cp.count));
-                }
-                ItemMeta meta = item.getItemMeta();
-                if (cp.name != null && !cp.name.isEmpty()) {
-                    meta.displayName(MiniMessage.miniMessage().deserialize(cp.name));
-                }
-                if (cp.lore != null && !cp.lore.isEmpty()) {
-                    meta.lore(cp.lore.lines().map(MiniMessage.miniMessage()::deserialize).toList());
-                }
-                item.setItemMeta(meta);
-                if (item.getType() == Material.PLAYER_HEAD && cp.playerName != null && !cp.playerName.isBlank()) {
-                    SkullMeta skullMeta = (SkullMeta) item.getItemMeta();
-                    skullMeta.setPlayerProfile(Bukkit.createProfile(cp.playerName));
-                    item.setItemMeta(skullMeta);
-                }
-                list.add(new PrizeEntry(item, cp.price, PrizeCategory.CUSTOM));
-            }
+        String localeKey = messages.resolveLocaleKey(locale);
+        if (effective == PrizeCategory.SPECIAL) {
+            return getSpecialPrizes(snapshot, localeKey, locale);
         }
-        return list;
+        return snapshot.allByLocale.computeIfAbsent(localeKey, ignored -> {
+            List<PrizeEntry> special = getSpecialPrizes(snapshot, localeKey, locale);
+            List<PrizeEntry> custom = getCustomPrizes(snapshot);
+            List<PrizeEntry> combined = new ArrayList<>(special.size() + custom.size());
+            combined.addAll(special);
+            combined.addAll(custom);
+            return List.copyOf(combined);
+        });
     }
 
-    private ItemStack createSpecialPrize(Material material, Component displayName, String size) {
+    private CacheSnapshot getOrCreateSnapshot() {
+        PluginConfig.Prize prizeConfig = config.prize;
+        long reloadGeneration = messages.getReloadGeneration();
+        CacheSnapshot snapshot = this.cache;
+        if (snapshot != null && snapshot.prizeConfig == prizeConfig && snapshot.reloadGeneration == reloadGeneration) {
+            return snapshot;
+        }
+        synchronized (this) {
+            snapshot = this.cache;
+            if (snapshot != null && snapshot.prizeConfig == prizeConfig && snapshot.reloadGeneration == reloadGeneration) {
+                return snapshot;
+            }
+            snapshot = new CacheSnapshot(prizeConfig, reloadGeneration);
+            this.cache = snapshot;
+            return snapshot;
+        }
+    }
+
+    private List<PrizeEntry> getSpecialPrizes(CacheSnapshot snapshot, String localeKey, @Nullable Locale locale) {
+        return snapshot.specialByLocale.computeIfAbsent(localeKey, ignored -> buildSpecialPrizes(snapshot.prizeConfig, locale));
+    }
+
+    private List<PrizeEntry> getCustomPrizes(CacheSnapshot snapshot) {
+        List<PrizeEntry> existing = snapshot.customPrizes;
+        if (existing != null) {
+            return existing;
+        }
+        synchronized (snapshot) {
+            existing = snapshot.customPrizes;
+            if (existing != null) {
+                return existing;
+            }
+            List<PrizeEntry> built = buildCustomPrizes(snapshot.prizeConfig);
+            snapshot.customPrizes = built;
+            return built;
+        }
+    }
+
+    private List<PrizeEntry> buildSpecialPrizes(@Nullable PluginConfig.Prize prizeConfig, @Nullable Locale locale) {
+        PluginConfig.Prize effectivePrize = prizeConfig != null ? prizeConfig : new PluginConfig.Prize();
+        return List.of(
+                new PrizeEntry(
+                        createSpecialPrize(effectivePrize.largeItem, messages.get(locale, "item.special-prize-large"), "LARGE"),
+                        effectivePrize.largePrice,
+                        PrizeCategory.SPECIAL
+                ),
+                new PrizeEntry(
+                        createSpecialPrize(effectivePrize.mediumItem, messages.get(locale, "item.special-prize-medium"), "MEDIUM"),
+                        effectivePrize.mediumPrice,
+                        PrizeCategory.SPECIAL
+                ),
+                new PrizeEntry(
+                        createSpecialPrize(effectivePrize.smallItem, messages.get(locale, "item.special-prize-small"), "SMALL"),
+                        effectivePrize.smallPrice,
+                        PrizeCategory.SPECIAL
+                )
+        );
+    }
+
+    private List<PrizeEntry> buildCustomPrizes(@Nullable PluginConfig.Prize prizeConfig) {
+        if (prizeConfig == null || prizeConfig.customPrizes == null || prizeConfig.customPrizes.isEmpty()) {
+            return List.of();
+        }
+        List<PrizeEntry> list = new ArrayList<>(prizeConfig.customPrizes.size());
+        for (PluginConfig.Prize.CustomPrize cp : prizeConfig.customPrizes) {
+            list.add(new PrizeEntry(createCustomPrize(cp), cp.price, PrizeCategory.CUSTOM));
+        }
+        return List.copyOf(list);
+    }
+
+    private static int getCustomPrizeCount(@Nullable PluginConfig.Prize prizeConfig) {
+        if (prizeConfig == null || prizeConfig.customPrizes == null) {
+            return 0;
+        }
+        return prizeConfig.customPrizes.size();
+    }
+
+    protected ItemStack createCustomPrize(PluginConfig.Prize.CustomPrize cp) {
+        ItemStack item = new ItemStack(cp.item);
+        if (cp.count > 1) {
+            item.setAmount(Math.min(cp.item.getMaxStackSize(), cp.count));
+        }
+        ItemMeta meta = item.getItemMeta();
+        if (cp.name != null && !cp.name.isEmpty()) {
+            meta.displayName(MiniMessage.miniMessage().deserialize(cp.name));
+        }
+        if (cp.lore != null && !cp.lore.isEmpty()) {
+            meta.lore(cp.lore.lines().map(MiniMessage.miniMessage()::deserialize).toList());
+        }
+        item.setItemMeta(meta);
+        if (item.getType() == Material.PLAYER_HEAD && cp.playerName != null && !cp.playerName.isBlank()) {
+            SkullMeta skullMeta = (SkullMeta) item.getItemMeta();
+            skullMeta.setPlayerProfile(Bukkit.createProfile(cp.playerName));
+            item.setItemMeta(skullMeta);
+        }
+        return item;
+    }
+
+    protected ItemStack createSpecialPrize(Material material, Component displayName, String size) {
         ItemStack item = new ItemStack(material);
         ItemMeta meta = item.getItemMeta();
         meta.displayName(displayName);
@@ -110,6 +200,19 @@ public class PrizeService {
         meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
         item.setItemMeta(meta);
         return item;
+    }
+
+    private static final class CacheSnapshot {
+        final @Nullable PluginConfig.Prize prizeConfig;
+        final long reloadGeneration;
+        volatile @Nullable List<PrizeEntry> customPrizes;
+        final ConcurrentHashMap<String, List<PrizeEntry>> specialByLocale = new ConcurrentHashMap<>();
+        final ConcurrentHashMap<String, List<PrizeEntry>> allByLocale = new ConcurrentHashMap<>();
+
+        CacheSnapshot(@Nullable PluginConfig.Prize prizeConfig, long reloadGeneration) {
+            this.prizeConfig = prizeConfig;
+            this.reloadGeneration = reloadGeneration;
+        }
     }
 
     public @Nullable String getSpecialPrizeSize(@Nullable ItemStack item) {

@@ -257,41 +257,83 @@ public class H2MachineRepository implements MachineRepository {
                 """;
     }
 
+    private static void bindSaveParameters(PreparedStatement ps, MachineRecord r) throws SQLException {
+        SlotStats stats = r.stats();
+        ps.setString(1, r.id().toString());
+        ps.setString(2, r.worldName());
+        ps.setInt(3, r.x());
+        ps.setInt(4, r.y());
+        ps.setInt(5, r.z());
+        ps.setString(6, r.facing());
+        ps.setBoolean(7, r.frameVisible());
+        ps.setBoolean(8, r.frameGlowing());
+        ps.setString(9, r.machineType().asString());
+        ps.setInt(10, r.settingId());
+        ps.setLong(11, r.coin());
+        ps.setLong(12, r.tray());
+        ps.setLong(13, r.payOut());
+        ps.setLong(14, r.gameCount());
+        if (r.stateJson() != null) {
+            ps.setString(15, r.stateJson());
+        } else {
+            ps.setNull(15, Types.VARCHAR);
+        }
+        ps.setLong(16, stats.totalPayIn);
+        ps.setLong(17, stats.totalPayOut);
+        ps.setLong(18, stats.totalGameCount);
+        ps.setInt(19, stats.totalBonusCount);
+        ps.setInt(20, stats.totalBonusPayOut);
+        ps.setInt(21, stats.totalBigBonusCount);
+        ps.setBoolean(22, r.tallMode());
+        ps.setString(23, stats.serializeHistoryJson());
+    }
+
     @Override
     public void save(MachineRecord r) {
         String sql = buildSaveSql(db.isMySql());
-        SlotStats stats = r.stats();
         try (Connection conn = db.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, r.id().toString());
-            ps.setString(2, r.worldName());
-            ps.setInt(3, r.x());
-            ps.setInt(4, r.y());
-            ps.setInt(5, r.z());
-            ps.setString(6, r.facing());
-            ps.setBoolean(7, r.frameVisible());
-            ps.setBoolean(8, r.frameGlowing());
-            ps.setString(9, r.machineType().asString());
-            ps.setInt(10, r.settingId());
-            ps.setLong(11, r.coin());
-            ps.setLong(12, r.tray());
-            ps.setLong(13, r.payOut());
-            ps.setLong(14, r.gameCount());
-            if (r.stateJson() != null) {
-                ps.setString(15, r.stateJson());
-            } else {
-                ps.setNull(15, Types.VARCHAR);
-            }
-            ps.setLong(16, stats.totalPayIn);
-            ps.setLong(17, stats.totalPayOut);
-            ps.setLong(18, stats.totalGameCount);
-            ps.setInt(19, stats.totalBonusCount);
-            ps.setInt(20, stats.totalBonusPayOut);
-            ps.setInt(21, stats.totalBigBonusCount);
-            ps.setBoolean(22, r.tallMode());
-            ps.setString(23, stats.serializeHistoryJson());
+            bindSaveParameters(ps, r);
             ps.executeUpdate();
         } catch (SQLException e) {
             throw new RuntimeException("Failed to save machine " + r.id(), e);
+        }
+    }
+
+    @Override
+    public void saveAll(List<MachineRecord> records) {
+        if (records == null || records.isEmpty()) {
+            return;
+        }
+        String sql = buildSaveSql(db.isMySql());
+        try (Connection conn = db.getConnection()) {
+            boolean originalAutoCommit = conn.getAutoCommit();
+            conn.setAutoCommit(false);
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                for (MachineRecord record : records) {
+                    bindSaveParameters(ps, record);
+                    ps.addBatch();
+                }
+                ps.executeBatch();
+                conn.commit();
+            } catch (SQLException | RuntimeException e) {
+                try {
+                    conn.rollback();
+                } catch (SQLException rollbackEx) {
+                    e.addSuppressed(rollbackEx);
+                }
+                if (e instanceof RuntimeException re) {
+                    throw re;
+                }
+                throw new RuntimeException("Failed to batch save " + records.size() + " machine(s)", e);
+            } finally {
+                try {
+                    conn.setAutoCommit(originalAutoCommit);
+                } catch (SQLException ignored) {
+                    // Connection will be discarded by HikariCP if it is broken
+                }
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException("Failed to batch save " + records.size() + " machine(s)", e);
         }
     }
 

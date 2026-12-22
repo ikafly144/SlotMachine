@@ -308,6 +308,63 @@ class H2RepositoryTest {
     }
 
     @Test
+    void machineRepositorySaveAllBatchUpsertsAndHandlesEmptyList() throws Exception {
+        try (DatabaseManager db = new DatabaseManager("jdbc:h2:mem:batch_save_test;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1")) {
+            H2MachineRepository repo = new H2MachineRepository(db);
+
+            // Empty and null lists are no-ops
+            repo.saveAll(List.of());
+            repo.saveAll(null);
+            assertTrue(repo.findAll().isEmpty());
+
+            UUID id1 = UUID.randomUUID();
+            UUID id2 = UUID.randomUUID();
+            UUID id3 = UUID.randomUUID();
+
+            SlotStats stats1 = new SlotStats();
+            stats1.totalGameCount = 10;
+            SlotStats stats2 = new SlotStats();
+            stats2.totalGameCount = 20;
+            SlotStats stats3 = new SlotStats();
+            stats3.totalGameCount = 30;
+
+            MachineRecord rec1 = new MachineRecord(
+                    id1, "world", 1, 64, 1, "NORTH",
+                    true, false, IllusionMachineType.ID, 1, 10, 20, 0, 5, "{\"a\":1}", stats1, false
+            );
+            MachineRecord rec2 = new MachineRecord(
+                    id2, "world", 2, 64, 2, "SOUTH",
+                    false, true, IllusionMachineType.ID, 2, 30, 40, 1, 15, null, stats2, true
+            );
+            repo.saveAll(List.of(rec1, rec2));
+
+            assertEquals(2, repo.findAll().size());
+            assertEquals(20, repo.findById(id1).orElseThrow().tray());
+            assertTrue(repo.findById(id2).orElseThrow().tallMode());
+
+            // Upsert existing row + insert new row in a single batch
+            MachineRecord rec1Updated = new MachineRecord(
+                    id1, "world", 1, 64, 1, "NORTH",
+                    true, false, IllusionMachineType.ID, 6, 99, 250, 3, 55, "{\"a\":2}", stats1, true
+            );
+            MachineRecord rec3 = new MachineRecord(
+                    id3, "world", 3, 64, 3, "EAST",
+                    true, false, IllusionMachineType.ID, 3, 5, 15, 0, 2, null, stats3, false
+            );
+            repo.saveAll(List.of(rec1Updated, rec3));
+
+            assertEquals(3, repo.findAll().size());
+            MachineRecord loaded1 = repo.findById(id1).orElseThrow();
+            assertEquals(6, loaded1.settingId());
+            assertEquals(99, loaded1.coin());
+            assertEquals(250, loaded1.tray());
+            assertEquals(55, loaded1.gameCount());
+            assertTrue(loaded1.tallMode());
+            assertEquals(15, repo.findById(id3).orElseThrow().tray());
+        }
+    }
+
+    @Test
     void defaultFindByChunksFallsBackToFindByChunkAndDeduplicates() {
         AtomicInteger findByChunkCalls = new AtomicInteger();
         UUID idA = UUID.randomUUID();
@@ -377,5 +434,38 @@ class H2RepositoryTest {
         ));
         assertEquals(2, findByChunkCalls.get());
         assertEquals(List.of(recA, recB), found);
+    }
+
+    @Test
+    void machineRepositorySaveAllRollsBackTransactionAndRestoresAutoCommitOnFailure() throws Exception {
+        try (DatabaseManager db = new DatabaseManager("jdbc:h2:mem:batch_rollback_test;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1")) {
+            H2MachineRepository repo = new H2MachineRepository(db);
+
+            UUID goodId = UUID.randomUUID();
+            UUID badId = UUID.randomUUID();
+
+            MachineRecord good = new MachineRecord(
+                    goodId, "world", 10, 64, 10, "NORTH",
+                    true, false, IllusionMachineType.ID, 1, 10, 20, 0, 1, null, new SlotStats(), false
+            );
+            // world_name is NOT NULL in schema, so null triggers a constraint violation mid-batch
+            MachineRecord bad = new MachineRecord(
+                    badId, null, 11, 64, 11, "NORTH",
+                    true, false, IllusionMachineType.ID, 1, 10, 20, 0, 1, null, new SlotStats(), false
+            );
+
+            assertThrows(RuntimeException.class, () -> repo.saveAll(List.of(good, bad)));
+
+            // Entire transaction must have rolled back — good record must not be persisted
+            assertTrue(repo.findById(goodId).isEmpty(), "Earlier row in failed batch must be rolled back");
+            assertTrue(repo.findById(badId).isEmpty());
+
+            // Pooled connection must have autoCommit restored so subsequent single-row saves commit normally
+            try (var conn = db.getConnection()) {
+                assertTrue(conn.getAutoCommit(), "Pooled connection autoCommit must be restored after rollback");
+            }
+            repo.save(good);
+            assertTrue(repo.findById(goodId).isPresent(), "Subsequent single-row save must succeed after batch rollback");
+        }
     }
 }
