@@ -69,9 +69,39 @@ public class PrizeMenu extends BaseMenu {
             long initialMedalBalance,
             long initialBallBalance
     ) {
+        this(
+                plugin,
+                player,
+                resolvePageBounds(prizeService, category, page),
+                currencyMode,
+                medalService,
+                ballService,
+                prizeService,
+                ticketService,
+                messages,
+                ballsPerMedal,
+                initialMedalBalance,
+                initialBallBalance
+        );
+    }
+
+    private PrizeMenu(
+            Plugin plugin,
+            Player player,
+            PageBounds bounds,
+            CurrencyMode currencyMode,
+            MedalService medalService,
+            BallService ballService,
+            PrizeService prizeService,
+            TicketService ticketService,
+            MessageService messages,
+            int ballsPerMedal,
+            long initialMedalBalance,
+            long initialBallBalance
+    ) {
         super(plugin, 54, messages.get(player, "menu.prize-title",
-                Placeholder.unparsed("page", String.valueOf(Math.max(1, Math.min(calculateMaxPage(prizeService, category), page)))),
-                Placeholder.unparsed("max_page", String.valueOf(calculateMaxPage(prizeService, category)))));
+                Placeholder.unparsed("page", String.valueOf(bounds.page())),
+                Placeholder.unparsed("max_page", String.valueOf(bounds.maxPage()))));
         this.player = player;
         this.medalService = medalService;
         this.ballService = ballService;
@@ -79,9 +109,9 @@ public class PrizeMenu extends BaseMenu {
         this.ticketService = ticketService;
         this.messages = messages;
         this.ballsPerMedal = Math.max(1, ballsPerMedal);
-        this.category = category != null ? category : PrizeService.PrizeCategory.ALL;
+        this.category = bounds.category();
         this.currencyMode = currencyMode != null ? currencyMode : CurrencyMode.MEDAL;
-        this.page = Math.max(1, Math.min(calculateMaxPage(prizeService, this.category), page));
+        this.page = bounds.page();
         render(initialMedalBalance, initialBallBalance);
     }
 
@@ -142,8 +172,19 @@ public class PrizeMenu extends BaseMenu {
                 });
     }
 
-    private static int calculateMaxPage(PrizeService prizeService, PrizeService.PrizeCategory category) {
-        return Math.max(1, (int) Math.ceil(prizeService.getPrizes(category).size() / (double) ITEMS_PER_PAGE));
+    private static PageBounds resolvePageBounds(PrizeService prizeService, @Nullable PrizeService.PrizeCategory category, int page) {
+        PrizeService.PrizeCategory normalized = category != null ? category : PrizeService.PrizeCategory.ALL;
+        int maxPage = calculateMaxPage(prizeService, normalized);
+        int clampedPage = Math.max(1, Math.min(maxPage, page));
+        return new PageBounds(normalized, clampedPage, maxPage);
+    }
+
+    private static int calculateMaxPage(PrizeService prizeService, @Nullable PrizeService.PrizeCategory category) {
+        return calculateMaxPage(prizeService.getPrizeCount(category));
+    }
+
+    private static int calculateMaxPage(int itemCount) {
+        return Math.max(1, (int) Math.ceil(itemCount / (double) ITEMS_PER_PAGE));
     }
 
     public int getPage() {
@@ -225,6 +266,10 @@ public class PrizeMenu extends BaseMenu {
                     if (!player.isOnline()) return;
                     if (player.getOpenInventory().getTopInventory().getHolder(false) != this) return;
                     if (this.renderGeneration != expectedGen) return;
+                    if (balances.medalBalance() == this.cachedMedalBalance
+                            && balances.ballBalance() == this.cachedBallBalance) {
+                        return;
+                    }
                     render(balances.medalBalance(), balances.ballBalance());
                 }, null))
                 .exceptionally(ex -> {
@@ -257,21 +302,21 @@ public class PrizeMenu extends BaseMenu {
                 messages.getRaw(player, "menu.prize-tab-all"),
                 "TAB_ALL",
                 category == PrizeService.PrizeCategory.ALL,
-                prizeService.getPrizes(PrizeService.PrizeCategory.ALL, player.locale()).size()
+                prizeService.getPrizeCount(PrizeService.PrizeCategory.ALL)
         ));
         inv.setItem(1, createTabItem(
                 Material.GOLD_NUGGET,
                 messages.getRaw(player, "menu.prize-tab-special"),
                 "TAB_SPECIAL",
                 category == PrizeService.PrizeCategory.SPECIAL,
-                prizeService.getPrizes(PrizeService.PrizeCategory.SPECIAL, player.locale()).size()
+                prizeService.getPrizeCount(PrizeService.PrizeCategory.SPECIAL)
         ));
         inv.setItem(2, createTabItem(
                 Material.NETHER_STAR,
                 messages.getRaw(player, "menu.prize-tab-custom"),
                 "TAB_CUSTOM",
                 category == PrizeService.PrizeCategory.CUSTOM,
-                prizeService.getPrizes(PrizeService.PrizeCategory.CUSTOM, player.locale()).size()
+                prizeService.getPrizeCount(PrizeService.PrizeCategory.CUSTOM)
         ));
 
         // Slot 3: Payment currency toggle (Saved Medals <-> Saved Balls)
@@ -294,7 +339,7 @@ public class PrizeMenu extends BaseMenu {
 
         // Middle catalog (slots 9..44)
         List<PrizeService.PrizeEntry> prizes = prizeService.getPrizes(category, player.locale());
-        int maxPage = calculateMaxPage(prizeService, category);
+        int maxPage = calculateMaxPage(prizes.size());
         int start = (page - 1) * ITEMS_PER_PAGE;
         int end = Math.min(prizes.size(), start + ITEMS_PER_PAGE);
 
@@ -477,6 +522,8 @@ public class PrizeMenu extends BaseMenu {
         }
         return new TicketScan(medalStacks, totalMedals, ballStacks, totalBalls);
     }
+
+    private record PageBounds(PrizeService.PrizeCategory category, int page, int maxPage) {}
 
     private record BalanceSnapshot(long medalBalance, long ballBalance) {}
 
