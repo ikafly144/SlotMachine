@@ -361,7 +361,7 @@ public class MachineService {
         }
     }
 
-    private void loadOccupiedChunkIndex() {
+    void loadOccupiedChunkIndex() {
         occupiedChunks.clear();
         List<MachineRepository.ChunkCoord> coords = repository.findOccupiedChunks();
         for (MachineRepository.ChunkCoord coord : coords) {
@@ -371,8 +371,12 @@ public class MachineService {
     }
 
     private void loadInitiallyLoadedChunks() {
-        int loadedCount = 0;
-        for (World world : Bukkit.getWorlds()) {
+        loadInitiallyLoadedChunks(Bukkit.getWorlds());
+    }
+
+    void loadInitiallyLoadedChunks(Collection<World> worlds) {
+        List<MachineRepository.ChunkCoord> targetChunks = new ArrayList<>();
+        for (World world : worlds) {
             String worldName = world.getName();
             Set<Long> worldOccupied = occupiedChunks.get(worldName);
             if (worldOccupied == null || worldOccupied.isEmpty()) {
@@ -386,11 +390,20 @@ public class MachineService {
                 }
                 MachineRepository.ChunkCoord coord = new MachineRepository.ChunkCoord(worldName, cx, cz);
                 loadedChunks.add(coord);
-                List<MachineRecord> records = repository.findByChunk(worldName, cx, cz);
-                for (MachineRecord rec : records) {
-                    if (activateMachineRecord(rec, coord)) {
-                        loadedCount++;
-                    }
+                targetChunks.add(coord);
+            }
+        }
+        int loadedCount = 0;
+        if (!targetChunks.isEmpty()) {
+            List<MachineRecord> records = repository.findByChunks(targetChunks);
+            for (MachineRecord rec : records) {
+                MachineRepository.ChunkCoord coord = new MachineRepository.ChunkCoord(
+                        rec.worldName(),
+                        rec.x() >> 4,
+                        rec.z() >> 4
+                );
+                if (activateMachineRecord(rec, coord)) {
+                    loadedCount++;
                 }
             }
         }

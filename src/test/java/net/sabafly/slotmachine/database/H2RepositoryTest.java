@@ -11,10 +11,18 @@ import net.sabafly.slotmachine.slot.illusion.IllusionRamData;
 import net.sabafly.slotmachine.slot.illusion.SpinOutcome;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Proxy;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -170,6 +178,136 @@ class H2RepositoryTest {
     }
 
     @Test
+    void findByChunksHandlesEmptyMultiWorldNegativeCoordsDuplicatesAndBatchBoundaries() throws Exception {
+        AtomicInteger connectionCalls = new AtomicInteger();
+        AtomicInteger queryCalls = new AtomicInteger();
+        String jdbcUrl = "jdbc:h2:mem:find_by_chunks_test_" + UUID.randomUUID()
+                + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
+        try (DatabaseManager db = new DatabaseManager(jdbcUrl) {
+            @Override
+            public Connection getConnection() throws SQLException {
+                connectionCalls.incrementAndGet();
+                Connection delegate = super.getConnection();
+                return (Connection) Proxy.newProxyInstance(
+                        Connection.class.getClassLoader(),
+                        new Class<?>[]{Connection.class},
+                        (proxy, method, args) -> {
+                            Object result = method.invoke(delegate, args);
+                            if ("prepareStatement".equals(method.getName()) && result instanceof PreparedStatement ps) {
+                                return Proxy.newProxyInstance(
+                                        PreparedStatement.class.getClassLoader(),
+                                        new Class<?>[]{PreparedStatement.class},
+                                        (p, m, a) -> {
+                                            if ("executeQuery".equals(m.getName())) {
+                                                queryCalls.incrementAndGet();
+                                            }
+                                            return m.invoke(ps, a);
+                                        }
+                                );
+                            }
+                            return result;
+                        }
+                );
+            }
+        }) {
+            H2MachineRepository repo = new H2MachineRepository(db);
+
+            // Empty and null inputs must return immediately without borrowing a connection
+            connectionCalls.set(0);
+            queryCalls.set(0);
+            assertTrue(repo.findByChunks(List.of()).isEmpty());
+            assertTrue(repo.findByChunks(null).isEmpty());
+            assertEquals(0, connectionCalls.get(), "Empty/null findByChunks must not borrow a connection");
+            assertEquals(0, queryCalls.get(), "Empty/null findByChunks must not execute SQL");
+
+            // Populate across multiple worlds and negative coordinates
+            UUID negEdgeA = UUID.randomUUID();
+            UUID negEdgeB = UUID.randomUUID();
+            UUID negOther = UUID.randomUUID();
+            UUID unrequestedWorldChunk = UUID.randomUUID();
+            UUID netherOrigin = UUID.randomUUID();
+            UUID endUnrequested = UUID.randomUUID();
+
+            repo.save(new MachineRecord(
+                    negEdgeA, "world", -1, 64, -16, "SOUTH",
+                    false, false, IllusionMachineType.ID, 1, 0, 0, 0, 0, null, new SlotStats()
+            ));
+            repo.save(new MachineRecord(
+                    negEdgeB, "world", -16, 65, -1, "NORTH",
+                    false, false, IllusionMachineType.ID, 1, 0, 0, 0, 0, null, new SlotStats()
+            ));
+            repo.save(new MachineRecord(
+                    negOther, "world", -17, 64, 0, "SOUTH",
+                    false, false, IllusionMachineType.ID, 1, 0, 0, 0, 0, null, new SlotStats()
+            ));
+            repo.save(new MachineRecord(
+                    unrequestedWorldChunk, "world", 80, 64, 80, "SOUTH",
+                    false, false, IllusionMachineType.ID, 1, 0, 0, 0, 0, null, new SlotStats()
+            ));
+            repo.save(new MachineRecord(
+                    netherOrigin, "world_nether", 0, 70, 15, "NORTH",
+                    false, false, IllusionMachineType.ID, 2, 0, 0, 0, 0, null, new SlotStats()
+            ));
+            repo.save(new MachineRecord(
+                    endUnrequested, "world_the_end", 0, 70, 0, "EAST",
+                    false, false, IllusionMachineType.ID, 2, 0, 0, 0, 0, null, new SlotStats()
+            ));
+
+            // Multi-world + negative coordinates + duplicate chunk input
+            connectionCalls.set(0);
+            queryCalls.set(0);
+            List<MachineRecord> multiWorld = repo.findByChunks(List.of(
+                    new MachineRepository.ChunkCoord("world", -1, -1),
+                    new MachineRepository.ChunkCoord("world", -1, -1),
+                    new MachineRepository.ChunkCoord("world", -2, 0),
+                    new MachineRepository.ChunkCoord("world_nether", 0, 0)
+            ));
+            Set<UUID> multiWorldIds = new HashSet<>();
+            for (MachineRecord rec : multiWorld) {
+                multiWorldIds.add(rec.id());
+            }
+            assertEquals(4, multiWorld.size(), "Duplicate chunk coords must not produce duplicate records");
+            assertEquals(Set.of(negEdgeA, negEdgeB, negOther, netherOrigin), multiWorldIds);
+            assertEquals(1, connectionCalls.get(), "Multi-world findByChunks must reuse a single connection");
+            assertEquals(2, queryCalls.get(), "Two worlds should execute 2 batched queries");
+
+            // Batch boundaries above 100 chunks (205 requested + 5 unrequested in one world -> 3 batches: 100, 100, 5)
+            int totalRequested = 205;
+            List<MachineRepository.ChunkCoord> largeBatchCoords = new ArrayList<>(totalRequested);
+            Set<UUID> expectedLargeIds = new HashSet<>(totalRequested);
+            for (int i = 0; i < totalRequested; i++) {
+                int cx = i - 100;
+                int cz = (i % 5) - 2;
+                UUID id = UUID.randomUUID();
+                repo.save(new MachineRecord(
+                        id, "world_large", (cx << 4) + (i % 16), 64, (cz << 4) + ((i * 7) % 16), "NORTH",
+                        false, false, IllusionMachineType.ID, 1, 0, 0, 0, 0, null, new SlotStats()
+                ));
+                largeBatchCoords.add(new MachineRepository.ChunkCoord("world_large", cx, cz));
+                expectedLargeIds.add(id);
+            }
+            for (int i = 0; i < 5; i++) {
+                repo.save(new MachineRecord(
+                        UUID.randomUUID(), "world_large", (500 + i) << 4, 64, (500 + i) << 4, "NORTH",
+                        false, false, IllusionMachineType.ID, 1, 0, 0, 0, 0, null, new SlotStats()
+                ));
+            }
+
+            connectionCalls.set(0);
+            queryCalls.set(0);
+            List<MachineRecord> largeResult = repo.findByChunks(largeBatchCoords);
+            Set<UUID> largeResultIds = new HashSet<>();
+            for (MachineRecord rec : largeResult) {
+                largeResultIds.add(rec.id());
+            }
+            assertEquals(totalRequested, largeResult.size());
+            assertEquals(expectedLargeIds, largeResultIds);
+            assertEquals(1, connectionCalls.get(), "Multi-batch findByChunks must still borrow only 1 connection");
+            assertEquals(3, queryCalls.get(), "205 chunks in one world must split into 3 batches (100, 100, 5)");
+        }
+    }
+
+    @Test
     void machineRepositorySaveAllBatchUpsertsAndHandlesEmptyList() throws Exception {
         try (DatabaseManager db = new DatabaseManager("jdbc:h2:mem:batch_save_test;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1")) {
             H2MachineRepository repo = new H2MachineRepository(db);
@@ -224,6 +362,78 @@ class H2RepositoryTest {
             assertTrue(loaded1.tallMode());
             assertEquals(15, repo.findById(id3).orElseThrow().tray());
         }
+    }
+
+    @Test
+    void defaultFindByChunksFallsBackToFindByChunkAndDeduplicates() {
+        AtomicInteger findByChunkCalls = new AtomicInteger();
+        UUID idA = UUID.randomUUID();
+        UUID idB = UUID.randomUUID();
+        MachineRecord recA = new MachineRecord(
+                idA, "world", 1, 64, 1, "NORTH", false, false, IllusionMachineType.ID, 1, 0, 0, 0, 0, null, new SlotStats()
+        );
+        MachineRecord recB = new MachineRecord(
+                idB, "world", -1, 64, -1, "SOUTH", false, false, IllusionMachineType.ID, 1, 0, 0, 0, 0, null, new SlotStats()
+        );
+
+        MachineRepository stub = new MachineRepository() {
+            @Override
+            public List<MachineRecord> findAll() {
+                return List.of(recA, recB);
+            }
+
+            @Override
+            public List<MachineRecord> findByChunk(String worldName, int chunkX, int chunkZ) {
+                findByChunkCalls.incrementAndGet();
+                if ("world".equals(worldName) && chunkX == 0 && chunkZ == 0) {
+                    return List.of(recA);
+                }
+                if ("world".equals(worldName) && chunkX == -1 && chunkZ == -1) {
+                    return List.of(recB);
+                }
+                return List.of();
+            }
+
+            @Override
+            public List<ChunkCoord> findOccupiedChunks() {
+                return List.of();
+            }
+
+            @Override
+            public Optional<MachineRecord> findById(UUID id) {
+                return Optional.empty();
+            }
+
+            @Override
+            public boolean existsAt(String worldName, int x, int y, int z) {
+                return false;
+            }
+
+            @Override
+            public void save(MachineRecord record) {
+            }
+
+            @Override
+            public void delete(UUID id) {
+            }
+
+            @Override
+            public boolean deleteById(UUID id) {
+                return false;
+            }
+        };
+
+        assertTrue(stub.findByChunks(null).isEmpty());
+        assertTrue(stub.findByChunks(List.of()).isEmpty());
+        assertEquals(0, findByChunkCalls.get());
+
+        List<MachineRecord> found = stub.findByChunks(List.of(
+                new MachineRepository.ChunkCoord("world", 0, 0),
+                new MachineRepository.ChunkCoord("world", 0, 0),
+                new MachineRepository.ChunkCoord("world", -1, -1)
+        ));
+        assertEquals(2, findByChunkCalls.get());
+        assertEquals(List.of(recA, recB), found);
     }
 
     @Test
